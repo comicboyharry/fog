@@ -768,7 +768,17 @@ fun PlayerControls(
           }
         }
       }
-      PlayerSheetsHost(viewModel, chapters, currentChapter, decoder, playbackSpeed, onOpenSheet, onOpenPanel)
+      PlayerSheetsHost(
+        viewModel = viewModel,
+        chapters = chapters,
+        currentChapter = currentChapter,
+        decoder = decoder,
+        playbackSpeed = playbackSpeed,
+        onOpenSheet = onOpenSheet,
+        onOpenPanel = onOpenPanel,
+        onOpenMediaInfo = onOpenMediaInfo,
+        onEnterPip = handlePipClick,
+      )
       PlayerPanelsHost(viewModel, onOpenPanel)
     }
   }
@@ -784,13 +794,19 @@ private fun PlayerSheetsHost(
   playbackSpeed: Float,
   onOpenSheet: (Sheets) -> Unit,
   onOpenPanel: (Panels) -> Unit,
+  onOpenMediaInfo: () -> Unit,
+  onEnterPip: () -> Unit,
 ) {
   val playerPreferences = App.graph.playerPreferences
   val playerManager = viewModel.playerManager
   val sheetShown by viewModel.sheetShown.collectAsState()
   val subtitles by playerManager.tracks.subtitles.collectAsState()
+  val primarySubId by playerManager.tracks.primarySubId.collectAsState()
+  val secondarySubId by playerManager.tracks.secondarySubId.collectAsState()
   val audioTracks by playerManager.tracks.audio.collectAsState()
   val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
+  val sleepTimerEndOfVideo by playerManager.playback.sleepTimerEndOfVideo.collectAsState()
+  val abLoopLabel by playerManager.playback.abLoopLabel.collectAsState()
   val speedPresets by playerPreferences.speedPresets.collectAsState()
   val backgroundPlayback by playerPreferences.automaticBackgroundPlayback.collectAsState()
   val statisticsPage by playerManager.video.statisticsPage.collectAsState()
@@ -835,6 +851,27 @@ private fun PlayerSheetsHost(
     onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
     pitchCorrection = pitchCorrection,
     onDismissRequest = { onOpenSheet(Sheets.None) },
+    primarySubId = primarySubId,
+    secondarySubId = secondarySubId,
+    onSelectPrimarySubtitle = playerManager.tracks::selectPrimarySubtitle,
+    onSelectSecondarySubtitle = playerManager.tracks::selectSecondarySubtitle,
+    onClearSubtitles = playerManager.tracks::clearSubtitles,
+    onFrameBackStep = playerManager.playback::frameBackStep,
+    onFrameStep = playerManager.playback::frameStep,
+    abLoopLabel = abLoopLabel,
+    onCycleAbLoop = playerManager.playback::cycleAbLoop,
+    onClearAbLoop = playerManager.playback::clearAbLoop,
+    sleepTimerEndOfVideo = sleepTimerEndOfVideo,
+    onStartSleepTimerEndOfVideo = playerManager.playback::startSleepTimerEndOfVideo,
+    onOpenHdrCalibration = { onOpenPanel(Panels.HdrCalibration) },
+    onOpenMediaInfo = {
+      onOpenSheet(Sheets.None)
+      onOpenMediaInfo()
+    },
+    onEnterPip = {
+      onOpenSheet(Sheets.None)
+      onEnterPip()
+    },
   )
 }
 
@@ -904,6 +941,7 @@ private fun PlayerPanelsHost(viewModel: PlayerViewModel, onOpenPanel: (Panels) -
     isGpuNextEnabled = video.isGpuNext.collectAsState().value,
     filterValue = { filterValues[it] ?: 0 },
     debandSettings = { debandSettings[it] ?: 0 },
+    videoSettings = video,
     modifier = Modifier,
   )
 }

@@ -29,12 +29,18 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAndroidRect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -50,7 +56,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import live.mehiz.mpvkt.App
+import live.mehiz.mpvkt.ui.library.components.MediaInfoSheet
 import live.mehiz.mpvkt.ui.player.controls.PlayerControls
+import live.mehiz.mpvkt.ui.player.manager.captureLiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.MpvKtTheme
 
 @Suppress("TooManyFunctions")
@@ -102,6 +110,15 @@ class PlayerActivity : AppCompatActivity() {
     setOrientation()
     setContent {
       MpvKtTheme {
+        var showMediaInfo by remember { mutableStateOf(false) }
+        val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
+        val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
+        val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
+        val positionSec by service.playerManager.playback.position.collectAsState()
+        val videoTracks by service.playerManager.tracks.video.collectAsState()
+        val audioTracks by service.playerManager.tracks.audio.collectAsState()
+        val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
+
         Box(modifier = Modifier.fillMaxSize()) {
           AndroidView(
             factory = { player },
@@ -112,7 +129,46 @@ class PlayerActivity : AppCompatActivity() {
           PlayerControls(
             viewModel = viewModel,
             onBackPress = ::finish,
+            onOpenHdrCalibration = {
+              viewModel.sheetShown.update { Sheets.None }
+              viewModel.hideControls()
+              viewModel.panelShown.update { Panels.HdrCalibration }
+            },
+            onOpenMediaInfo = {
+              viewModel.sheetShown.update { Sheets.None }
+              viewModel.hideControls()
+              showMediaInfo = true
+            },
+            onFrameStep = service.playerManager.playback::frameStep,
+            onFrameBackStep = service.playerManager.playback::frameBackStep,
+            onToggleAbLoop = service.playerManager.playback::cycleAbLoop,
+            isHdrPassthroughActive = hdrPassthrough && isHdrContent,
+            abLoopLabel = abLoopLabel,
           )
+          if (showMediaInfo) {
+            val activeUri = remember(intent, service.fileName) {
+              intent.data
+                ?: intent.getStringExtra("uri")?.toUri()
+                ?: service.mpv.getPropertyString("path")?.toUri()
+            }
+            val liveSnapshot = remember(showMediaInfo, videoTracks, audioTracks, subtitleTracks, positionSec) {
+              captureLiveMediaSnapshot(
+                mpv = service.mpv,
+                videoTracks = videoTracks,
+                audioTracks = audioTracks,
+                subtitleTracks = subtitleTracks,
+              )
+            }
+            if (activeUri != null) {
+              MediaInfoSheet(
+                uri = activeUri,
+                fallbackTitle = service.fileName,
+                playedPositionMs = positionSec * 1000L,
+                liveSnapshot = liveSnapshot,
+                onDismissRequest = { showMediaInfo = false },
+              )
+            }
+          }
         }
       }
     }

@@ -71,6 +71,7 @@ import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.library.MediaLibraryContent
+import live.mehiz.mpvkt.ui.network.NetworkStreamsScreen
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.preferences.PreferencesScreen
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -190,6 +191,7 @@ object HomeScreen : Screen {
         HomeTab.Stream -> {
           StreamTabContent(
             onPlayUrl = { url -> playFile(url, context) },
+            onOpenNetworkStreams = { backstack.add(NetworkStreamsScreen) },
             modifier = Modifier
               .fillMaxSize()
               .padding(padding),
@@ -315,6 +317,7 @@ private fun BrowseActionCard(
 @Composable
 private fun StreamTabContent(
   onPlayUrl: (String) -> Unit,
+  onOpenNetworkStreams: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -431,6 +434,13 @@ private fun StreamTabContent(
         }
       }
     }
+
+    BrowseActionCard(
+      icon = Icons.Rounded.Link,
+      title = stringResource(R.string.network_streams_title),
+      subtitle = stringResource(R.string.home_stream_protocols_hint),
+      onClick = onOpenNetworkStreams,
+    )
   }
 }
 

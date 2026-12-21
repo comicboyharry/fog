@@ -70,8 +70,8 @@ fun ExpressiveFloatingToolbar(
     HorizontalFloatingToolbar(
       expanded = expanded,
       colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-        contentColor = Color.White,
+        toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+        toolbarContentColor = Color.White,
       ),
       contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
       shape = CircleShape,

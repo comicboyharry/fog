@@ -64,9 +64,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.utils.media.CodecBadgeParser
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaMetadataEngine
+import live.mehiz.mpvkt.utils.media.MediaMetadataInfo
 import live.mehiz.mpvkt.utils.media.MediaVideoItem
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -83,17 +86,19 @@ fun MediaInfoSheet(
   modifier: Modifier = Modifier,
   fallbackTitle: String = "",
   playedPositionMs: Long = 0L,
+  liveSnapshot: LiveMediaSnapshot? = null,
 ) {
   val context = LocalContext.current
-  var inspectedVideo by remember(uri, playedPositionMs) { mutableStateOf<MediaVideoItem?>(null) }
+  var inspectedVideo by remember(uri, playedPositionMs, liveSnapshot) { mutableStateOf<MediaVideoItem?>(null) }
 
-  LaunchedEffect(uri, fallbackTitle, playedPositionMs) {
-    inspectedVideo = MediaMetadataEngine.inspectSingleUri(
+  LaunchedEffect(uri, fallbackTitle, playedPositionMs, liveSnapshot) {
+    val base = MediaMetadataEngine.inspectSingleUri(
       context = context,
       uri = uri,
       fallbackTitle = fallbackTitle,
       playedPositionMs = playedPositionMs,
     )
+    inspectedVideo = if (liveSnapshot != null) mergeLiveSnapshot(base, liveSnapshot) else base
   }
 
   val video = inspectedVideo
@@ -131,6 +136,67 @@ fun MediaInfoSheet(
       }
     }
   }
+}
+
+private fun mergeLiveSnapshot(base: MediaVideoItem, live: LiveMediaSnapshot): MediaVideoItem {
+  val width = if (live.width > 0) live.width else base.width
+  val height = if (live.height > 0) live.height else base.height
+  val fps = if (live.fps > 0f) live.fps else base.frameRate
+  val videoBitrate = if (live.videoBitrateBps > 0L) live.videoBitrateBps else base.videoBitrateBps
+  val audioBitrate = if (live.audioBitrateBps > 0L) live.audioBitrateBps else base.audioBitrateBps
+  val totalBitrate = (videoBitrate + audioBitrate).takeIf { it > 0L } ?: base.totalBitrateBps
+  val videoCodec = live.videoCodec.ifBlank { base.videoCodec.orEmpty() }.ifBlank { null }
+  val audioCodec = live.audioCodec.ifBlank { base.audioCodec.orEmpty() }.ifBlank { null }
+  val hdrFormat = when {
+    live.hasDolbyVision -> live.hdrLabel.ifBlank { "Dolby Vision" }
+    live.hdrLabel.isNotBlank() && !live.hdrLabel.startsWith("SDR") -> live.hdrLabel
+    else -> base.hdrFormat
+  }
+  val bitDepth = if (live.bitDepth > 0) live.bitDepth else base.bitDepth
+  val ext = base.extension.ifBlank { live.fileFormat.substringBefore(',').trim() }
+  val info = MediaMetadataInfo(
+    displayName = base.displayName.ifBlank { live.title },
+    extension = ext,
+    width = width,
+    height = height,
+    frameRate = fps,
+    videoBitrateBps = videoBitrate,
+    audioBitrateBps = audioBitrate,
+    totalBitrateBps = totalBitrate,
+    videoCodec = videoCodec,
+    audioCodec = audioCodec,
+    audioChannels = if (live.audioChannels > 0) live.audioChannels else base.audioChannels,
+    audioSampleRateHz = if (live.audioSampleRate > 0) live.audioSampleRate else base.audioSampleRateHz,
+    audioFormatHint = if (live.hasAtmos) "Atmos" else "",
+    bitDepth = bitDepth,
+    hdrFormat = hdrFormat,
+    subtitleCount = maxOf(live.subtitleCount, base.subtitleCount),
+    durationMs = if (live.durationMs > 0L) live.durationMs else base.durationMs,
+  )
+  val badges = CodecBadgeParser.parse(info, includeContainer = true)
+  return base.copy(
+    title = base.title.ifBlank { live.title },
+    extension = ext,
+    sizeBytes = if (live.fileSizeBytes > 0L) live.fileSizeBytes else base.sizeBytes,
+    durationMs = if (live.durationMs > 0L) live.durationMs else base.durationMs,
+    playedPositionMs = if (live.positionMs > 0L) live.positionMs else base.playedPositionMs,
+    width = width,
+    height = height,
+    frameRate = fps,
+    videoBitrateBps = videoBitrate,
+    audioBitrateBps = audioBitrate,
+    totalBitrateBps = totalBitrate,
+    videoCodec = videoCodec,
+    audioCodec = audioCodec,
+    audioChannels = info.audioChannels,
+    audioSampleRateHz = info.audioSampleRateHz,
+    bitDepth = bitDepth,
+    hdrFormat = hdrFormat,
+    subtitleCount = info.subtitleCount,
+    badges = badges.ifEmpty { base.badges },
+    fullPath = base.fullPath?.takeIf { it.isNotBlank() } ?: live.path.takeIf { it.isNotBlank() },
+    isMetadataEnriched = true,
+  )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
