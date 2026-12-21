@@ -1,0 +1,16 @@
+<resources>
+    <string name="network_streams_title">Network Streams</string>
+    <string name="network_stream_url_label">Stream URL</string>
+    <string name="network_stream_title_label">Display name (optional)</string>
+    <string name="network_stream_url_invalid">Enter a valid HTTP, HLS, DASH, RTSP, RTMP, WebDAV, or SMB URL</string>
+    <string name="network_custom_headers">Custom HTTP Headers</string>
+    <string name="network_header_user_agent">User-Agent</string>
+    <string name="network_header_referer">Referer</string>
+    <string name="network_header_authorization">Authorization</string>
+    <string name="network_play_stream">Play Stream</string>
+    <string name="network_save_bookmark">Save</string>
+    <string name="network_saved_bookmarks">Saved Streams</string>
+    <string name="network_no_bookmarks">No saved streams yet. Enter a URL above and tap Save.</string>
+    <string name="network_smb_note">Note: Direct smb:// playback depends on libsmb2 support in the bundled libmpv binary.</string>
+    <string name="network_webdav_note">WebDAV links automatically map to HTTP/HTTPS and support Basic/Bearer Authorization headers.</string>
+</resources>
