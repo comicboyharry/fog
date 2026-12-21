@@ -12,30 +12,32 @@ import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private const val DEFAULT_MAX_SCRIM_BLUR_DP = 24f
-
 /**
  * Applies a layered progressive-blur tinted scrim suitable for top or bottom player overlays.
  *
  * Apply this modifier to a dedicated scrim background layer rather than wrapping crisp icons or
  * text, because Compose 1.13's draw-phase [Modifier.blur] blurs the composable's own content.
  *
- * On API 33+ when [enabled] is true and [isHdrPassthrough] is false, this applies
+ * On API 33+ when [enabled] is true and [isHdrPassthrough] is false (and [isActivelyDragging] is
+ * false to avoid stacking live blur work during 120Hz drags), this applies
  * `Modifier.blur { blurRadiusSpec = BlurRadiusSpec.verticalGradient(stops) }` before drawing the
- * tinted vertical gradient so the scrim edge dissolves smoothly. When HDR passthrough is active,
- * blur is disabled, or running below API 33, it falls back to a crisp translucent vertical gradient
- * scrim to preserve HDR rendering accuracy.
+ * tinted vertical gradient so the scrim edge dissolves smoothly. Otherwise it falls back to a
+ * lightweight translucent vertical gradient scrim.
  */
 fun Modifier.expressiveProgressiveScrim(
   enabled: Boolean,
   isHdrPassthrough: Boolean,
   fromTop: Boolean,
-  tintColor: Color = Color.Black,
-  maxBlurRadius: Dp = DEFAULT_MAX_SCRIM_BLUR_DP.dp,
+  tintColor: Color = FogColors.PlayerScrimBase,
+  maxBlurRadius: Dp = FogDimensions.MaxScrimBlurRadius,
+  isActivelyDragging: Boolean = false,
 ): Modifier {
-  val useProgressiveBlur = enabled && !isHdrPassthrough && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-  val edgeAlpha = if (useProgressiveBlur) 0.78f else 0.86f
-  val midAlpha = if (useProgressiveBlur) 0.38f else 0.44f
+  val useProgressiveBlur = enabled &&
+    !isHdrPassthrough &&
+    !isActivelyDragging &&
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+  val edgeAlpha = if (useProgressiveBlur) FogAlpha.ScrimBlurEdge else FogAlpha.ScrimSolidEdge
+  val midAlpha = if (useProgressiveBlur) FogAlpha.ScrimBlurMid else FogAlpha.ScrimSolidMid
 
   val gradientColors = if (fromTop) {
     listOf(

@@ -44,8 +44,8 @@ class MainActivity : ComponentActivity() {
       val isSystemInDarkTheme = isSystemInDarkTheme()
       enableEdgeToEdge(
         SystemBarStyle.auto(
-          lightScrim = Color.White.toArgb(),
-          darkScrim = Color.White.toArgb(),
+          lightScrim = Color.Transparent.toArgb(),
+          darkScrim = Color.Transparent.toArgb(),
         ) { dark == DarkMode.Dark || (dark == DarkMode.System && isSystemInDarkTheme) },
       )
       MpvKtTheme { Surface { Navigator() } }

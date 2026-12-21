@@ -65,6 +65,7 @@ import live.mehiz.mpvkt.MainActivity
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.ui.theme.DarkMode
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.MpvKtTheme
 import live.mehiz.mpvkt.ui.theme.spacing
 import java.io.BufferedReader
@@ -87,8 +88,8 @@ class CrashActivity : ComponentActivity() {
       val isSystemInDarkTheme = isSystemInDarkTheme()
       enableEdgeToEdge(
         SystemBarStyle.auto(
-          lightScrim = Color.White.toArgb(),
-          darkScrim = Color.White.toArgb(),
+          lightScrim = Color.Transparent.toArgb(),
+          darkScrim = Color.Transparent.toArgb(),
         ) { dark == DarkMode.Dark || (dark == DarkMode.System && isSystemInDarkTheme) },
       )
       MpvKtTheme {
@@ -251,7 +252,7 @@ class CrashActivity : ComponentActivity() {
   fun LogsContainer(logs: String, modifier: Modifier = Modifier) {
     LazyRow(
       modifier = modifier
-        .clip(RoundedCornerShape(16.dp))
+        .clip(FogShapes.CardCompact)
         .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
       item {

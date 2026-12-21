@@ -18,7 +18,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
@@ -137,6 +136,7 @@ fun MpvKtTheme(content: @Composable () -> Unit) {
   ) {
     MaterialExpressiveTheme(
       colorScheme = colorScheme,
+      shapes = FogShapes.MaterialShapes,
       motionScheme = MotionScheme.expressive(),
       content = content,
     )
@@ -144,14 +144,14 @@ fun MpvKtTheme(content: @Composable () -> Unit) {
 }
 
 private fun ColorScheme.toAmoled(): ColorScheme = copy(
-  background = Color.Black,
-  surface = Color.Black,
-  surfaceContainerLowest = Color.Black,
-  surfaceDim = Color.Black,
-  surfaceContainerLow = Color(0xFF0A0A0A),
-  surfaceContainer = Color(0xFF101010),
-  surfaceContainerHigh = Color(0xFF181818),
-  surfaceContainerHighest = Color(0xFF222222),
+  background = FogColors.AmoledBackground,
+  surface = FogColors.AmoledBackground,
+  surfaceContainerLowest = FogColors.AmoledBackground,
+  surfaceDim = FogColors.AmoledBackground,
+  surfaceContainerLow = FogColors.AmoledContainerLow,
+  surfaceContainer = FogColors.AmoledContainer,
+  surfaceContainerHigh = FogColors.AmoledContainerHigh,
+  surfaceContainerHighest = FogColors.AmoledContainerHighest,
 )
 
 enum class DarkMode(@StringRes val titleRes: Int) {
