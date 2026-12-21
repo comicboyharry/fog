@@ -272,6 +272,7 @@ class PlayerViewModel(
         "subtitle_delay" -> panelShown.update { Panels.SubtitleDelay }
         "audio_delay" -> panelShown.update { Panels.AudioDelay }
         "video_filters" -> panelShown.update { Panels.VideoFilters }
+        "hdr_calibration" -> panelShown.update { Panels.HdrCalibration }
       }
 
       "set_button_title" -> _primaryButtonTitle.update { _ -> data }

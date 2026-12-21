@@ -65,6 +65,21 @@ fun PlayerSheets(
 
   onOpenPanel: (Panels) -> Unit,
   onDismissRequest: () -> Unit,
+  primarySubId: Int? = null,
+  secondarySubId: Int? = null,
+  onSelectPrimarySubtitle: ((Int?) -> Unit)? = null,
+  onSelectSecondarySubtitle: ((Int?) -> Unit)? = null,
+  onClearSubtitles: (() -> Unit)? = null,
+  onFrameBackStep: (() -> Unit)? = null,
+  onFrameStep: (() -> Unit)? = null,
+  abLoopLabel: String? = null,
+  onCycleAbLoop: (() -> Unit)? = null,
+  onClearAbLoop: (() -> Unit)? = null,
+  sleepTimerEndOfVideo: Boolean = false,
+  onStartSleepTimerEndOfVideo: (() -> Unit)? = null,
+  onOpenHdrCalibration: (() -> Unit)? = null,
+  onOpenMediaInfo: (() -> Unit)? = null,
+  onEnterPip: (() -> Unit)? = null,
 ) {
   when (sheetShown) {
     Sheets.None -> {}
@@ -83,6 +98,11 @@ fun PlayerSheets(
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
         onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
         onDismissRequest = onDismissRequest,
+        primarySubId = primarySubId,
+        secondarySubId = secondarySubId,
+        onSelectPrimary = onSelectPrimarySubtitle,
+        onSelectSecondary = onSelectSecondarySubtitle,
+        onClearSubtitles = onClearSubtitles,
       )
     }
 
@@ -135,6 +155,16 @@ fun PlayerSheets(
         onDismissRequest = onDismissRequest,
         onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
         customButtons = buttons,
+        onFrameBackStep = onFrameBackStep,
+        onFrameStep = onFrameStep,
+        abLoopLabel = abLoopLabel,
+        onCycleAbLoop = onCycleAbLoop,
+        onClearAbLoop = onClearAbLoop,
+        sleepTimerEndOfVideo = sleepTimerEndOfVideo,
+        onStartSleepTimerEndOfVideo = onStartSleepTimerEndOfVideo,
+        onOpenHdrCalibration = onOpenHdrCalibration ?: { onOpenPanel(Panels.HdrCalibration) },
+        onOpenMediaInfo = onOpenMediaInfo,
+        onEnterPip = onEnterPip,
       )
     }
 

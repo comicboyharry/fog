@@ -22,11 +22,13 @@ import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.Panels
 import live.mehiz.mpvkt.ui.player.VideoFilters
 import live.mehiz.mpvkt.ui.player.controls.components.panels.AudioDelayPanel
+import live.mehiz.mpvkt.ui.player.controls.components.panels.HdrCalibrationPanel
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubColorType
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitleDelayPanel
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitleSettingsPanel
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitlesBorderStyle
 import live.mehiz.mpvkt.ui.player.controls.components.panels.VideoSettingsPanel
+import live.mehiz.mpvkt.ui.player.manager.VideoSettings
 
 @Composable
 fun PlayerPanels(
@@ -86,6 +88,7 @@ fun PlayerPanels(
   filterValue: (VideoFilters) -> Int,
   onFilterReset: () -> Unit,
   modifier: Modifier = Modifier,
+  videoSettings: VideoSettings? = null,
 ) {
   AnimatedContent(
     targetState = panelShown,
@@ -175,6 +178,28 @@ fun PlayerPanels(
           filterValue = filterValue,
           onFilterReset = onFilterReset,
         )
+      }
+
+      Panels.HdrCalibration -> {
+        if (videoSettings != null) {
+          HdrCalibrationPanel(
+            videoSettings = videoSettings,
+            onDismissRequest = onDismissRequest,
+          )
+        } else {
+          VideoSettingsPanel(
+            onDismissRequest = onDismissRequest,
+            onVideoFilterChange = onVideoFilterChange,
+            deband = deband,
+            onDebandChange = onDebandChange,
+            debandSettings = debandSettings,
+            onDebandSettingsChange = onDebandSettingsChange,
+            onDebandReset = onDebandReset,
+            isGpuNextEnabled = isGpuNextEnabled,
+            filterValue = filterValue,
+            onFilterReset = onFilterReset,
+          )
+        }
       }
     }
   }
