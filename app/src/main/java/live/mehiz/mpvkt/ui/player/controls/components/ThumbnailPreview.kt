@@ -9,23 +9,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.viewinterop.AndroidView
 import live.mehiz.mpvkt.ui.player.manager.Thumbnailer
-import live.mehiz.mpvkt.ui.theme.spacing
-
-private val PreviewWidth = 160.dp
-
-// same as the timers in SeekbarWithTimers
-private val TimerWidth = 92.dp
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
+import kotlin.math.roundToInt
 
 // Heavily modified version of https://github.com/animiruorg/Animiru/blob/01f551864b6ae0f9b3228318ce10a5b262c20640/app/src/main/java/eu/kanade/tachiyomi/ui/player/controls/components/ThumbnailPreview.kt
 @Composable
@@ -37,12 +34,23 @@ fun ThumbnailPreview(
   duration: Float,
   modifier: Modifier = Modifier,
 ) {
-  val timerSpace = TimerWidth + MaterialTheme.spacing.extraSmall
-  val alpha by animateFloatAsState(if (visible && aspect != null) 1f else 0f, label = "thumbnail_alpha")
+  val density = LocalDensity.current
+  val alphaState = animateFloatAsState(
+    targetValue = if (visible && aspect != null) 1f else 0f,
+    label = "thumbnail_alpha",
+  )
+  val timerSpacePx = with(density) { (FogDimensions.SeekbarTimerWidth + FogSpacing.XSmall).toPx() }
+  val previewWidthPx = with(density) { FogDimensions.PreviewThumbWidth.toPx() }
+  val borderColor = FogColors.PlayerBorder
+  val shape = FogShapes.Thumbnail
+
   BoxWithConstraints(modifier) {
+    val maxWidthPx = with(density) { maxWidth.toPx() }
     val progress = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
-    val center = timerSpace + (maxWidth - timerSpace * 2) * progress
-    val shape = RoundedCornerShape(8.dp)
+    val centerPx = timerSpacePx + (maxWidthPx - timerSpacePx * 2f).coerceAtLeast(0f) * progress
+    val clampedX = (centerPx - previewWidthPx / 2f)
+      .coerceIn(0f, (maxWidthPx - previewWidthPx).coerceAtLeast(0f))
+
     AndroidView(
       factory = { context ->
         TextureView(context).apply {
@@ -68,12 +76,12 @@ fun ThumbnailPreview(
         }
       },
       modifier = Modifier
-        .offset(x = (center - PreviewWidth / 2).coerceIn(0.dp, maxWidth - PreviewWidth))
-        .width(PreviewWidth)
+        .offset { IntOffset(x = clampedX.roundToInt(), y = 0) }
+        .width(FogDimensions.PreviewThumbWidth)
         .aspectRatio(aspect ?: (16f / 9f))
-        .alpha(alpha)
+        .graphicsLayer { this.alpha = alphaState.value }
         .clip(shape)
-        .border(1.dp, Color.White.copy(alpha = .5f), shape),
+        .border(FogDimensions.HairlineBorder, borderColor, shape),
     )
   }
 }

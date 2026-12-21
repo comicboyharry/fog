@@ -3,9 +3,12 @@ package live.mehiz.mpvkt.ui.player.controls.components.sheets
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +32,9 @@ import androidx.compose.ui.res.stringResource
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.presentation.components.SliderItem
+import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SwitchPreference
 import kotlin.math.abs
@@ -64,6 +69,7 @@ fun PlaybackSpeedSheet(
         label = stringResource(id = R.string.player_sheets_speed_slider_label),
         value = speed,
         valueText = stringResource(id = R.string.player_speed, speed),
+        valueFormatter = { v -> String.format(java.util.Locale.US, "%.2fx", v) },
         onChange = onSpeedChange,
         max = 4f,
         min = 0.25f,
@@ -74,16 +80,24 @@ fun PlaybackSpeedSheet(
         modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
       )
       LazyRow(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = MaterialTheme.spacing.medium),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
       ) {
-        items(StandardSpeedPresets, key = { "std_$it" }) { preset ->
+        items(
+          items = StandardSpeedPresets,
+          key = { "std_$it" },
+          contentType = { "speed_preset" },
+        ) { preset ->
           FilterChip(
             selected = abs(speed - preset) < 0.01f,
             onClick = { onSpeedChange(preset) },
-            label = { Text(stringResource(R.string.player_speed, preset)) },
+            label = {
+              Text(
+                text = stringResource(R.string.player_speed, preset),
+                style = MaterialTheme.typography.labelLarge.tabularNums(),
+              )
+            },
           )
         }
       }
@@ -92,28 +106,37 @@ fun PlaybackSpeedSheet(
           .fillMaxWidth()
           .padding(horizontal = MaterialTheme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
         FilledTonalIconButton(onClick = onResetPresets) {
           Icon(Icons.Default.RestartAlt, null)
         }
         LazyRow(
-          modifier = Modifier
-            .weight(1f),
+          modifier = Modifier.weight(1f),
           horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
         ) {
-          items(speedPresets, key = { it }) {
+          items(
+            items = speedPresets,
+            key = { "custom_$it" },
+            contentType = { "custom_speed_preset" },
+          ) { preset ->
             InputChip(
-              selected = speed == it,
-              onClick = { onSpeedChange(it) },
-              label = { Text(stringResource(R.string.player_speed, it)) },
-              modifier = Modifier
-                .animateItem(),
+              selected = speed == preset,
+              onClick = { onSpeedChange(preset) },
+              label = {
+                Text(
+                  text = stringResource(R.string.player_speed, preset),
+                  style = MaterialTheme.typography.labelLarge.tabularNums(),
+                )
+              },
+              modifier = Modifier.animateItem(),
               trailingIcon = {
                 Icon(
                   Icons.Default.Close,
-                  null,
-                  modifier = Modifier.clickable { onRemoveSpeedPreset(it.toFixed(2)) },
+                  contentDescription = null,
+                  modifier = Modifier
+                    .size(FogDimensions.IconMedium)
+                    .clickable { onRemoveSpeedPreset(preset.toFixed(2)) },
                 )
               },
             )
@@ -132,12 +155,14 @@ fun PlaybackSpeedSheet(
         )
       }
       Row(
-        modifier = Modifier
-          .padding(horizontal = MaterialTheme.spacing.medium),
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
         Button(
-          modifier = Modifier.weight(1f),
+          modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
           onClick = { onMakeDefault(speed) },
         ) {
           Text(text = stringResource(id = R.string.player_sheets_speed_make_default))

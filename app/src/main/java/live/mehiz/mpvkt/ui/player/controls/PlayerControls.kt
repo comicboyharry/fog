@@ -17,11 +17,17 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -86,9 +91,13 @@ import live.mehiz.mpvkt.ui.player.controls.components.VolumeSlider
 import live.mehiz.mpvkt.ui.player.controls.components.ZoomPlayerUpdate
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubColorType
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.expressiveProgressiveScrim
 import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -133,7 +142,6 @@ fun PlayerControls(
   val pausedForCache by playback.pausedForCache.collectAsState()
   val paused by playback.paused.collectAsState()
   val duration by playback.duration.collectAsState()
-  val position by playback.position.collectAsState()
   val playbackSpeed by playback.speed.collectAsState()
   val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
   val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
@@ -144,15 +152,15 @@ fun PlayerControls(
   val wavySeekbar by appearancePreferences.wavySeekbar.collectAsState()
   val reduceMotion by playerPreferences.reduceMotion.collectAsState()
 
-  var seekbarDragPosition by remember { mutableStateOf<Float?>(null) }
+  var isSeekbarDragging by remember { mutableStateOf(false) }
+  val seekbarDragPositionState = remember { mutableStateOf<Float?>(null) }
   var zoomPillState by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   var heldDynamicSpeed by remember { mutableStateOf<Float?>(null) }
 
   val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
-  val seekPreviewPosition = seekbarDragPosition ?: gestureSeekPosition
+  val isActivelySeeking = isSeekbarDragging || gestureSeekPosition != null
   val thumbnailer = playerManager.thumbnailer
   val thumbnailAspect by thumbnailer.aspect.collectAsState()
-  LaunchedEffect(seekPreviewPosition) { thumbnailer.request(seekPreviewPosition?.roundToInt()) }
   LaunchedEffect(zoomPillState) {
     if (zoomPillState != null) {
       delay(1200)
@@ -210,10 +218,10 @@ fun PlayerControls(
   LaunchedEffect(
     controlsShown,
     paused,
-    seekbarDragPosition,
+    isActivelySeeking,
     resetControls,
   ) {
-    if (controlsShown && !paused && seekbarDragPosition == null) {
+    if (controlsShown && !paused && !isActivelySeeking) {
       delay(playerTimeToDisappear.toLong().milliseconds)
       viewModel.hideControls()
     }
@@ -240,7 +248,7 @@ fun PlayerControls(
     playerControlsExitAnimationSpec()
   }
 
-  val scrimAlpha by animateFloatAsState(
+  val scrimAlphaState = animateFloatAsState(
     targetValue = if (controlsShown && !areControlsLocked) 1f else 0f,
     animationSpec = if (controlsShown && !areControlsLocked) fadeEnterSpec else fadeExitSpec,
     label = "controls_progressive_scrim_alpha",
@@ -260,7 +268,11 @@ fun PlayerControls(
     }
   }
 
-  Box(modifier = modifier.fillMaxSize()) {
+  val safeEdgeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val isCompactWidth = maxWidth < 560.dp
+
     GestureHandler(
       viewModel = viewModel,
       interactionSource = interactionSource,
@@ -268,31 +280,33 @@ fun PlayerControls(
       onHeldSpeedChange = { speed -> heldDynamicSpeed = speed },
     )
 
-    // Dedicated scrim layers (never wrapping crisp text or icons so progressive blur is distortion-free)
+    // Dedicated scrim layers (never wrapping crisp text or icons; disables live blur during active drag)
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(132.dp)
+        .height(FogDimensions.PlayerTopScrimHeight)
         .align(Alignment.TopCenter)
-        .graphicsLayer { alpha = scrimAlpha }
+        .graphicsLayer { alpha = scrimAlphaState.value }
         .expressiveProgressiveScrim(
           enabled = expressiveBlur,
           isHdrPassthrough = isHdrPassthroughActive,
           fromTop = true,
-          tintColor = Color.Black,
+          tintColor = FogColors.PlayerScrimBase,
+          isActivelyDragging = isActivelySeeking,
         ),
     )
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(220.dp)
+        .height(FogDimensions.PlayerBottomScrimHeight)
         .align(Alignment.BottomCenter)
-        .graphicsLayer { alpha = scrimAlpha }
+        .graphicsLayer { alpha = scrimAlphaState.value }
         .expressiveProgressiveScrim(
           enabled = expressiveBlur,
           isHdrPassthrough = isHdrPassthroughActive,
           fromTop = false,
-          tintColor = Color.Black,
+          tintColor = FogColors.PlayerScrimBase,
+          isActivelyDragging = isActivelySeeking,
         ),
     )
 
@@ -308,7 +322,7 @@ fun PlayerControls(
     CompositionLocalProvider(
       LocalRippleConfiguration provides playerRippleConfiguration,
       LocalPlayerButtonsClickEvent provides { resetControls = !resetControls },
-      LocalContentColor provides Color.White,
+      LocalContentColor provides FogColors.PlayerContent,
     ) {
       CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Ltr,
@@ -316,6 +330,7 @@ fun PlayerControls(
         ConstraintLayout(
           modifier = Modifier
             .fillMaxSize()
+            .windowInsetsPadding(safeEdgeInsets)
             .padding(horizontal = spacing.medium),
         ) {
           val (topLeftControls, topRightControls) = createRefs()
@@ -506,8 +521,8 @@ fun PlayerControls(
                       Utils.prettyTime(abs(delta)),
                       Utils.prettyTime((startPos + delta).coerceIn(0, duration.coerceAtLeast(0))),
                     ),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall.tabularNums(),
+                    color = FogColors.PlayerContent,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                   )
@@ -516,8 +531,8 @@ fun PlayerControls(
 
               pausedForCache && showLoadingCircle -> {
                 CircularProgressIndicator(
-                  modifier = Modifier.size(64.dp),
-                  strokeWidth = 5.dp,
+                  modifier = Modifier.size(FogSpacing.Hero),
+                  strokeWidth = FogSpacing.XSmall,
                 )
               }
             }
@@ -525,7 +540,7 @@ fun PlayerControls(
 
           // Expressive M3 1.5.0 floating pill transport toolbar
           AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked && seekPreviewPosition == null,
+            visible = controlsShown && !areControlsLocked && !isActivelySeeking,
             enter = if (!reduceMotion) {
               slideInVertically(spatialEnterSpec) { it / 2 } + fadeIn(fadeEnterSpec)
             } else {
@@ -567,7 +582,7 @@ fun PlayerControls(
             )
           }
 
-          // Wavy expressive seekbar (or classic Seeker when toggled off)
+          // Isolated seekbar host so 1Hz playback ticks & drag updates never recompose sibling HUD controls
           AnimatedVisibility(
             visible = (controlsShown || seekBarShown) && !areControlsLocked,
             enter = if (!reduceMotion) {
@@ -587,32 +602,25 @@ fun PlayerControls(
               width = Dimension.fillToConstraints
             },
           ) {
-            val invertDuration by playerPreferences.invertDuration.collectAsState()
-            val readAhead by playback.readAhead.collectAsState()
-            val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
-            SeekbarWithTimers(
-              position = seekPreviewPosition ?: position.toFloat(),
-              duration = duration.toFloat(),
-              readAheadValue = readAhead,
-              onValueChange = { seekbarDragPosition = it },
-              onValueChangeFinished = {
-                seekbarDragPosition?.let { viewModel.seekTo(it.roundToInt(), preciseSeeking) }
-                seekbarDragPosition = null
-              },
-              timersInverted = Pair(false, invertDuration),
-              durationTimerOnCLick = { playerPreferences.invertDuration.set(!invertDuration) },
-              positionTimerOnClick = {},
+            SeekbarHost(
+              viewModel = viewModel,
+              duration = duration,
+              gestureSeekPosition = gestureSeekPosition,
               chapters = chapters,
               useWavyStyle = wavySeekbar,
               isPlaying = !paused && !pausedForCache,
+              onDragStateChange = { isSeekbarDragging = it },
+              onDragPositionChange = { seekbarDragPositionState.value = it },
             )
           }
 
-          ThumbnailPreview(
+          ThumbnailPreviewHost(
+            viewModel = viewModel,
             thumbnailer = thumbnailer,
-            visible = seekPreviewPosition != null,
+            visible = isActivelySeeking,
             aspect = thumbnailAspect,
-            position = seekPreviewPosition ?: position.toFloat(),
+            gestureSeekPosition = gestureSeekPosition,
+            seekbarDragPositionState = seekbarDragPositionState,
             duration = duration.toFloat(),
             modifier = Modifier
               .zIndex(2f)
@@ -652,7 +660,7 @@ fun PlayerControls(
             )
           }
 
-          // Top right controls
+          // Top right controls (responsive so portrait titles never clip)
           AnimatedVisibility(
             visible = controlsShown && !areControlsLocked,
             enter = if (!reduceMotion) {
@@ -683,6 +691,7 @@ fun PlayerControls(
               onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
               onMoreClick = { onOpenSheet(Sheets.More) },
               onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
+              compact = isCompactWidth,
               onHdrCalibrationClick = onOpenHdrCalibration,
               onMediaInfoClick = onOpenMediaInfo,
               isHdrPassthroughActive = isHdrPassthroughActive,
@@ -785,6 +794,80 @@ fun PlayerControls(
 }
 
 @Composable
+private fun SeekbarHost(
+  viewModel: PlayerViewModel,
+  duration: Int,
+  gestureSeekPosition: Float?,
+  chapters: ImmutableList<Segment>,
+  useWavyStyle: Boolean,
+  isPlaying: Boolean,
+  onDragStateChange: (Boolean) -> Unit,
+  onDragPositionChange: (Float?) -> Unit,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val playback = viewModel.playerManager.playback
+  val position by playback.position.collectAsState()
+  val readAhead by playback.readAhead.collectAsState()
+  val invertDuration by playerPreferences.invertDuration.collectAsState()
+  val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
+  var latestDragPosition by remember { mutableStateOf<Float?>(null) }
+  var dragging by remember { mutableStateOf(false) }
+
+  SeekbarWithTimers(
+    position = gestureSeekPosition ?: position.toFloat(),
+    duration = duration.toFloat(),
+    readAheadValue = readAhead,
+    onValueChange = { next ->
+      if (!dragging) {
+        dragging = true
+        onDragStateChange(true)
+      }
+      latestDragPosition = next
+      onDragPositionChange(next)
+      // Coalesced off-main seek via MpvAsyncPropertyWriter
+      viewModel.seekTo(next.roundToInt(), preciseSeeking)
+    },
+    onValueChangeFinished = {
+      dragging = false
+      onDragStateChange(false)
+      latestDragPosition?.let { viewModel.seekTo(it.roundToInt(), preciseSeeking) }
+      latestDragPosition = null
+      onDragPositionChange(null)
+    },
+    timersInverted = Pair(false, invertDuration),
+    durationTimerOnCLick = { playerPreferences.invertDuration.set(!invertDuration) },
+    positionTimerOnClick = {},
+    chapters = chapters,
+    useWavyStyle = useWavyStyle,
+    isPlaying = isPlaying,
+  )
+}
+
+@Composable
+private fun ThumbnailPreviewHost(
+  viewModel: PlayerViewModel,
+  thumbnailer: live.mehiz.mpvkt.ui.player.manager.Thumbnailer,
+  visible: Boolean,
+  aspect: Float?,
+  gestureSeekPosition: Float?,
+  seekbarDragPositionState: androidx.compose.runtime.State<Float?>,
+  duration: Float,
+  modifier: Modifier = Modifier,
+) {
+  val position by viewModel.playerManager.playback.position.collectAsState()
+  val previewPos = seekbarDragPositionState.value ?: gestureSeekPosition
+  LaunchedEffect(previewPos) { thumbnailer.request(previewPos?.roundToInt()) }
+  ThumbnailPreview(
+    thumbnailer = thumbnailer,
+    visible = visible,
+    aspect = aspect,
+    position = previewPos ?: position.toFloat(),
+    duration = duration,
+    modifier = modifier,
+  )
+}
+
+@Composable
 @Suppress("ViewModelForwarding")
 private fun PlayerSheetsHost(
   viewModel: PlayerViewModel,
@@ -797,9 +880,11 @@ private fun PlayerSheetsHost(
   onOpenMediaInfo: () -> Unit,
   onEnterPip: () -> Unit,
 ) {
+  val sheetShown by viewModel.sheetShown.collectAsState()
+  if (sheetShown == Sheets.None) return
+
   val playerPreferences = App.graph.playerPreferences
   val playerManager = viewModel.playerManager
-  val sheetShown by viewModel.sheetShown.collectAsState()
   val subtitles by playerManager.tracks.subtitles.collectAsState()
   val primarySubId by playerManager.tracks.primarySubId.collectAsState()
   val secondarySubId by playerManager.tracks.secondarySubId.collectAsState()
@@ -835,7 +920,6 @@ private fun PlayerSheetsHost(
     onResetSpeedPresets = playerPreferences.speedPresets::delete,
     speedPresets = speedPresets.map { it.toFloat() }.sorted(),
     onResetDefaultSpeed = playerManager.playback::resetSpeed,
-    // More sheet state
     backgroundPlayback = backgroundPlayback,
     statisticsPage = statisticsPage,
     audioChannels = audioChannels,
@@ -878,72 +962,102 @@ private fun PlayerSheetsHost(
 @Composable
 @Suppress("ViewModelForwarding")
 private fun PlayerPanelsHost(viewModel: PlayerViewModel, onOpenPanel: (Panels) -> Unit) {
+  val panel by viewModel.panelShown.collectAsState()
+  if (panel == Panels.None) return
+
   val subtitles = viewModel.playerManager.subtitles
   val audio = viewModel.playerManager.audio
   val video = viewModel.playerManager.video
-  val panel by viewModel.panelShown.collectAsState()
-  var subtitleColorType by remember { mutableStateOf(SubColorType.Text) }
-  val currentSubtitleColor by subtitles.colors.getValue(subtitleColorType).collectAsState()
-  val debandSettings = video.debandSettings.mapValues { it.value.collectAsState().value }
-  val filterValues = video.filters.mapValues { it.value.collectAsState().value }
 
-  PlayerPanels(
-    panelShown = panel,
-    onDismissRequest = { onOpenPanel(Panels.None) },
-    // Subtitle settings panel state
-    isBold = subtitles.bold.collectAsState().value,
-    isItalic = subtitles.italic.collectAsState().value,
-    subJustify = subtitles.justification.collectAsState().value,
-    subFont = subtitles.font.collectAsState().value,
-    subFontSize = subtitles.fontSize.collectAsState().value,
-    subBorderStyle = subtitles.borderStyle.collectAsState().value,
-    subBorderSize = subtitles.borderSize.collectAsState().value,
-    subShadowOffset = subtitles.shadowOffset.collectAsState().value,
-    subColor = subtitleColorType,
-    currentSubtitleColor = currentSubtitleColor,
-    overrideAssSubs = subtitles.overrideAss.collectAsState().value,
-    subScale = subtitles.scale.collectAsState().value,
-    subPos = subtitles.position.collectAsState().value,
-    onSubBoldChange = subtitles::setBold,
-    onSubItalicChange = subtitles::setItalic,
-    onSubJustifyChange = subtitles::setJustification,
-    onSubFontChange = subtitles::setFont,
-    onSubFontSizeChange = subtitles::setFontSize,
-    onSubBorderStyleChange = subtitles::setBorderStyle,
-    onSubBorderSizeChange = subtitles::setBorderSize,
-    onSubShadowOffsetChange = subtitles::setShadowOffset,
-    onSubColorChange = { subtitles.setColor(subtitleColorType, it) },
-    onOverrideAssSubsChange = subtitles::setOverrideAss,
-    onSubScaleChange = subtitles::setScale,
-    onSubPosChange = subtitles::setPosition,
-    onSubColorTypeChange = { subtitleColorType = it },
-    onSubColorReset = { subtitles.resetColor(subtitleColorType) },
-    onSubtitleSettingsReset = subtitles::resetTypography,
-    onSubtitleMiscReset = subtitles::resetMisc,
-    subDelayMsPrimary = subtitles.delayMs.collectAsState().value,
-    subDelayMsSecondary = subtitles.secondaryDelayMs.collectAsState().value,
-    subSpeed = subtitles.speed.collectAsState().value,
-    onSubDelayPrimaryChange = subtitles::setDelay,
-    onSubDelaySecondaryChange = subtitles::setSecondaryDelay,
-    onSubSpeedChange = subtitles::setSpeed,
-    onSubDelayApply = subtitles::saveDelaysAsDefault,
-    onSubDelayReset = subtitles::resetTiming,
-    audioDelayMs = audio.delayMs.collectAsState().value,
-    onAudioDelayChange = audio::setDelay,
-    onAudioDelayApply = audio::saveDelayAsDefault,
-    onAudioDelayReset = audio::resetDelay,
-    onDebandChange = video::setDebanding,
-    onDebandReset = video::resetDebanding,
-    onDebandSettingsChange = video::setDebandSetting,
-    onVideoFilterChange = video::setFilter,
-    onFilterReset = video::resetFilters,
-    deband = video.debanding.collectAsState().value,
-    isGpuNextEnabled = video.isGpuNext.collectAsState().value,
-    filterValue = { filterValues[it] ?: 0 },
-    debandSettings = { debandSettings[it] ?: 0 },
-    videoSettings = video,
-    modifier = Modifier,
-  )
+  // Only collect flows belonging to the currently active panel to eliminate background recompositions.
+  when (panel) {
+    Panels.None -> Unit
+
+    Panels.HdrCalibration -> {
+      live.mehiz.mpvkt.ui.player.controls.components.panels.HdrCalibrationPanel(
+        videoSettings = video,
+        onDismissRequest = { onOpenPanel(Panels.None) },
+      )
+    }
+
+    Panels.SubtitleSettings -> {
+      var subtitleColorType by remember { mutableStateOf(SubColorType.Text) }
+      val currentSubtitleColor by subtitles.colors.getValue(subtitleColorType).collectAsState()
+      live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitleSettingsPanel(
+        onDismissRequest = { onOpenPanel(Panels.None) },
+        isBold = subtitles.bold.collectAsState().value,
+        isItalic = subtitles.italic.collectAsState().value,
+        justify = subtitles.justification.collectAsState().value,
+        font = subtitles.font.collectAsState().value,
+        fontSize = subtitles.fontSize.collectAsState().value,
+        borderStyle = subtitles.borderStyle.collectAsState().value,
+        borderSize = subtitles.borderSize.collectAsState().value,
+        shadowOffset = subtitles.shadowOffset.collectAsState().value,
+        onIsBoldChange = subtitles::setBold,
+        onIsItalicChange = subtitles::setItalic,
+        onJustificationChange = subtitles::setJustification,
+        onFontChange = subtitles::setFont,
+        onFontSizeChange = subtitles::setFontSize,
+        onBorderStyleChange = subtitles::setBorderStyle,
+        onBorderSizeChange = subtitles::setBorderSize,
+        onShadowOffsetChange = subtitles::setShadowOffset,
+        onTypographyReset = subtitles::resetTypography,
+        currentColorType = subtitleColorType,
+        currentSubtitleColor = currentSubtitleColor,
+        onColorChange = { subtitles.setColor(subtitleColorType, it) },
+        onColorReset = { subtitles.resetColor(subtitleColorType) },
+        onColorTypeChange = { subtitleColorType = it },
+        overrideAssSubs = subtitles.overrideAss.collectAsState().value,
+        subScale = subtitles.scale.collectAsState().value,
+        subPos = subtitles.position.collectAsState().value,
+        onOverrideAssSubsChange = subtitles::setOverrideAss,
+        onSubScaleChange = subtitles::setScale,
+        onSubPosChange = subtitles::setPosition,
+        onMiscReset = subtitles::resetMisc,
+      )
+    }
+
+    Panels.SubtitleDelay -> {
+      live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitleDelayPanel(
+        delayMs = subtitles.delayMs.collectAsState().value,
+        secondaryDelayMs = subtitles.secondaryDelayMs.collectAsState().value,
+        speed = subtitles.speed.collectAsState().value,
+        onSpeedChange = subtitles::setSpeed,
+        onDelayChange = subtitles::setDelay,
+        onSecondaryDelayChange = subtitles::setSecondaryDelay,
+        onApply = subtitles::saveDelaysAsDefault,
+        onReset = subtitles::resetTiming,
+        onDismissRequest = { onOpenPanel(Panels.None) },
+      )
+    }
+
+    Panels.AudioDelay -> {
+      live.mehiz.mpvkt.ui.player.controls.components.panels.AudioDelayPanel(
+        delayMs = audio.delayMs.collectAsState().value,
+        onDelayChange = audio::setDelay,
+        onApply = audio::saveDelayAsDefault,
+        onReset = audio::resetDelay,
+        onDismissRequest = { onOpenPanel(Panels.None) },
+      )
+    }
+
+    Panels.VideoFilters -> {
+      val debandSettings = video.debandSettings.mapValues { it.value.collectAsState().value }
+      val filterValues = video.filters.mapValues { it.value.collectAsState().value }
+      live.mehiz.mpvkt.ui.player.controls.components.panels.VideoSettingsPanel(
+        onDismissRequest = { onOpenPanel(Panels.None) },
+        onVideoFilterChange = video::setFilter,
+        deband = video.debanding.collectAsState().value,
+        onDebandChange = video::setDebanding,
+        debandSettings = { debandSettings[it] ?: 0 },
+        onDebandSettingsChange = video::setDebandSetting,
+        onDebandReset = video::resetDebanding,
+        isGpuNextEnabled = video.isGpuNext.collectAsState().value,
+        filterValue = { filterValues[it] ?: 0 },
+        onFilterReset = video::resetFilters,
+      )
+    }
+  }
 }
 
 fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> = tween(

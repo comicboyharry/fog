@@ -8,11 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +52,8 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.OutlinedNumericChooser
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 import kotlin.math.round
 
@@ -65,6 +73,7 @@ fun SubtitleDelayPanel(
   ConstraintLayout(
     modifier = modifier
       .fillMaxSize()
+      .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
       .padding(MaterialTheme.spacing.medium),
   ) {
     val delayControlCard = createRef()
@@ -164,6 +173,7 @@ fun DelayCard(
   var delay by remember { mutableIntStateOf(delayMs) }
   val currentOnDelayChange by rememberUpdatedState(onDelayChange)
   Card(
+    shape = FogShapes.PanelCard,
     modifier = modifier
       .widthIn(max = CARDS_MAX_WIDTH)
       .animateContentSize(),
@@ -277,7 +287,7 @@ fun SubtitleDelayTitle(
   modifier: Modifier = Modifier,
 ) {
   Row(
-    verticalAlignment = Alignment.Bottom,
+    verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
     modifier = modifier.fillMaxWidth(),
   ) {
@@ -286,7 +296,12 @@ fun SubtitleDelayTitle(
       style = MaterialTheme.typography.headlineMedium,
     )
     var showDropDownMenu by remember { mutableStateOf(false) }
-    Row(modifier = Modifier.clickable { showDropDownMenu = true }) {
+    Row(
+      modifier = Modifier
+        .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
+        .clickable { showDropDownMenu = true },
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
       Text(
         stringResource(affectedSubtitle.title),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -313,7 +328,7 @@ fun SubtitleDelayTitle(
       Icon(
         Icons.Default.Close,
         null,
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(FogDimensions.IconDefault),
       )
     }
   }

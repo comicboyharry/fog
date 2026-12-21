@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -24,10 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.TrackNode
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import me.zhanghai.compose.preference.FooterPreference
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
@@ -48,7 +53,8 @@ fun SubtitlesSheet(
   onClearSubtitles: (() -> Unit)? = null,
 ) {
   GenericTracksSheet(
-    tracks,
+    tracks = tracks,
+    key = { it.id },
     onDismissRequest = onDismissRequest,
     header = {
       AddTrackRow(
@@ -117,8 +123,14 @@ fun SubtitleTrackRow(
   Row(
     modifier = modifier
       .fillMaxWidth()
+      .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .clickable(onClick = onClick)
-      .padding(start = MaterialTheme.spacing.smaller, end = MaterialTheme.spacing.medium, top = 2.dp, bottom = 2.dp),
+      .padding(
+        start = MaterialTheme.spacing.smaller,
+        end = MaterialTheme.spacing.medium,
+        top = FogSpacing.XSmall,
+        bottom = FogSpacing.XSmall,
+      ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Checkbox(
@@ -128,19 +140,26 @@ fun SubtitleTrackRow(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         title,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         fontStyle = if (selected > -1) FontStyle.Italic else FontStyle.Normal,
-        fontWeight = if (selected > -1) FontWeight.ExtraBold else FontWeight.Normal,
+        fontWeight = if (selected > -1) FontWeight.Bold else FontWeight.Normal,
       )
       if (detail.isNotBlank()) {
         Text(
           detail,
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
     if (onSelectPrimary != null && onSelectSecondary != null) {
-      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         FilterChip(
           selected = selected == 0,
           onClick = onSelectPrimary,
@@ -153,9 +172,9 @@ fun SubtitleTrackRow(
         )
       }
     } else if (selected != -1) {
-      Spacer(modifier = Modifier.padding(start = 6.dp))
+      Spacer(modifier = Modifier.padding(start = FogSpacing.Small))
       Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = FogShapes.Badge,
         color = if (selected == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
       ) {
         Text(
@@ -164,7 +183,7 @@ fun SubtitleTrackRow(
           } else {
             stringResource(R.string.power_sub_secondary_short)
           },
-          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+          modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.Bold,
         )

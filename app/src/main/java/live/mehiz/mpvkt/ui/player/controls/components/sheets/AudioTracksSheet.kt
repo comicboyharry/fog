@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -19,11 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.TrackNode
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 
 @Composable
 fun AudioTracksSheet(
@@ -35,7 +39,8 @@ fun AudioTracksSheet(
   modifier: Modifier = Modifier,
 ) {
   GenericTracksSheet(
-    tracks,
+    tracks = tracks,
+    key = { it.id },
     onDismissRequest = onDismissRequest,
     header = {
       AddTrackRow(
@@ -71,8 +76,14 @@ fun AudioTrackRow(
   Row(
     modifier = modifier
       .fillMaxWidth()
+      .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .clickable(onClick = onClick)
-      .padding(start = MaterialTheme.spacing.smaller, end = MaterialTheme.spacing.medium, top = 2.dp, bottom = 2.dp),
+      .padding(
+        start = MaterialTheme.spacing.smaller,
+        end = MaterialTheme.spacing.medium,
+        top = FogSpacing.XSmall,
+        bottom = FogSpacing.XSmall,
+      ),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
@@ -83,14 +94,18 @@ fun AudioTrackRow(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         title,
-        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Normal,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
         fontStyle = if (isSelected) FontStyle.Italic else FontStyle.Normal,
       )
       if (detail.isNotBlank()) {
         Text(
           detail,
-          style = MaterialTheme.typography.labelSmall,
+          style = MaterialTheme.typography.labelSmall.tabularNums(),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }

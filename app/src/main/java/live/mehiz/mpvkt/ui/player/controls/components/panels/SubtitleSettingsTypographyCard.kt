@@ -52,6 +52,8 @@ import live.mehiz.mpvkt.presentation.components.ExposedTextDropDownMenu
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 import me.zhanghai.compose.preference.ListPreference
 import me.zhanghai.compose.preference.ListPreferenceType
@@ -115,13 +117,15 @@ fun SubtitleSettingsTypographyCard(
     onExpand = { isExpanded = !isExpanded },
     title = {
       Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Icon(Icons.Default.FormatColorText, null)
         Text(stringResource(R.string.player_sheets_sub_typography_card_title))
       }
     },
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
+    shape = FogShapes.PanelCard,
     colors = panelCardsColors(),
   ) {
     Column {
@@ -139,7 +143,7 @@ fun SubtitleSettingsTypographyCard(
           Icon(
             Icons.Default.FormatBold,
             null,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(FogDimensions.IconDefault),
           )
         }
         IconToggleButton(
@@ -149,7 +153,7 @@ fun SubtitleSettingsTypographyCard(
           Icon(
             Icons.Default.FormatItalic,
             null,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(FogDimensions.IconDefault),
           )
         }
         SubtitleJustification.entries.minus(SubtitleJustification.Auto).forEach { justification ->
@@ -193,7 +197,7 @@ fun SubtitleSettingsTypographyCard(
         Icon(
           painterResource(R.drawable.outline_brand_family_24),
           null,
-          modifier = Modifier.size(32.dp),
+          modifier = Modifier.size(FogDimensions.IconDefault),
         )
         ExposedTextDropDownMenu(
           selectedValue = font,

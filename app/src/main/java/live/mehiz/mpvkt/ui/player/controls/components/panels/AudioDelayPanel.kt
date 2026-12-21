@@ -2,10 +2,15 @@ package live.mehiz.mpvkt.ui.player.controls.components.panels
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -19,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @Composable
@@ -33,6 +39,7 @@ fun AudioDelayPanel(
   ConstraintLayout(
     modifier = modifier
       .fillMaxSize()
+      .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
       .padding(MaterialTheme.spacing.medium),
   ) {
     val delayControlCard = createRef()
@@ -67,7 +74,7 @@ fun AudioDelayCardTitle(onClose: () -> Unit, modifier: Modifier = Modifier) {
       Icon(
         Icons.Default.Close,
         null,
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(FogDimensions.IconDefault),
       )
     }
   }

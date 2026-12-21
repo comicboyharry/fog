@@ -10,16 +10,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.controls.components.ControlsButton
 import live.mehiz.mpvkt.ui.player.controls.components.ExpressiveChip
-import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 
 @Composable
 fun TopLeftPlayerControls(
@@ -32,7 +32,7 @@ fun TopLeftPlayerControls(
   Row(
     modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
   ) {
     ControlsButton(
       icon = Icons.AutoMirrored.Default.ArrowBack,
@@ -42,10 +42,10 @@ fun TopLeftPlayerControls(
       text = mediaTitle,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      color = Color.White,
+      color = FogColors.PlayerContent,
       fontWeight = FontWeight.SemiBold,
       style = MaterialTheme.typography.titleMedium.copy(
-        shadow = Shadow(color = Color.Black.copy(alpha = 0.65f), blurRadius = 6f),
+        shadow = Shadow(color = FogColors.TitleShadow, blurRadius = 6f),
       ),
       modifier = Modifier.weight(1f, fill = false),
     )
@@ -54,10 +54,10 @@ fun TopLeftPlayerControls(
         label = stringResource(R.string.player_controls_hdr_badge),
         selected = true,
         onClick = onHdrBadgeClick,
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = FogAlpha.FloatingToolbar),
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f),
-        modifier = Modifier.padding(start = 4.dp),
+        modifier = Modifier.padding(start = FogSpacing.XSmall),
       )
     }
   }

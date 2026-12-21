@@ -41,6 +41,7 @@ import live.mehiz.mpvkt.presentation.components.ExpandableCard
 import live.mehiz.mpvkt.presentation.components.TintedSliderItem
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @Composable
@@ -58,13 +59,15 @@ fun SubtitleSettingsColorsCard(
     onExpand = { isExpanded = !isExpanded },
     title = {
       Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
         Icon(Icons.Default.Palette, null)
         Text(stringResource(R.string.player_sheets_sub_colors_card_title))
       }
     },
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
+    shape = FogShapes.PanelCard,
     colors = panelCardsColors(),
   ) {
     Column {
@@ -177,7 +180,7 @@ fun SubtitlesColorPicker(color: Int, onColorChange: (Int) -> Unit, modifier: Mod
       color.alpha.toString(),
       onChange = { onColorChange(color.copyAsArgb(alpha = it)) },
       max = 255,
-      tint = Color.White,
+      tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
 }

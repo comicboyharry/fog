@@ -34,6 +34,7 @@ import live.mehiz.mpvkt.ui.player.DebandSettings
 import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 
@@ -51,13 +52,17 @@ fun VideoSettingsDebandCard(
   ExpandableCard(
     isExpanded,
     title = {
-      Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium)) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Icon(Icons.Default.Gradient, null)
         Text(stringResource(R.string.player_sheets_deband_title))
       }
     },
     onExpand = { isExpanded = !isExpanded },
     modifier.widthIn(max = CARDS_MAX_WIDTH),
+    shape = FogShapes.PanelCard,
     colors = panelCardsColors(),
   ) {
     ProvidePreferenceLocals {

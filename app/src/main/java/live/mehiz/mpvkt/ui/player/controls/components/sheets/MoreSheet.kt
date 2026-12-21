@@ -65,7 +65,9 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
 import live.mehiz.mpvkt.preferences.AudioChannels
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 
 private val SleepTimerMinutes = listOf(15, 30, 45, 60, 90)
 
@@ -108,18 +110,19 @@ fun MoreSheet(
         .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
     ) {
-      Row(
+      Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
       ) {
-        Text(
-          text = stringResource(id = R.string.player_sheets_more_title),
-          style = MaterialTheme.typography.headlineMedium,
-        )
         Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          Text(
+            text = stringResource(id = R.string.player_sheets_more_title),
+            style = MaterialTheme.typography.headlineMedium,
+          )
           IconToggleButton(
             checked = backgroundPlayback,
             onCheckedChange = onBackgroundPlaybackChange,
@@ -129,6 +132,12 @@ fun MoreSheet(
               null,
             )
           }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
           var isSleepTimerDialogShown by remember { mutableStateOf(false) }
           TextButton(onClick = { isSleepTimerDialogShown = true }) {
             Row(
@@ -145,6 +154,7 @@ fun MoreSheet(
                     DateUtils.formatElapsedTime(remainingTime.toLong()),
                   )
                 },
+                style = MaterialTheme.typography.labelLarge.tabularNums(),
               )
               if (isSleepTimerDialogShown) {
                 TimePickerDialog(
@@ -247,23 +257,27 @@ fun MoreSheet(
       LazyRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
-        item {
+        item(key = "sleep_off", contentType = "sleep_chip") {
           FilterChip(
             selected = remainingTime == 0 && !sleepTimerEndOfVideo,
             onClick = { onStartTimer(0) },
             label = { Text(stringResource(R.string.player_sheets_tracks_off)) },
           )
         }
-        items(SleepTimerMinutes) { minutes ->
+        items(
+          items = SleepTimerMinutes,
+          key = { "sleep_$it" },
+          contentType = { "sleep_chip" },
+        ) { minutes ->
           val seconds = minutes * 60
           FilterChip(
             selected = !sleepTimerEndOfVideo && remainingTime in (seconds - 30)..(seconds + 30),
             onClick = { onStartTimer(seconds) },
-            label = { Text("${minutes}m") },
+            label = { Text("${minutes}m", style = MaterialTheme.typography.labelLarge.tabularNums()) },
           )
         }
         if (onStartSleepTimerEndOfVideo != null) {
-          item {
+          item(key = "sleep_eof", contentType = "sleep_chip") {
             FilterChip(
               selected = sleepTimerEndOfVideo,
               onClick = onStartSleepTimerEndOfVideo,
@@ -273,18 +287,26 @@ fun MoreSheet(
         }
       }
 
-      Text(stringResource(R.string.player_sheets_stats_page_title))
+      Text(
+        text = stringResource(R.string.player_sheets_stats_page_title),
+        style = MaterialTheme.typography.titleSmall,
+      )
       LazyRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
-        items(6) { page ->
+        items(
+          count = 6,
+          key = { "stats_$it" },
+          contentType = { "stats_chip" },
+        ) { page ->
           FilterChip(
             label = {
               Text(
-                stringResource(
+                text = stringResource(
                   if (page == 0) R.string.player_sheets_tracks_off else R.string.player_sheets_stats_page_chip,
                   page,
                 ),
+                style = MaterialTheme.typography.labelLarge.tabularNums(),
               )
             },
             onClick = { onStatisticsPageChange(page) },
@@ -325,11 +347,18 @@ fun MoreSheet(
           }
         }
       }
-      Text(text = stringResource(id = R.string.pref_audio_channels))
+      Text(
+        text = stringResource(id = R.string.pref_audio_channels),
+        style = MaterialTheme.typography.titleSmall,
+      )
       LazyRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
-        items(AudioChannels.entries) {
+        items(
+          items = AudioChannels.entries,
+          key = { "ch_${it.name}" },
+          contentType = { "channel_chip" },
+        ) {
           FilterChip(
             selected = audioChannels == it,
             onClick = { onAudioChannelsChange(it) },
@@ -354,8 +383,8 @@ fun TimePickerDialog(
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
     Surface(
-      shape = MaterialTheme.shapes.medium,
-      color = MaterialTheme.colorScheme.surface,
+      shape = FogShapes.Dialog,
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
       modifier = modifier.padding(MaterialTheme.spacing.medium),
     ) {
       Column(
@@ -404,7 +433,7 @@ fun TimePickerDialog(
             TextButton(onClick = onDismissRequest) {
               Text(stringResource(id = R.string.generic_cancel))
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(MaterialTheme.spacing.smaller))
             TextButton(
               onClick = {
                 onTimeSelect(state.hour * 3600 + state.minute * 60)

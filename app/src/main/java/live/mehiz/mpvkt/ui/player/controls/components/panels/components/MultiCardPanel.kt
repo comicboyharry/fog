@@ -9,10 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
@@ -37,9 +43,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
-import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -52,44 +61,60 @@ fun MultiCardPanel(
   cards: @Composable (Int, Modifier) -> Unit,
 ) {
   BackHandler(onBack = onDismissRequest)
-  val orientation = LocalConfiguration.current.orientation
-  val cards = remember { movableContentOf { p1: Int, p2: Modifier -> cards(p1, p2) } }
+  val config = LocalConfiguration.current
+  val orientation = config.orientation
+  val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+  val cardsContent = remember { movableContentOf { p1: Int, p2: Modifier -> cards(p1, p2) } }
 
-  ConstraintLayout(modifier = modifier.fillMaxSize()) {
+  ConstraintLayout(
+    modifier = modifier
+      .fillMaxSize()
+      .windowInsetsPadding(safeInsets),
+  ) {
     val settingsCards = createRef()
 
     val pagerState = rememberPagerState { cardCount }
     if (orientation == ORIENTATION_PORTRAIT) {
       Column(
         modifier = Modifier.constrainAs(settingsCards) {
-          top.linkTo(parent.top, 32.dp)
+          top.linkTo(parent.top, FogSpacing.Large)
           start.linkTo(parent.start)
+          end.linkTo(parent.end)
         },
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+        verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         TopAppBar(
           title = {
             Text(
               text = stringResource(titleRes),
-              style = MaterialTheme.typography.headlineMedium.copy(shadow = Shadow(blurRadius = 20f)),
+              style = MaterialTheme.typography.headlineMedium.copy(
+                shadow = Shadow(color = FogColors.TitleShadow, blurRadius = 16f),
+              ),
+              color = FogColors.PlayerContent,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           },
           navigationIcon = {
             IconButton(onClick = onDismissRequest) {
-              Icon(imageVector = Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+              Icon(
+                imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = null,
+                tint = FogColors.PlayerContent,
+              )
             }
           },
-          colors = TopAppBarDefaults.topAppBarColors().copy(containerColor = Color.Transparent),
+          colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
         HorizontalPager(
           state = pagerState,
-          pageSize = PageSize.Fixed(LocalConfiguration.current.screenWidthDp.dp * 0.9f),
+          pageSize = PageSize.Fixed((config.screenWidthDp.dp * 0.9f).coerceAtMost(FogDimensions.PanelMaxWidth)),
           verticalAlignment = Alignment.Top,
           pageSpacing = MaterialTheme.spacing.smaller,
-          contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.smaller),
+          contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.medium),
           beyondViewportPageCount = 1,
         ) { page ->
-          cards(page, Modifier.fillMaxWidth())
+          cardsContent(page, Modifier.fillMaxWidth())
         }
       }
     } else {
@@ -99,28 +124,37 @@ fun MultiCardPanel(
         modifier = Modifier
           .constrainAs(settingsCards) {
             top.linkTo(parent.top)
-            end.linkTo(parent.end, 32.dp)
+            end.linkTo(parent.end, FogSpacing.Large)
           }
+          .padding(horizontal = FogSpacing.Small)
           .verticalScroll(rememberScrollState()),
       ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(FogSpacing.Large))
         Row(
-          Modifier
-            .width(CARDS_MAX_WIDTH),
+          modifier = Modifier.width(FogDimensions.PanelMaxWidth),
           horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = stringResource(titleRes),
             style = MaterialTheme.typography.headlineMedium.copy(
-              shadow = Shadow(blurRadius = 20f),
+              shadow = Shadow(color = FogColors.TitleShadow, blurRadius = 16f),
             ),
+            color = FogColors.PlayerContent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
-          IconButton(onDismissRequest) {
-            Icon(imageVector = Icons.Default.Close, contentDescription = null)
+          IconButton(onClick = onDismissRequest) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = null,
+              tint = FogColors.PlayerContent,
+            )
           }
         }
-        repeat(cardCount) { cards(it, Modifier) }
-        Spacer(Modifier.height(16.dp))
+        repeat(cardCount) { cardsContent(it, Modifier) }
+        Spacer(Modifier.height(FogSpacing.Large))
       }
     }
   }

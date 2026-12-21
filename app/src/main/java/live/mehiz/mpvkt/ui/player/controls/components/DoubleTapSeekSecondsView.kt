@@ -11,15 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogColors
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -28,11 +26,12 @@ private const val CHEVRON_COUNT = 3
 
 /**
  * YouTube-style staggered chevron pulse animation shown during double-tap seeking.
+ * Reads animation phase exclusively inside [graphicsLayer] for zero recompositions per frame.
  */
 @Composable
 fun DoubleTapSeekTriangles(isForward: Boolean, modifier: Modifier = Modifier) {
   val infiniteTransition = rememberInfiniteTransition(label = "double_tap_chevron_pulse")
-  val phase by infiniteTransition.animateFloat(
+  val phaseState = infiniteTransition.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(
@@ -46,32 +45,29 @@ fun DoubleTapSeekTriangles(isForward: Boolean, modifier: Modifier = Modifier) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy((-2).dp),
-    modifier = modifier.rotate(rotation),
+    modifier = modifier.graphicsLayer { rotationZ = rotation },
   ) {
     repeat(CHEVRON_COUNT) { index ->
-      val offsetPhase = (phase - index * 0.22f).mod(1f)
-      val wave = sin(offsetPhase * PI).toFloat().coerceIn(0f, 1f)
-      val alpha = 0.22f + wave * 0.78f
-      val scale = 0.88f + wave * 0.18f
-      val shiftPx = wave * 4f
-      DoubleTapArrow(alpha = alpha, scale = scale, translationX = shiftPx)
+      DoubleTapArrow(index = index, phaseProvider = { phaseState.value })
     }
   }
 }
 
 @Composable
-private fun DoubleTapArrow(alpha: Float, scale: Float, translationX: Float) {
+private fun DoubleTapArrow(index: Int, phaseProvider: () -> Float) {
   Icon(
     painter = painterResource(R.drawable.ic_play_seek_triangle),
     contentDescription = null,
     modifier = Modifier
       .size(width = 16.dp, height = 20.dp)
       .graphicsLayer {
-        this.alpha = alpha
-        this.scaleX = scale
-        this.scaleY = scale
-        this.translationX = translationX
+        val offsetPhase = (phaseProvider() - index * 0.22f).mod(1f)
+        val wave = sin(offsetPhase * PI).toFloat().coerceIn(0f, 1f)
+        alpha = 0.22f + wave * 0.78f
+        scaleX = 0.88f + wave * 0.18f
+        scaleY = 0.88f + wave * 0.18f
+        translationX = wave * 4f
       },
-    tint = Color.White,
+    tint = FogColors.PlayerContent,
   )
 }

@@ -114,10 +114,6 @@ class PlayerActivity : AppCompatActivity() {
         val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
         val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
         val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
-        val positionSec by service.playerManager.playback.position.collectAsState()
-        val videoTracks by service.playerManager.tracks.video.collectAsState()
-        val audioTracks by service.playerManager.tracks.audio.collectAsState()
-        val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
 
         Box(modifier = Modifier.fillMaxSize()) {
           AndroidView(
@@ -146,12 +142,16 @@ class PlayerActivity : AppCompatActivity() {
             abLoopLabel = abLoopLabel,
           )
           if (showMediaInfo) {
+            val positionSec by service.playerManager.playback.position.collectAsState()
+            val videoTracks by service.playerManager.tracks.video.collectAsState()
+            val audioTracks by service.playerManager.tracks.audio.collectAsState()
+            val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
             val activeUri = remember(intent, service.fileName) {
               intent.data
                 ?: intent.getStringExtra("uri")?.toUri()
                 ?: service.mpv.getPropertyString("path")?.toUri()
             }
-            val liveSnapshot = remember(showMediaInfo, videoTracks, audioTracks, subtitleTracks, positionSec) {
+            val liveSnapshot = remember(videoTracks, audioTracks, subtitleTracks) {
               captureLiveMediaSnapshot(
                 mpv = service.mpv,
                 videoTracks = videoTracks,

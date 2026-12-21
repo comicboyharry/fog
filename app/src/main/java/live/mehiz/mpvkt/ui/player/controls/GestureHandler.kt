@@ -56,6 +56,7 @@ import live.mehiz.mpvkt.ui.player.Panels
 import live.mehiz.mpvkt.ui.player.PlayerUpdates
 import live.mehiz.mpvkt.ui.player.PlayerViewModel
 import live.mehiz.mpvkt.ui.player.controls.components.DoubleTapSeekTriangles
+import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
 import kotlin.math.abs
 import kotlin.math.ln
@@ -479,7 +480,7 @@ fun DoubleTapToSeekOvals(
               modifier = Modifier
                 .fillMaxSize()
                 .clip(if (amount > 0) RightSideOvalShape else LeftSideOvalShape)
-                .background(Color.White.copy(alpha))
+                .background(FogColors.PlayerContent.copy(alpha))
                 .indication(interactionSource, ripple()),
             )
           }
@@ -491,10 +492,12 @@ fun DoubleTapToSeekOvals(
               if (showSeekTime) {
                 Text(
                   text = text ?: pluralStringResource(R.plurals.seconds, abs(amount), abs(amount)),
-                  fontSize = 13.sp,
-                  fontWeight = FontWeight.SemiBold,
+                  style = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold,
+                  ),
                   textAlign = TextAlign.Center,
-                  color = Color.White,
+                  color = FogColors.PlayerContent,
                 )
               }
             }

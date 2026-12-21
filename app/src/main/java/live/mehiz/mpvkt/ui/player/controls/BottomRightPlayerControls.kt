@@ -7,7 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import live.mehiz.mpvkt.ui.theme.FogDimensions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -49,7 +51,10 @@ fun BottomRightPlayerControls(
   ) {
     if (customButton != null) {
       Box(modifier = Modifier.padding(end = MaterialTheme.spacing.extraSmall)) {
-        Button(onClick = {}) {
+        Button(
+          onClick = {},
+          modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+        ) {
           Text(text = customButtonTitle)
         }
         Box(

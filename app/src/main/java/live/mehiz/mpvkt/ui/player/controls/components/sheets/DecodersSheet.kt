@@ -9,7 +9,8 @@ import live.mehiz.mpvkt.ui.player.Decoder
 @Composable
 fun DecodersSheet(selectedDecoder: Decoder, onSelect: (Decoder) -> Unit, onDismissRequest: () -> Unit) {
   GenericTracksSheet(
-    Decoder.entries.minusElement(Decoder.Auto).toImmutableList(),
+    tracks = Decoder.entries.minusElement(Decoder.Auto).toImmutableList(),
+    key = { it.value },
     track = {
       AudioTrackRow(
         title = stringResource(R.string.player_sheets_decoder_formatted, it.title, it.value),

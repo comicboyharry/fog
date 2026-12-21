@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.ui.player.controls.components.panels
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -7,13 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -38,14 +39,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.SliderValueHeader
 import live.mehiz.mpvkt.ui.player.CUSTOM_PRESET_KEY
 import live.mehiz.mpvkt.ui.player.CustomHdrPreset
 import live.mehiz.mpvkt.ui.player.Debanding
@@ -73,6 +78,11 @@ import live.mehiz.mpvkt.ui.player.controls.components.panels.components.MultiCar
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.player.formatVideoSignalBadge
 import live.mehiz.mpvkt.ui.player.manager.VideoSettings
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -95,118 +105,31 @@ private val DEBAND_DISPLAY_ORDER = listOf(
   Debanding.CPU,
 )
 
+/**
+ * Recomposition-isolated HDR Calibration panel.
+ *
+ * Every slider subscribes solely to its own [kotlinx.coroutines.flow.StateFlow] inside a leaf
+ * composable and maintains local drag state (`mutableFloatStateOf`) so dragging any slider never
+ * recomposes sibling sliders, parent cards, or the video surface, and never touches `libmpv` JNI
+ * on the Main thread.
+ */
 @Composable
 fun HdrCalibrationPanel(
   videoSettings: VideoSettings,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val isHdrContent by videoSettings.isHdrContent.collectAsState()
-  val videoPrimaries by videoSettings.videoPrimaries.collectAsState()
-  val videoTransfer by videoSettings.videoTransfer.collectAsState()
-  val videoColormatrix by videoSettings.videoColormatrix.collectAsState()
-  val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
-  val targetPeak by videoSettings.targetPeak.collectAsState()
-  val toneMapping by videoSettings.toneMapping.collectAsState()
-  val toneMappingParam by videoSettings.toneMappingParam.collectAsState()
-  val hdrContrastRecovery by videoSettings.hdrContrastRecovery.collectAsState()
-  val hdrComputePeak by videoSettings.hdrComputePeak.collectAsState()
-  val activePreset by videoSettings.activePreset.collectAsState()
-  val customPreset by videoSettings.customHdrPreset.collectAsState()
-  val deband by videoSettings.debanding.collectAsState()
-  val isGpuNextEnabled by videoSettings.isGpuNext.collectAsState()
-
-  val brightness by videoSettings.filters.getValue(VideoFilters.BRIGHTNESS).collectAsState()
-  val contrast by videoSettings.filters.getValue(VideoFilters.CONTRAST).collectAsState()
-  val gamma by videoSettings.filters.getValue(VideoFilters.GAMMA).collectAsState()
-  val saturation by videoSettings.filters.getValue(VideoFilters.SATURATION).collectAsState()
-  val hue by videoSettings.filters.getValue(VideoFilters.HUE).collectAsState()
-
-  HdrCalibrationPanel(
-    onDismissRequest = onDismissRequest,
-    isHdrContent = isHdrContent,
-    videoPrimaries = videoPrimaries,
-    videoTransfer = videoTransfer,
-    videoColormatrix = videoColormatrix,
-    hdrPassthrough = hdrPassthrough,
-    targetPeak = targetPeak,
-    toneMapping = toneMapping,
-    toneMappingParam = toneMappingParam,
-    hdrContrastRecovery = hdrContrastRecovery,
-    hdrComputePeak = hdrComputePeak,
-    activePreset = activePreset,
-    customPreset = customPreset,
-    filterValue = { filter ->
-      when (filter) {
-        VideoFilters.BRIGHTNESS -> brightness
-        VideoFilters.CONTRAST -> contrast
-        VideoFilters.GAMMA -> gamma
-        VideoFilters.SATURATION -> saturation
-        VideoFilters.HUE -> hue
-      }
-    },
-    deband = deband,
-    isGpuNextEnabled = isGpuNextEnabled,
-    onHdrPassthroughChange = videoSettings::setHdrPassthrough,
-    onTargetPeakChange = videoSettings::setTargetPeak,
-    onToneMappingChange = videoSettings::setToneMapping,
-    onToneMappingParamChange = videoSettings::setToneMappingParam,
-    onHdrContrastRecoveryChange = videoSettings::setHdrContrastRecovery,
-    onHdrComputePeakChange = videoSettings::setHdrComputePeak,
-    onApplyPreset = videoSettings::applyPreset,
-    onApplyCustomPreset = videoSettings::applyCustomPreset,
-    onSaveCustomPreset = videoSettings::saveCustomPreset,
-    onVideoFilterChange = videoSettings::setFilter,
-    onDebandChange = videoSettings::setDebanding,
-    onResetHdr = videoSettings::resetHdrCalibration,
-    onResetAll = videoSettings::resetAllVideoCalibration,
-    modifier = modifier,
-  )
-}
-
-@Composable
-fun HdrCalibrationPanel(
-  onDismissRequest: () -> Unit,
-  isHdrContent: Boolean,
-  videoPrimaries: String,
-  videoTransfer: String,
-  videoColormatrix: String,
-  hdrPassthrough: Boolean,
-  targetPeak: Int,
-  toneMapping: ToneMappingAlgorithm,
-  toneMappingParam: Float,
-  hdrContrastRecovery: Float,
-  hdrComputePeak: Boolean,
-  activePreset: String,
-  customPreset: CustomHdrPreset?,
-  filterValue: (VideoFilters) -> Int,
-  deband: Debanding,
-  isGpuNextEnabled: Boolean,
-  onHdrPassthroughChange: (Boolean) -> Unit,
-  onTargetPeakChange: (Int) -> Unit,
-  onToneMappingChange: (ToneMappingAlgorithm) -> Unit,
-  onToneMappingParamChange: (Float) -> Unit,
-  onHdrContrastRecoveryChange: (Float) -> Unit,
-  onHdrComputePeakChange: (Boolean) -> Unit,
-  onApplyPreset: (VideoPreset) -> Unit,
-  onApplyCustomPreset: () -> Unit,
-  onSaveCustomPreset: (String) -> Unit,
-  onVideoFilterChange: (VideoFilters, Int) -> Unit,
-  onDebandChange: (Debanding) -> Unit,
-  onResetHdr: () -> Unit,
-  onResetAll: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
   var showSaveCustomDialog by remember { mutableStateOf(false) }
 
   if (showSaveCustomDialog) {
+    val customPreset by videoSettings.customHdrPreset.collectAsState()
     val fallbackCustomName = stringResource(R.string.hdr_preset_custom_default_name)
     val defaultName = customPreset?.name?.takeIf { it.isNotBlank() } ?: fallbackCustomName
     SaveCustomPresetDialog(
       initialName = defaultName,
       onDismiss = { showSaveCustomDialog = false },
       onSave = { name ->
-        onSaveCustomPreset(name)
+        videoSettings.saveCustomPreset(name)
         showSaveCustomDialog = false
       },
     )
@@ -219,69 +142,42 @@ fun HdrCalibrationPanel(
     modifier = modifier,
   ) { index, cardModifier ->
     when (index) {
-      0 -> HdrSignalPresetsCard(
-        isHdrContent = isHdrContent,
-        videoPrimaries = videoPrimaries,
-        videoTransfer = videoTransfer,
-        videoColormatrix = videoColormatrix,
-        hdrPassthrough = hdrPassthrough,
-        activePreset = activePreset,
-        customPreset = customPreset,
-        onHdrPassthroughChange = onHdrPassthroughChange,
-        onApplyPreset = onApplyPreset,
-        onApplyCustomPreset = onApplyCustomPreset,
+      0 -> IsolatedHdrSignalPresetsCard(
+        videoSettings = videoSettings,
         onRequestSaveCustom = { showSaveCustomDialog = true },
-        onResetHdr = onResetHdr,
         modifier = cardModifier,
       )
 
-      1 -> HdrToneMappingCard(
-        hdrPassthrough = hdrPassthrough,
-        targetPeak = targetPeak,
-        toneMapping = toneMapping,
-        toneMappingParam = toneMappingParam,
-        hdrContrastRecovery = hdrContrastRecovery,
-        hdrComputePeak = hdrComputePeak,
-        onTargetPeakChange = onTargetPeakChange,
-        onToneMappingChange = onToneMappingChange,
-        onToneMappingParamChange = onToneMappingParamChange,
-        onHdrContrastRecoveryChange = onHdrContrastRecoveryChange,
-        onHdrComputePeakChange = onHdrComputePeakChange,
+      1 -> IsolatedHdrToneMappingCard(
+        videoSettings = videoSettings,
         modifier = cardModifier,
       )
 
-      2 -> HdrEqualizerCard(
-        filterValue = filterValue,
-        deband = deband,
-        isGpuNextEnabled = isGpuNextEnabled,
-        onVideoFilterChange = onVideoFilterChange,
-        onDebandChange = onDebandChange,
-        onResetAll = onResetAll,
+      2 -> IsolatedHdrEqualizerCard(
+        videoSettings = videoSettings,
         modifier = cardModifier,
       )
 
-      else -> {}
+      else -> Unit
     }
   }
 }
 
 @Composable
-private fun HdrSignalPresetsCard(
-  isHdrContent: Boolean,
-  videoPrimaries: String,
-  videoTransfer: String,
-  videoColormatrix: String,
-  hdrPassthrough: Boolean,
-  activePreset: String,
-  customPreset: CustomHdrPreset?,
-  onHdrPassthroughChange: (Boolean) -> Unit,
-  onApplyPreset: (VideoPreset) -> Unit,
-  onApplyCustomPreset: () -> Unit,
+private fun IsolatedHdrSignalPresetsCard(
+  videoSettings: VideoSettings,
   onRequestSaveCustom: () -> Unit,
-  onResetHdr: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val isHdrContent by videoSettings.isHdrContent.collectAsState()
+  val videoPrimaries by videoSettings.videoPrimaries.collectAsState()
+  val videoTransfer by videoSettings.videoTransfer.collectAsState()
+  val videoColormatrix by videoSettings.videoColormatrix.collectAsState()
+  val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
+  val activePreset by videoSettings.activePreset.collectAsState()
+  val customPreset by videoSettings.customHdrPreset.collectAsState()
   var isExpanded by remember { mutableStateOf(true) }
+
   val signalBadgeText = remember(videoPrimaries, videoTransfer, videoColormatrix) {
     formatVideoSignalBadge(
       primaries = videoPrimaries,
@@ -303,7 +199,7 @@ private fun HdrSignalPresetsCard(
       }
     },
     colors = panelCardsColors(),
-    shape = RoundedCornerShape(20.dp),
+    shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
     Column(
@@ -316,10 +212,7 @@ private fun HdrSignalPresetsCard(
         ),
       verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
-      VideoSignalBadge(
-        text = signalBadgeText,
-        isHdr = isHdrContent,
-      )
+      VideoSignalBadge(text = signalBadgeText, isHdr = isHdrContent)
 
       CalibrationSwitchRow(
         title = stringResource(R.string.hdr_passthrough_title),
@@ -331,10 +224,10 @@ private fun HdrSignalPresetsCard(
           },
         ),
         checked = hdrPassthrough,
-        onCheckedChange = onHdrPassthroughChange,
+        onCheckedChange = videoSettings::setHdrPassthrough,
       )
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -346,23 +239,32 @@ private fun HdrSignalPresetsCard(
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall)) {
-          TextButton(onClick = onRequestSaveCustom) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+        ) {
+          TextButton(
+            onClick = onRequestSaveCustom,
+            modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+          ) {
             Icon(
               Icons.Default.BookmarkAdd,
               contentDescription = null,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(FogDimensions.IconMedium),
             )
-            Spacer(Modifier.size(MaterialTheme.spacing.extraSmall))
+            Spacer(Modifier.size(FogSpacing.XSmall))
             Text(stringResource(R.string.hdr_preset_save_custom))
           }
-          TextButton(onClick = onResetHdr) {
+          TextButton(
+            onClick = videoSettings::resetHdrCalibration,
+            modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+          ) {
             Icon(
               Icons.Default.RestartAlt,
               contentDescription = null,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(FogDimensions.IconMedium),
             )
-            Spacer(Modifier.size(MaterialTheme.spacing.extraSmall))
+            Spacer(Modifier.size(FogSpacing.XSmall))
             Text(stringResource(R.string.hdr_reset_hdr))
           }
         }
@@ -372,13 +274,14 @@ private fun HdrSignalPresetsCard(
         modifier = Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         VideoPreset.entries.forEach { preset ->
           val selected = activePreset == preset.name
           FilterChip(
             selected = selected,
-            onClick = { onApplyPreset(preset) },
+            onClick = { videoSettings.applyPreset(preset) },
             label = { Text(preset.title) },
             leadingIcon = if (selected) {
               {
@@ -393,12 +296,13 @@ private fun HdrSignalPresetsCard(
             },
           )
         }
-        if (customPreset != null) {
+        val custom = customPreset
+        if (custom != null) {
           val selected = activePreset == CUSTOM_PRESET_KEY
           FilterChip(
             selected = selected,
-            onClick = onApplyCustomPreset,
-            label = { Text(customPreset.name) },
+            onClick = videoSettings::applyCustomPreset,
+            label = { Text(custom.name) },
             leadingIcon = {
               Icon(
                 if (selected) Icons.Default.Check else Icons.Default.AutoAwesome,
@@ -414,22 +318,14 @@ private fun HdrSignalPresetsCard(
 }
 
 @Composable
-private fun HdrToneMappingCard(
-  hdrPassthrough: Boolean,
-  targetPeak: Int,
-  toneMapping: ToneMappingAlgorithm,
-  toneMappingParam: Float,
-  hdrContrastRecovery: Float,
-  hdrComputePeak: Boolean,
-  onTargetPeakChange: (Int) -> Unit,
-  onToneMappingChange: (ToneMappingAlgorithm) -> Unit,
-  onToneMappingParamChange: (Float) -> Unit,
-  onHdrContrastRecoveryChange: (Float) -> Unit,
-  onHdrComputePeakChange: (Boolean) -> Unit,
+private fun IsolatedHdrToneMappingCard(
+  videoSettings: VideoSettings,
   modifier: Modifier = Modifier,
 ) {
+  val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
+  val toneMapping by videoSettings.toneMapping.collectAsState()
+  val hdrComputePeak by videoSettings.hdrComputePeak.collectAsState()
   var isExpanded by remember { mutableStateOf(true) }
-  val haptic = LocalHapticFeedback.current
 
   ExpandableCard(
     isExpanded = isExpanded,
@@ -444,7 +340,7 @@ private fun HdrToneMappingCard(
       }
     },
     colors = panelCardsColors(),
-    shape = RoundedCornerShape(20.dp),
+    shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
     Column(
@@ -459,8 +355,8 @@ private fun HdrToneMappingCard(
     ) {
       if (hdrPassthrough) {
         Surface(
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+          shape = FogShapes.Chip,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
@@ -475,60 +371,13 @@ private fun HdrToneMappingCard(
         }
       }
 
-      // Target peak brightness slider + quick step chips
-      Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall)) {
-        SliderHeader(
-          label = stringResource(R.string.hdr_target_peak_label),
-          valueText = if (targetPeak <= 0) {
-            stringResource(R.string.hdr_peak_auto)
-          } else {
-            stringResource(R.string.hdr_peak_nits, targetPeak)
-          },
-        )
-        Slider(
-          value = targetPeak.toFloat(),
-          onValueChange = { raw ->
-            val snapped = if (raw < PEAK_SNAP_TO_AUTO_THRESHOLD) {
-              0
-            } else {
-              ((raw / PEAK_STEP_NITS).roundToInt() * PEAK_STEP_NITS.toInt())
-                .coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
-            }
-            if (snapped != targetPeak) {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onTargetPeakChange(snapped)
-            }
-          },
-          valueRange = 0f..HDR_PEAK_MAX.toFloat(),
-        )
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-        ) {
-          HDR_PEAK_PRESETS.forEach { presetNits ->
-            FilterChip(
-              selected = targetPeak == presetNits,
-              onClick = { onTargetPeakChange(presetNits) },
-              label = {
-                Text(
-                  text = if (presetNits == 0) {
-                    stringResource(R.string.hdr_peak_auto)
-                  } else {
-                    presetNits.toString()
-                  },
-                )
-              },
-            )
-          }
-        }
-      }
+      // Isolated peak luminance slider (recomposes only itself while dragging)
+      TargetPeakSliderSection(videoSettings = videoSettings)
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
       // Tone-mapping algorithm selector
-      Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall)) {
+      Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
         Text(
           text = stringResource(R.string.hdr_tone_mapping_curve_label),
           style = MaterialTheme.typography.labelLarge,
@@ -538,13 +387,14 @@ private fun HdrToneMappingCard(
           modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
         ) {
           ToneMappingAlgorithm.entries.forEach { algorithm ->
             val selected = toneMapping == algorithm
             FilterChip(
               selected = selected,
-              onClick = { onToneMappingChange(algorithm) },
+              onClick = { videoSettings.setToneMapping(algorithm) },
               label = { Text(algorithm.label) },
               leadingIcon = if (selected) {
                 {
@@ -569,46 +419,130 @@ private fun HdrToneMappingCard(
         )
       }
 
-      CalibrationFloatSlider(
-        label = stringResource(R.string.hdr_tone_mapping_param_label),
-        value = toneMappingParam,
-        valueText = if (toneMappingParam <= 0f) {
-          stringResource(R.string.hdr_tone_mapping_param_default)
-        } else {
-          String.format(Locale.US, "%.2f", toneMappingParam)
-        },
-        valueRange = TONE_MAPPING_PARAM_MIN..TONE_MAPPING_PARAM_MAX,
-        onValueChange = onToneMappingParamChange,
-      )
-
-      CalibrationFloatSlider(
-        label = stringResource(R.string.hdr_contrast_recovery_label),
-        value = hdrContrastRecovery,
-        valueText = String.format(Locale.US, "%.2f", hdrContrastRecovery),
-        valueRange = HDR_CONTRAST_RECOVERY_MIN..HDR_CONTRAST_RECOVERY_MAX,
-        onValueChange = onHdrContrastRecoveryChange,
-      )
+      ToneMappingParamSlider(videoSettings = videoSettings)
+      HdrContrastRecoverySlider(videoSettings = videoSettings)
 
       CalibrationSwitchRow(
         title = stringResource(R.string.hdr_compute_peak_title),
         summary = stringResource(R.string.hdr_compute_peak_summary),
         checked = hdrComputePeak,
-        onCheckedChange = onHdrComputePeakChange,
+        onCheckedChange = videoSettings::setHdrComputePeak,
       )
     }
   }
 }
 
 @Composable
-private fun HdrEqualizerCard(
-  filterValue: (VideoFilters) -> Int,
-  deband: Debanding,
-  isGpuNextEnabled: Boolean,
-  onVideoFilterChange: (VideoFilters, Int) -> Unit,
-  onDebandChange: (Debanding) -> Unit,
-  onResetAll: () -> Unit,
+private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
+  val upstreamPeak by videoSettings.targetPeak.collectAsState()
+  val haptic = LocalHapticFeedback.current
+  var isDragging by remember { mutableStateOf(false) }
+  var localPeakFloat by remember { mutableFloatStateOf(upstreamPeak.toFloat()) }
+  var lastSentPeak by remember { mutableFloatStateOf(upstreamPeak.toFloat()) }
+
+  LaunchedEffect(upstreamPeak, isDragging) {
+    if (!isDragging) {
+      localPeakFloat = upstreamPeak.toFloat()
+      lastSentPeak = upstreamPeak.toFloat()
+    }
+  }
+
+  val displayedPeak = if (isDragging) {
+    snapTargetPeak(localPeakFloat)
+  } else {
+    upstreamPeak
+  }
+
+  Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
+    SliderValueHeader(
+      label = stringResource(R.string.hdr_target_peak_label),
+      valueText = if (displayedPeak <= 0) {
+        stringResource(R.string.hdr_peak_auto)
+      } else {
+        stringResource(R.string.hdr_peak_nits, displayedPeak)
+      },
+    )
+    Slider(
+      value = localPeakFloat.coerceIn(0f, HDR_PEAK_MAX.toFloat()),
+      onValueChange = { raw ->
+        isDragging = true
+        localPeakFloat = raw.coerceIn(0f, HDR_PEAK_MAX.toFloat())
+        val snapped = snapTargetPeak(localPeakFloat)
+        if (snapped != lastSentPeak.roundToInt()) {
+          lastSentPeak = snapped.toFloat()
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          videoSettings.setTargetPeak(snapped, persist = false)
+        }
+      },
+      onValueChangeFinished = {
+        isDragging = false
+        val finalPeak = snapTargetPeak(localPeakFloat)
+        localPeakFloat = finalPeak.toFloat()
+        lastSentPeak = finalPeak.toFloat()
+        videoSettings.setTargetPeak(finalPeak, persist = true)
+      },
+      valueRange = 0f..HDR_PEAK_MAX.toFloat(),
+    )
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+    ) {
+      HDR_PEAK_PRESETS.forEach { presetNits ->
+        FilterChip(
+          selected = displayedPeak == presetNits,
+          onClick = { videoSettings.setTargetPeak(presetNits, persist = true) },
+          label = {
+            Text(
+              text = if (presetNits == 0) {
+                stringResource(R.string.hdr_peak_auto)
+              } else {
+                presetNits.toString()
+              },
+            )
+          },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ToneMappingParamSlider(videoSettings: VideoSettings) {
+  val upstream by videoSettings.toneMappingParam.collectAsState()
+  val defaultLabel = stringResource(R.string.hdr_tone_mapping_param_default)
+  IsolatedCalibrationFloatSlider(
+    label = stringResource(R.string.hdr_tone_mapping_param_label),
+    upstreamValue = upstream,
+    valueRange = TONE_MAPPING_PARAM_MIN..TONE_MAPPING_PARAM_MAX,
+    valueFormatter = { v -> if (v <= 0f) defaultLabel else String.format(Locale.US, "%.2f", v) },
+    onDragValue = { videoSettings.setToneMappingParam(it, persist = false) },
+    onCommitValue = { videoSettings.setToneMappingParam(it, persist = true) },
+  )
+}
+
+@Composable
+private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
+  val upstream by videoSettings.hdrContrastRecovery.collectAsState()
+  IsolatedCalibrationFloatSlider(
+    label = stringResource(R.string.hdr_contrast_recovery_label),
+    upstreamValue = upstream,
+    valueRange = HDR_CONTRAST_RECOVERY_MIN..HDR_CONTRAST_RECOVERY_MAX,
+    valueFormatter = { v -> String.format(Locale.US, "%.2f", v) },
+    onDragValue = { videoSettings.setHdrContrastRecovery(it, persist = false) },
+    onCommitValue = { videoSettings.setHdrContrastRecovery(it, persist = true) },
+  )
+}
+
+@Composable
+private fun IsolatedHdrEqualizerCard(
+  videoSettings: VideoSettings,
   modifier: Modifier = Modifier,
 ) {
+  val deband by videoSettings.debanding.collectAsState()
+  val isGpuNextEnabled by videoSettings.isGpuNext.collectAsState()
   var isExpanded by remember { mutableStateOf(true) }
 
   ExpandableCard(
@@ -624,7 +558,7 @@ private fun HdrEqualizerCard(
       }
     },
     colors = panelCardsColors(),
-    shape = RoundedCornerShape(20.dp),
+    shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
     Column(
@@ -635,20 +569,13 @@ private fun HdrEqualizerCard(
           end = MaterialTheme.spacing.medium,
           bottom = MaterialTheme.spacing.medium,
         ),
-      verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
     ) {
+      // Each equalizer slider collects only its own StateFlow so dragging one never recomposes siblings.
       EQUALIZER_FILTER_ORDER.forEach { filter ->
-        val current = filterValue(filter)
-        val labelRes = if (filter == VideoFilters.HUE) {
-          R.string.hdr_filter_hue_warmth
-        } else {
-          filter.titleRes
-        }
-        CalibrationIntSlider(
-          label = stringResource(labelRes),
-          value = current,
-          valueRange = -100..100,
-          onValueChange = { onVideoFilterChange(filter, it) },
+        IsolatedEqualizerFilterSlider(
+          videoSettings = videoSettings,
+          filter = filter,
         )
       }
 
@@ -657,23 +584,23 @@ private fun HdrEqualizerCard(
           text = stringResource(R.string.player_sheets_filters_warning),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(top = MaterialTheme.spacing.extraSmall),
+          modifier = Modifier.padding(top = FogSpacing.XSmall),
         )
       }
 
       HorizontalDivider(
-        modifier = Modifier.padding(vertical = MaterialTheme.spacing.smaller),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        modifier = Modifier.padding(vertical = FogSpacing.Small),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider),
       )
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         Icon(
           Icons.Default.Gradient,
           contentDescription = null,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(FogDimensions.IconMedium),
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
@@ -687,12 +614,13 @@ private fun HdrEqualizerCard(
         modifier = Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         DEBAND_DISPLAY_ORDER.forEach { mode ->
           FilterChip(
             selected = deband == mode,
-            onClick = { onDebandChange(mode) },
+            onClick = { videoSettings.setDebanding(mode) },
             label = { Text(stringResource(mode.titleRes)) },
             leadingIcon = {
               when (mode) {
@@ -719,18 +647,20 @@ private fun HdrEqualizerCard(
         }
       }
 
-      Spacer(Modifier.size(MaterialTheme.spacing.extraSmall))
+      Spacer(Modifier.size(FogSpacing.XSmall))
 
       FilledTonalButton(
-        onClick = onResetAll,
-        modifier = Modifier.fillMaxWidth(),
+        onClick = videoSettings::resetAllVideoCalibration,
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
       ) {
         Icon(
           painterResource(R.drawable.reset_iso_24px),
           contentDescription = null,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(FogDimensions.IconMedium),
         )
-        Spacer(Modifier.size(MaterialTheme.spacing.smaller))
+        Spacer(Modifier.size(FogSpacing.Small))
         Text(stringResource(R.string.hdr_reset_all))
       }
     }
@@ -738,40 +668,145 @@ private fun HdrEqualizerCard(
 }
 
 @Composable
+private fun IsolatedEqualizerFilterSlider(
+  videoSettings: VideoSettings,
+  filter: VideoFilters,
+) {
+  val upstream by videoSettings.filters.getValue(filter).collectAsState()
+  val labelRes = if (filter == VideoFilters.HUE) R.string.hdr_filter_hue_warmth else filter.titleRes
+  val haptic = LocalHapticFeedback.current
+  var isDragging by remember { mutableStateOf(false) }
+  var localFloat by remember { mutableFloatStateOf(upstream.coerceIn(-100, 100).toFloat()) }
+  var lastSent by remember { mutableFloatStateOf(upstream.coerceIn(-100, 100).toFloat()) }
+
+  LaunchedEffect(upstream, isDragging) {
+    if (!isDragging) {
+      localFloat = upstream.coerceIn(-100, 100).toFloat()
+      lastSent = localFloat
+    }
+  }
+
+  val displayed = localFloat.roundToInt().coerceIn(-100, 100)
+  val displayText = if (displayed > 0) "+$displayed" else displayed.toString()
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    SliderValueHeader(label = stringResource(labelRes), valueText = displayText)
+    Slider(
+      value = localFloat,
+      onValueChange = { raw ->
+        isDragging = true
+        localFloat = raw.coerceIn(-100f, 100f)
+        val rounded = localFloat.roundToInt().coerceIn(-100, 100)
+        if (rounded != lastSent.roundToInt()) {
+          lastSent = rounded.toFloat()
+          if (rounded == 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          }
+          videoSettings.setFilter(filter, rounded, persist = false)
+        }
+      },
+      onValueChangeFinished = {
+        isDragging = false
+        val finalVal = localFloat.roundToInt().coerceIn(-100, 100)
+        localFloat = finalVal.toFloat()
+        lastSent = finalVal.toFloat()
+        videoSettings.setFilter(filter, finalVal, persist = true)
+      },
+      valueRange = -100f..100f,
+    )
+  }
+}
+
+@Composable
+private fun IsolatedCalibrationFloatSlider(
+  label: String,
+  upstreamValue: Float,
+  valueRange: ClosedFloatingPointRange<Float>,
+  valueFormatter: (Float) -> String,
+  onDragValue: (Float) -> Unit,
+  onCommitValue: (Float) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val haptic = LocalHapticFeedback.current
+  var isDragging by remember { mutableStateOf(false) }
+  var localValue by remember { mutableFloatStateOf(upstreamValue.coerceIn(valueRange)) }
+  var lastSent by remember { mutableFloatStateOf(upstreamValue.coerceIn(valueRange)) }
+
+  LaunchedEffect(upstreamValue, isDragging) {
+    if (!isDragging) {
+      localValue = upstreamValue.coerceIn(valueRange)
+      lastSent = localValue
+    }
+  }
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    SliderValueHeader(label = label, valueText = valueFormatter(localValue))
+    Slider(
+      value = localValue,
+      onValueChange = { raw ->
+        isDragging = true
+        val rounded = ((raw * FLOAT_SLIDER_PRECISION).roundToInt() / FLOAT_SLIDER_PRECISION)
+          .coerceIn(valueRange)
+        localValue = rounded
+        if (rounded != lastSent) {
+          lastSent = rounded
+          if (rounded == 0f || rounded == valueRange.endInclusive) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          }
+          onDragValue(rounded)
+        }
+      },
+      onValueChangeFinished = {
+        isDragging = false
+        onCommitValue(localValue)
+      },
+      valueRange = valueRange,
+    )
+  }
+}
+
+@Composable
 private fun VideoSignalBadge(text: String, isHdr: Boolean, modifier: Modifier = Modifier) {
-  val containerColor = if (isHdr) {
-    MaterialTheme.colorScheme.primaryContainer
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val containerColor: androidx.compose.ui.graphics.Color
+  val contentColor: androidx.compose.ui.graphics.Color
+  val dotColor: androidx.compose.ui.graphics.Color
+  val border: BorderStroke?
+
+  if (isHdr) {
+    if (isDark) {
+      containerColor = FogColors.HdrDarkContainer
+      contentColor = FogColors.HdrDarkContent
+      dotColor = FogColors.HdrDarkContent
+      border = BorderStroke(FogDimensions.HairlineBorder, FogColors.HdrDarkBorder)
+    } else {
+      containerColor = FogColors.HdrLightContainer
+      contentColor = FogColors.HdrLightContent
+      dotColor = FogColors.HdrLightContent
+      border = BorderStroke(FogDimensions.HairlineBorder, FogColors.HdrLightBorder)
+    }
   } else {
-    MaterialTheme.colorScheme.surfaceVariant
-  }
-  val contentColor = if (isHdr) {
-    MaterialTheme.colorScheme.onPrimaryContainer
-  } else {
-    MaterialTheme.colorScheme.onSurfaceVariant
-  }
-  val dotColor = if (isHdr) {
-    MaterialTheme.colorScheme.primary
-  } else {
-    MaterialTheme.colorScheme.outline
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    dotColor = MaterialTheme.colorScheme.outline
+    border = null
   }
 
   Surface(
     color = containerColor,
     contentColor = contentColor,
-    shape = CircleShape,
+    shape = FogShapes.Badge,
+    border = border,
     modifier = modifier,
   ) {
     Row(
-      modifier = Modifier.padding(
-        horizontal = MaterialTheme.spacing.small,
-        vertical = 6.dp,
-      ),
+      modifier = Modifier.padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.XSmall),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
     ) {
       Box(
         modifier = Modifier
-          .size(8.dp)
+          .size(FogSpacing.Small)
           .clip(CircleShape)
           .background(dotColor),
       )
@@ -794,7 +829,9 @@ private fun CalibrationSwitchRow(
   modifier: Modifier = Modifier,
 ) {
   Row(
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
   ) {
@@ -802,6 +839,7 @@ private fun CalibrationSwitchRow(
       Text(
         text = title,
         style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
       )
       Text(
         text = summary,
@@ -817,85 +855,6 @@ private fun CalibrationSwitchRow(
 }
 
 @Composable
-private fun SliderHeader(label: String, valueText: String, modifier: Modifier = Modifier) {
-  Row(
-    modifier = modifier.fillMaxWidth(),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Text(
-      text = label,
-      style = MaterialTheme.typography.bodyMedium,
-    )
-    Text(
-      text = valueText,
-      style = MaterialTheme.typography.labelLarge.copy(
-        fontFeatureSettings = "tnum",
-        fontWeight = FontWeight.SemiBold,
-      ),
-      color = MaterialTheme.colorScheme.primary,
-    )
-  }
-}
-
-@Composable
-private fun CalibrationFloatSlider(
-  label: String,
-  value: Float,
-  valueText: String,
-  valueRange: ClosedFloatingPointRange<Float>,
-  onValueChange: (Float) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val haptic = LocalHapticFeedback.current
-  Column(modifier = modifier.fillMaxWidth()) {
-    SliderHeader(label = label, valueText = valueText)
-    Slider(
-      value = value.coerceIn(valueRange),
-      onValueChange = { raw ->
-        val rounded = ((raw * FLOAT_SLIDER_PRECISION).roundToInt() / FLOAT_SLIDER_PRECISION)
-          .coerceIn(valueRange)
-        if (rounded != value) {
-          if (rounded == 0f || rounded == valueRange.endInclusive) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          }
-          onValueChange(rounded)
-        }
-      },
-      valueRange = valueRange,
-    )
-  }
-}
-
-@Composable
-private fun CalibrationIntSlider(
-  label: String,
-  value: Int,
-  valueRange: IntRange,
-  onValueChange: (Int) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val haptic = LocalHapticFeedback.current
-  val displayText = if (value > 0) "+$value" else value.toString()
-  Column(modifier = modifier.fillMaxWidth()) {
-    SliderHeader(label = label, valueText = displayText)
-    Slider(
-      value = value.coerceIn(valueRange).toFloat(),
-      onValueChange = { raw ->
-        val rounded = raw.roundToInt().coerceIn(valueRange)
-        if (rounded != value) {
-          if (rounded == 0) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          }
-          onValueChange(rounded)
-        }
-      },
-      valueRange = valueRange.first.toFloat()..valueRange.last.toFloat(),
-    )
-  }
-}
-
-@Composable
 private fun SaveCustomPresetDialog(
   initialName: String,
   onDismiss: () -> Unit,
@@ -904,6 +863,8 @@ private fun SaveCustomPresetDialog(
   var name by remember { mutableStateOf(initialName) }
   AlertDialog(
     onDismissRequest = onDismiss,
+    shape = FogShapes.Dialog,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     title = { Text(stringResource(R.string.hdr_preset_custom_dialog_title)) },
     text = {
       OutlinedTextField(
@@ -915,14 +876,27 @@ private fun SaveCustomPresetDialog(
       )
     },
     confirmButton = {
-      TextButton(onClick = { onSave(name) }) {
+      TextButton(
+        onClick = { onSave(name) },
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
         Text(stringResource(R.string.hdr_save))
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) {
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
         Text(stringResource(R.string.generic_cancel))
       }
     },
   )
+}
+
+private fun snapTargetPeak(raw: Float): Int = if (raw < PEAK_SNAP_TO_AUTO_THRESHOLD) {
+  0
+} else {
+  ((raw / PEAK_STEP_NITS).roundToInt() * PEAK_STEP_NITS.toInt())
+    .coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
 }

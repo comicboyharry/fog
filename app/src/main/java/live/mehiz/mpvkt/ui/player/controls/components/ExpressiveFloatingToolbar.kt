@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -34,13 +33,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogRadii
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 
 /**
  * Floating pill transport toolbar built with Material 3 1.5.0 [HorizontalFloatingToolbar].
  *
- * Adapts cleanly to narrow portrait viewports by showing core transport + quick HDR/lock actions,
- * and expands to the full playback/power row (frame step when paused, subtitles, audio, media info,
- * more) on wider landscape screens.
+ * Uses theme-coherent container/content colors so both light and dark (including AMOLED) themes
+ * maintain crisp contrast, enforces 48dp minimum touch targets on every control, and adapts
+ * smoothly from compact portrait to full landscape layouts.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -64,26 +68,32 @@ fun ExpressiveFloatingToolbar(
   onFrameBackStepClick: () -> Unit = {},
   onFrameStepClick: () -> Unit = {},
 ) {
+  val contentColor = MaterialTheme.colorScheme.onSurface
+  val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider)
+
   BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-    val isWide = maxWidth >= 500.dp
+    val isWide = maxWidth >= 520.dp
 
     HorizontalFloatingToolbar(
       expanded = expanded,
       colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-        toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-        toolbarContentColor = Color.White,
+        toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+          alpha = FogAlpha.FloatingToolbar,
+        ),
+        toolbarContentColor = contentColor,
       ),
-      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-      shape = CircleShape,
+      contentPadding = PaddingValues(horizontal = FogSpacing.Small, vertical = FogSpacing.XSmall),
+      shape = FogShapes.PillFull,
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         if (isWide && paused) {
           ControlsButton(
             icon = Icons.Rounded.ChevronLeft,
             title = stringResource(R.string.player_controls_frame_back),
+            color = contentColor,
             onClick = onFrameBackStepClick,
           )
         }
@@ -91,6 +101,7 @@ fun ExpressiveFloatingToolbar(
         ControlsButton(
           icon = Icons.Rounded.Replay10,
           title = stringResource(R.string.player_controls_rewind_10),
+          color = contentColor,
           onClick = onRewindClick,
         )
 
@@ -101,21 +112,25 @@ fun ExpressiveFloatingToolbar(
           contentDescription = stringResource(
             if (paused) R.string.player_controls_play else R.string.player_controls_pause,
           ),
-          iconSize = 26.dp,
+          iconSize = FogDimensions.IconDefault,
           checkedContainerColor = MaterialTheme.colorScheme.primary,
           uncheckedContainerColor = MaterialTheme.colorScheme.primaryContainer,
           checkedContentColor = MaterialTheme.colorScheme.onPrimary,
           uncheckedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-          checkedCornerRadius = 14.dp,
-          uncheckedCornerRadius = 26.dp,
+          checkedCornerRadius = FogRadii.ChipSelected,
+          uncheckedCornerRadius = FogRadii.Pill,
           modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .size(width = 56.dp, height = 44.dp),
+            .padding(horizontal = FogSpacing.XSmall)
+            .size(
+              width = FogDimensions.PlayButtonWidth,
+              height = FogDimensions.PlayButtonHeight,
+            ),
         )
 
         ControlsButton(
           icon = Icons.Rounded.Forward10,
           title = stringResource(R.string.player_controls_forward_10),
+          color = contentColor,
           onClick = onForwardClick,
         )
 
@@ -123,16 +138,17 @@ fun ExpressiveFloatingToolbar(
           ControlsButton(
             icon = Icons.Rounded.ChevronRight,
             title = stringResource(R.string.player_controls_frame_step),
+            color = contentColor,
             onClick = onFrameStepClick,
           )
         }
 
         VerticalDivider(
           modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .width(1.dp)
-            .height(22.dp),
-          color = Color.White.copy(alpha = 0.2f),
+            .padding(horizontal = FogSpacing.XSmall)
+            .width(FogDimensions.HairlineBorder)
+            .height(FogSpacing.XLarge),
+          color = dividerColor,
         )
 
         ExpressiveMorphToggleButton(
@@ -140,29 +156,32 @@ fun ExpressiveFloatingToolbar(
           onCheckedChange = { onHdrCalibrationClick() },
           icon = Icons.Rounded.HdrOn,
           contentDescription = stringResource(R.string.player_controls_hdr_calibration),
-          iconSize = 20.dp,
+          iconSize = FogDimensions.IconMedium,
           uncheckedContainerColor = Color.Transparent,
           checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
           checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-          uncheckedContentColor = Color.White,
+          uncheckedContentColor = contentColor,
         )
 
         if (isWide) {
           ControlsButton(
             icon = Icons.Rounded.Subtitles,
             title = null,
+            color = contentColor,
             onClick = onSubtitlesClick,
             onLongClick = onSubtitlesLongClick,
           )
           ControlsButton(
             icon = Icons.Rounded.Audiotrack,
             title = null,
+            color = contentColor,
             onClick = onAudioClick,
             onLongClick = onAudioLongClick,
           )
           ControlsButton(
             icon = Icons.Rounded.Info,
             title = stringResource(R.string.player_controls_media_info),
+            color = contentColor,
             onClick = onMediaInfoClick,
           )
         }
@@ -170,6 +189,7 @@ fun ExpressiveFloatingToolbar(
         ControlsButton(
           icon = Icons.Rounded.LockOpen,
           title = stringResource(R.string.player_controls_lock),
+          color = contentColor,
           onClick = onLockClick,
         )
 
@@ -177,6 +197,7 @@ fun ExpressiveFloatingToolbar(
           ControlsButton(
             icon = Icons.Rounded.MoreVert,
             title = null,
+            color = contentColor,
             onClick = onMoreClick,
             onLongClick = onMoreLongClick,
           )

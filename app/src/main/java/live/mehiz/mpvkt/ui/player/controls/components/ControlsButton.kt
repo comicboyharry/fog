@@ -38,10 +38,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.ui.player.controls.LocalPlayerButtonsClickEvent
-import live.mehiz.mpvkt.ui.theme.spacing
-
-private val UNCHECKED_CORNER_RADIUS = 24.dp
-private val CHECKED_CORNER_RADIUS = 10.dp
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogRadii
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 
 @Suppress("ModifierClickableOrder")
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,13 +53,17 @@ fun ControlsButton(
   modifier: Modifier = Modifier,
   onLongClick: () -> Unit = {},
   title: String? = null,
-  color: Color = Color.White,
+  color: Color = FogColors.PlayerContent,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
-
   val clickEvent = LocalPlayerButtonsClickEvent.current
+
   Box(
     modifier = modifier
+      .defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      )
       .clip(CircleShape)
       .combinedClickable(
         onClick = {
@@ -72,14 +77,14 @@ fun ControlsButton(
         interactionSource = interactionSource,
         indication = ripple(),
       )
-      .padding(MaterialTheme.spacing.small),
+      .padding(FogSpacing.Medium),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       icon,
       title,
       tint = color,
-      modifier = Modifier.size(22.dp),
+      modifier = Modifier.size(FogDimensions.IconDefault),
     )
   }
 }
@@ -92,13 +97,17 @@ fun ControlsButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   onLongClick: () -> Unit = {},
-  color: Color = Color.White,
+  color: Color = FogColors.PlayerContent,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
-
   val clickEvent = LocalPlayerButtonsClickEvent.current
+
   Box(
     modifier = modifier
+      .defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      )
       .clip(CircleShape)
       .combinedClickable(
         onClick = {
@@ -112,13 +121,13 @@ fun ControlsButton(
         interactionSource = interactionSource,
         indication = ripple(),
       )
-      .padding(horizontal = MaterialTheme.spacing.small, vertical = MaterialTheme.spacing.smaller),
+      .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Small),
     contentAlignment = Alignment.Center,
   ) {
     Text(
       text,
       color = color,
-      style = MaterialTheme.typography.bodyMedium,
+      style = MaterialTheme.typography.labelLarge,
       fontWeight = FontWeight.Medium,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -130,7 +139,8 @@ fun ControlsButton(
  * Material 3 Expressive shape-morphing toggle button.
  *
  * Smoothly animates corner radius from pill (`24.dp`) when unchecked to rounded-square (`10.dp`)
- * when checked using [MaterialTheme.motionScheme]'s fast spatial spring spec.
+ * when checked using [MaterialTheme.motionScheme]'s fast spatial spring spec while guaranteeing
+ * a minimum `48.dp` accessible touch target.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -143,13 +153,13 @@ fun ExpressiveMorphToggleButton(
   contentDescription: String? = label,
   onLongClick: () -> Unit = {},
   enabled: Boolean = true,
-  iconSize: Dp = 22.dp,
+  iconSize: Dp = FogDimensions.IconDefault,
   checkedContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-  uncheckedContainerColor: Color = Color.White.copy(alpha = 0.14f),
+  uncheckedContainerColor: Color = FogColors.PlayerButtonContainer,
   checkedContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-  uncheckedContentColor: Color = Color.White,
-  uncheckedCornerRadius: Dp = UNCHECKED_CORNER_RADIUS,
-  checkedCornerRadius: Dp = CHECKED_CORNER_RADIUS,
+  uncheckedContentColor: Color = FogColors.PlayerContent,
+  uncheckedCornerRadius: Dp = FogRadii.Pill,
+  checkedCornerRadius: Dp = FogRadii.ChipSelected,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
   val interactionSource = remember { MutableInteractionSource() }
@@ -174,7 +184,10 @@ fun ExpressiveMorphToggleButton(
   val shape = RoundedCornerShape(cornerRadius)
   Row(
     modifier = modifier
-      .defaultMinSize(minWidth = 42.dp, minHeight = 42.dp)
+      .defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      )
       .clip(shape)
       .background(containerColor)
       .combinedClickable(
@@ -191,22 +204,22 @@ fun ExpressiveMorphToggleButton(
         },
       )
       .padding(
-        horizontal = if (label != null) MaterialTheme.spacing.small else 10.dp,
-        vertical = MaterialTheme.spacing.smaller,
+        horizontal = if (label != null) FogSpacing.Medium else FogSpacing.Small,
+        vertical = FogSpacing.Small,
       ),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall, Alignment.CenterHorizontally),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall, Alignment.CenterHorizontally),
   ) {
     Icon(
       imageVector = icon,
       contentDescription = contentDescription,
-      tint = contentColor.copy(alpha = if (enabled) 1f else 0.45f),
+      tint = contentColor.copy(alpha = if (enabled) 1f else FogAlpha.DisabledContent),
       modifier = Modifier.size(iconSize),
     )
     if (label != null) {
       Text(
         text = label,
-        color = contentColor.copy(alpha = if (enabled) 1f else 0.45f),
+        color = contentColor.copy(alpha = if (enabled) 1f else FogAlpha.DisabledContent),
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
@@ -219,6 +232,9 @@ fun ExpressiveMorphToggleButton(
 /**
  * Compact expressive pill chip that morphs from pill (`24.dp`) to rounded-square (`10.dp`) when
  * [selected], ideal for player status badges (HDR, A-B Loop, Unlock) and quick toggles.
+ *
+ * Interactive chips automatically expose a `48.dp` minimum touch height around the visual pill so
+ * controls remain effortless to tap without bloating visual density.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -231,22 +247,22 @@ fun ExpressiveChip(
   onLongClick: () -> Unit = {},
   containerColor: Color? = null,
   contentColor: Color? = null,
-  borderColor: Color? = Color.White.copy(alpha = 0.16f),
+  borderColor: Color? = FogColors.PlayerBorder,
 ) {
   val clickEvent = LocalPlayerButtonsClickEvent.current
   val interactionSource = remember { MutableInteractionSource() }
   val motionScheme = MaterialTheme.motionScheme
 
   val cornerRadius by animateDpAsState(
-    targetValue = if (selected) CHECKED_CORNER_RADIUS else UNCHECKED_CORNER_RADIUS,
+    targetValue = if (selected) FogRadii.ChipSelected else FogRadii.Pill,
     animationSpec = motionScheme.fastSpatialSpec(),
     label = "expressive_chip_corner",
   )
   val resolvedContainer by animateColorAsState(
     targetValue = containerColor ?: if (selected) {
-      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = FogAlpha.FloatingToolbar)
     } else {
-      Color.Black.copy(alpha = 0.48f)
+      FogColors.PlayerChipContainer
     },
     animationSpec = motionScheme.fastEffectsSpec(),
     label = "expressive_chip_container",
@@ -255,66 +271,80 @@ fun ExpressiveChip(
     targetValue = contentColor ?: if (selected) {
       MaterialTheme.colorScheme.onPrimaryContainer
     } else {
-      Color.White
+      FogColors.PlayerContent
     },
     animationSpec = motionScheme.fastEffectsSpec(),
     label = "expressive_chip_content",
   )
 
   val shape = RoundedCornerShape(cornerRadius)
-  val baseModifier = modifier
-    .clip(shape)
-    .background(resolvedContainer)
-    .then(
-      if (borderColor != null) {
-        Modifier.border(BorderStroke(1.dp, borderColor), shape)
-      } else {
-        Modifier
-      },
-    )
-    .then(
-      if (onClick != null) {
-        Modifier
-          .combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = {
-              clickEvent()
-              onClick()
-            },
-            onLongClick = {
-              clickEvent()
-              onLongClick()
-            },
-          )
-          .indication(interactionSource, ripple())
-      } else {
-        Modifier
-      },
-    )
-    .padding(horizontal = MaterialTheme.spacing.small, vertical = 6.dp)
-
-  Row(
-    modifier = baseModifier,
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    if (icon != null) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = resolvedContent,
-        modifier = Modifier.size(16.dp),
+  val visualPill: @Composable (Modifier) -> Unit = { pillModifier ->
+    Row(
+      modifier = pillModifier
+        .clip(shape)
+        .background(resolvedContainer)
+        .then(
+          if (borderColor != null) {
+            Modifier.border(BorderStroke(FogDimensions.HairlineBorder, borderColor), shape)
+          } else {
+            Modifier
+          },
+        )
+        .then(
+          if (onClick != null) {
+            Modifier.indication(interactionSource, ripple())
+          } else {
+            Modifier
+          },
+        )
+        .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Small),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+    ) {
+      if (icon != null) {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = resolvedContent,
+          modifier = Modifier.size(FogDimensions.IconSmall),
+        )
+      }
+      Text(
+        text = label,
+        color = resolvedContent,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
-    Text(
-      text = label,
-      color = resolvedContent,
-      style = MaterialTheme.typography.labelMedium,
-      fontWeight = FontWeight.SemiBold,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
+  }
+
+  if (onClick != null) {
+    Box(
+      modifier = modifier
+        .defaultMinSize(
+          minWidth = FogDimensions.MinTouchTarget,
+          minHeight = FogDimensions.MinTouchTarget,
+        )
+        .combinedClickable(
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = {
+            clickEvent()
+            onClick()
+          },
+          onLongClick = {
+            clickEvent()
+            onLongClick()
+          },
+        ),
+      contentAlignment = Alignment.Center,
+    ) {
+      visualPill(Modifier)
+    }
+  } else {
+    visualPill(modifier)
   }
 }
 
