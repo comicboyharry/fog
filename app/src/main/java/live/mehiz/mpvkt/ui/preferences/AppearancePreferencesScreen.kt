@@ -86,6 +86,32 @@ object AppearancePreferencesScreen : Screen {
             },
             enabled = isMaterialYouAvailable,
           )
+          val amoledMode by preferences.amoledMode.collectAsState()
+          SwitchPreference(
+            value = amoledMode,
+            onValueChange = { preferences.amoledMode.set(it) },
+            title = { Text(text = stringResource(id = R.string.pref_appearance_amoled_mode_title)) },
+            summary = { Text(text = stringResource(id = R.string.pref_appearance_amoled_mode_summary)) },
+          )
+          PreferenceCategory(
+            title = { Text(text = stringResource(id = R.string.pref_appearance_category_expressive)) },
+          )
+          val expressiveBlur by preferences.expressiveBlur.collectAsState()
+          val isBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+          SwitchPreference(
+            value = expressiveBlur,
+            onValueChange = { preferences.expressiveBlur.set(it) },
+            title = { Text(text = stringResource(id = R.string.pref_appearance_expressive_blur_title)) },
+            summary = { Text(text = stringResource(id = R.string.pref_appearance_expressive_blur_summary)) },
+            enabled = isBlurSupported,
+          )
+          val wavySeekbar by preferences.wavySeekbar.collectAsState()
+          SwitchPreference(
+            value = wavySeekbar,
+            onValueChange = { preferences.wavySeekbar.set(it) },
+            title = { Text(text = stringResource(id = R.string.pref_appearance_wavy_seekbar_title)) },
+            summary = { Text(text = stringResource(id = R.string.pref_appearance_wavy_seekbar_summary)) },
+          )
         }
       }
     }

@@ -1,0 +1,31 @@
+<resources>
+    <string name="pref_appearance_category_expressive">Expressive UI</string>
+    <string name="pref_appearance_amoled_mode_title">AMOLED pure black</string>
+    <string name="pref_appearance_amoled_mode_summary">Use true black surfaces in dark mode</string>
+    <string name="pref_appearance_expressive_blur_title">Progressive blur scrims</string>
+    <string name="pref_appearance_expressive_blur_summary">Soft gradient blur behind player controls on Android 13+ (disabled during HDR passthrough)</string>
+    <string name="pref_appearance_wavy_seekbar_title">Wavy progress seekbar</string>
+    <string name="pref_appearance_wavy_seekbar_summary">Animate the seekbar track with a Material 3 Expressive wave during playback</string>
+
+    <string name="player_controls_hdr_badge" translatable="false">HDR</string>
+    <string name="player_controls_hdr_calibration">HDR calibration</string>
+    <string name="player_controls_media_info">Media info</string>
+    <string name="player_controls_rewind_10">Rewind 10 seconds</string>
+    <string name="player_controls_forward_10">Forward 10 seconds</string>
+    <string name="player_controls_play">Play</string>
+    <string name="player_controls_pause">Pause</string>
+    <string name="player_controls_frame_back">Previous frame</string>
+    <string name="player_controls_frame_step">Next frame</string>
+    <string name="player_controls_ab_loop">A-B loop</string>
+    <string name="player_controls_lock">Lock controls</string>
+    <string name="player_controls_unlock">Locked • Tap to unlock</string>
+    <string name="player_controls_locked_toast">Controls locked</string>
+    <string name="player_controls_unlocked_toast">Controls unlocked</string>
+    <string name="player_controls_locked_back_hint">Controls locked — tap unlock or double-tap to unlock</string>
+
+    <string name="player_gesture_seek_delta" translatable="false">%1$c%2$s (%3$s)</string>
+    <string name="player_gesture_zoom_percent" translatable="false">%d%%</string>
+    <string name="player_gesture_zoom_reset">Reset 100%</string>
+    <string name="player_gesture_speed_hint">Slide ← 1.5x · 2x · 3x →</string>
+    <string name="player_volume_boost_label" translatable="false">%d%% BOOST</string>
+</resources>

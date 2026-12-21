@@ -4,8 +4,12 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -14,6 +18,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
@@ -95,39 +100,59 @@ private val darkScheme = darkColorScheme(
   surfaceContainerHighest = surfaceContainerHighestDark,
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MpvKtTheme(content: @Composable () -> Unit) {
   val preferences = App.graph.appearancePreferences
   val darkMode by preferences.darkMode.collectAsState()
-  val darkTheme = isSystemInDarkTheme()
+  val systemDarkTheme = isSystemInDarkTheme()
   val dynamicColor by preferences.materialYou.collectAsState()
+  val amoledMode by preferences.amoledMode.collectAsState()
   val context = LocalContext.current
 
-  val colorScheme = when {
+  val isDark = when (darkMode) {
+    DarkMode.Dark -> true
+    DarkMode.Light -> false
+    DarkMode.System -> systemDarkTheme
+  }
+
+  val baseColorScheme = when {
     dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-      when (darkMode) {
-        DarkMode.Dark -> dynamicDarkColorScheme(context)
-        DarkMode.Light -> dynamicLightColorScheme(context)
-        else -> if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
+      if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
 
-    darkMode == DarkMode.Dark -> darkScheme
+    isDark -> darkScheme
 
-    darkMode == DarkMode.Light -> lightScheme
+    else -> lightScheme
+  }
 
-    else -> if (darkTheme) darkScheme else lightScheme
+  val colorScheme = if (isDark && amoledMode) {
+    baseColorScheme.toAmoled()
+  } else {
+    baseColorScheme
   }
 
   CompositionLocalProvider(
     LocalSpacing provides Spacing(),
   ) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
       colorScheme = colorScheme,
+      motionScheme = MotionScheme.expressive(),
       content = content,
     )
   }
 }
+
+private fun ColorScheme.toAmoled(): ColorScheme = copy(
+  background = Color.Black,
+  surface = Color.Black,
+  surfaceContainerLowest = Color.Black,
+  surfaceDim = Color.Black,
+  surfaceContainerLow = Color(0xFF0A0A0A),
+  surfaceContainer = Color(0xFF101010),
+  surfaceContainerHigh = Color(0xFF181818),
+  surfaceContainerHighest = Color(0xFF222222),
+)
 
 enum class DarkMode(@StringRes val titleRes: Int) {
   Dark(R.string.pref_appearance_darkmode_dark),
