@@ -1,0 +1,64 @@
+<resources>
+    <!-- HDR Engine & Decoder Preferences -->
+    <string name="pref_decoder_vulkan_title">Use Vulkan renderer</string>
+    <string name="pref_decoder_vulkan_summary">Prefers Vulkan (androidvk) with automatic OpenGL ES fallback for HDR and gpu-next</string>
+    <string name="pref_decoder_default_decoder_title">Default hardware decoder</string>
+    <string name="pref_decoder_option_auto_copy">Auto Copy (mediacodec-copy, SW fallback)</string>
+    <string name="pref_decoder_option_hw">HW (mediacodec-copy)</string>
+    <string name="pref_decoder_option_hw_plus">HW+ (mediacodec)</string>
+    <string name="pref_decoder_option_sw">SW (FFmpeg software decode)</string>
+    <string name="pref_decoder_yuv420p_hdr_warning">Disabled by default. Forcing YUV420P destroys 10-bit HDR color accuracy; enable only to fix black screens on broken codecs</string>
+
+    <string name="pref_decoder_hdr_category">HDR &amp; Tone-Mapping</string>
+    <string name="pref_decoder_hdr_passthrough_title">Native HDR passthrough</string>
+    <string name="pref_decoder_hdr_passthrough_summary">Send colorspace hints to the display instead of tone-mapping to SDR</string>
+    <string name="pref_decoder_tone_mapping_title">Default tone-mapping curve</string>
+    <string name="pref_decoder_tone_mapping_summary">%1$s — %2$s</string>
+    <string name="pref_decoder_target_peak_title">Default target peak brightness</string>
+    <string name="pref_decoder_peak_auto">Auto</string>
+    <string name="pref_decoder_peak_nits">%1$d nits</string>
+    <string name="pref_decoder_hdr_compute_peak_title">Dynamic peak brightness</string>
+    <string name="pref_decoder_hdr_compute_peak_summary">Measure scene peak luminance per frame for smoother tone-mapping</string>
+
+    <!-- Audio Engine Preferences -->
+    <string name="pref_audio_decoding_category">Decoding &amp; Surround</string>
+    <string name="pref_audio_normalize_downmix_title">Normalize surround downmix</string>
+    <string name="pref_audio_normalize_downmix_summary">Balances EAC3, AC3, DTS, DTS-HD, TrueHD, and Atmos when downmixed to stereo</string>
+    <string name="pref_audio_spdif_passthrough_title">SPDIF bitstream passthrough</string>
+    <string name="pref_audio_spdif_passthrough_summary">Off by default so FFmpeg decodes all codecs in software (AC3, EAC3, DTS, DTS-HD, TrueHD, FLAC, Opus, AAC)</string>
+    <string name="pref_audio_volume_boost_cap_summary">%1$d%% max (+%2$d%% boost)</string>
+    <string name="pref_audio_volume_boost_cap_disabled">Disabled (100% max)</string>
+
+    <!-- IINA-Style HDR Calibration Panel -->
+    <string name="hdr_panel_title">HDR Calibration</string>
+    <string name="hdr_card_signal_presets">Signal &amp; Presets</string>
+    <string name="hdr_card_tone_mapping">Tone-Mapping</string>
+    <string name="hdr_card_equalizer">Video Equalizer</string>
+
+    <string name="hdr_passthrough_title">Native HDR passthrough</string>
+    <string name="hdr_passthrough_on_summary">Sending colorspace hints directly to display</string>
+    <string name="hdr_passthrough_off_summary">Calibrated Vulkan tone-mapping active</string>
+    <string name="hdr_passthrough_note">Native passthrough is enabled. Tone-mapping controls apply when passthrough is off or unsupported.</string>
+
+    <string name="hdr_presets_label">Calibration presets</string>
+    <string name="hdr_preset_save_custom">Save custom</string>
+    <string name="hdr_preset_custom_dialog_title">Save custom preset</string>
+    <string name="hdr_preset_custom_dialog_label">Preset name</string>
+    <string name="hdr_preset_custom_default_name">Custom</string>
+    <string name="hdr_save">Save</string>
+
+    <string name="hdr_target_peak_label">Peak brightness</string>
+    <string name="hdr_peak_auto">Auto</string>
+    <string name="hdr_peak_nits">%1$d nits</string>
+    <string name="hdr_tone_mapping_curve_label">Tone-mapping curve</string>
+    <string name="hdr_tone_mapping_param_label">Curve parameter</string>
+    <string name="hdr_tone_mapping_param_default">Default</string>
+    <string name="hdr_contrast_recovery_label">Contrast recovery</string>
+    <string name="hdr_compute_peak_title">Dynamic peak compute</string>
+    <string name="hdr_compute_peak_summary">Continuously adapts tone-mapping to each scene</string>
+
+    <string name="hdr_filter_hue_warmth">Hue / Warmth</string>
+    <string name="hdr_deband_label">Debanding</string>
+    <string name="hdr_reset_hdr">Reset HDR</string>
+    <string name="hdr_reset_all">Reset all</string>
+</resources>

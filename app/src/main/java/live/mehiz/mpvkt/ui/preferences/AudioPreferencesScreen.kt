@@ -28,10 +28,12 @@ import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import me.zhanghai.compose.preference.ListPreference
+import me.zhanghai.compose.preference.PreferenceCategory
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SliderPreference
 import me.zhanghai.compose.preference.SwitchPreference
 import me.zhanghai.compose.preference.TextFieldPreference
+import kotlin.math.roundToInt
 
 @Serializable
 object AudioPreferencesScreen : Screen {
@@ -99,20 +101,37 @@ object AudioPreferencesScreen : Screen {
           val volumeBoostCap by preferences.volumeBoostCap.collectAsState()
           SliderPreference(
             value = volumeBoostCap.toFloat(),
-            onValueChange = { preferences.volumeBoostCap.set(it.toInt()) },
+            onValueChange = { preferences.volumeBoostCap.set(it.roundToInt()) },
             title = { Text(stringResource(R.string.pref_audio_volume_boost_cap)) },
             valueRange = 0f..200f,
             summary = {
               Text(
                 if (volumeBoostCap == 0) {
-                  stringResource(R.string.generic_disabled)
+                  stringResource(R.string.pref_audio_volume_boost_cap_disabled)
                 } else {
-                  volumeBoostCap.toString()
+                  stringResource(R.string.pref_audio_volume_boost_cap_summary, 100 + volumeBoostCap, volumeBoostCap)
                 },
               )
             },
-            onSliderValueChange = { preferences.volumeBoostCap.set(it.toInt()) },
+            onSliderValueChange = { preferences.volumeBoostCap.set(it.roundToInt()) },
             sliderValue = volumeBoostCap.toFloat(),
+          )
+          PreferenceCategory(
+            title = { Text(stringResource(R.string.pref_audio_decoding_category)) },
+          )
+          val normalizeDownmix by preferences.normalizeDownmix.collectAsState()
+          SwitchPreference(
+            value = normalizeDownmix,
+            onValueChange = preferences.normalizeDownmix::set,
+            title = { Text(stringResource(R.string.pref_audio_normalize_downmix_title)) },
+            summary = { Text(stringResource(R.string.pref_audio_normalize_downmix_summary)) },
+          )
+          val audioSpdifPassthrough by preferences.audioSpdifPassthrough.collectAsState()
+          SwitchPreference(
+            value = audioSpdifPassthrough,
+            onValueChange = preferences.audioSpdifPassthrough::set,
+            title = { Text(stringResource(R.string.pref_audio_spdif_passthrough_title)) },
+            summary = { Text(stringResource(R.string.pref_audio_spdif_passthrough_summary)) },
           )
         }
       }

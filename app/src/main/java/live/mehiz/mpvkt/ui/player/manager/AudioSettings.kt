@@ -30,6 +30,8 @@ class AudioSettings(
 
   val channels: StateFlow<AudioChannels> = preferences.audioChannels.stateIn(scope)
 
+  val normalizeDownmix: StateFlow<Boolean> = preferences.normalizeDownmix.stateIn(scope)
+
   val pitchCorrection: StateFlow<Boolean> = combine(
     preferences.audioPitchCorrection.changes(),
     mpv.propFlow<Boolean>("audio-pitch-correction"),
@@ -96,5 +98,20 @@ class AudioSettings(
   fun setPitchCorrection(enabled: Boolean) {
     preferences.audioPitchCorrection.set(enabled)
     mpv.prop("audio-pitch-correction", enabled)
+  }
+
+  fun setNormalizeDownmix(enabled: Boolean) {
+    preferences.normalizeDownmix.set(enabled)
+    runCatching { mpv.prop("audio-normalize-downmix", enabled) }
+  }
+
+  fun setVolumeBoostCap(cap: Int) {
+    val clamped = cap.coerceIn(0, 200)
+    preferences.volumeBoostCap.set(clamped)
+    val maxVolumePct = 100 + clamped
+    runCatching { mpv.prop("volume-max", maxVolumePct) }
+    if (mpvVolume.value > maxVolumePct) {
+      setMpvVolume(maxVolumePct)
+    }
   }
 }
