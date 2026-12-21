@@ -23,6 +23,9 @@ end
 function mpvkt.show_video_filters()
     mp.set_property("user-data/mpvkt/show_panel", "video_filters")
 end
+function mpvkt.show_hdr_calibration()
+    mp.set_property("user-data/mpvkt/show_panel", "hdr_calibration")
+end
 function mpvkt.set_button_title(text)
    mp.set_property("user-data/mpvkt/set_button_title", text)
 end

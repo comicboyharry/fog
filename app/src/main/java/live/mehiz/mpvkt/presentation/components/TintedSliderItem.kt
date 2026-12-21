@@ -131,9 +131,9 @@ fun generateSliderColors(baseColor: Color): SliderColors {
 
   // Utility function to lighten a color
   fun lighten(color: Color, factor: Float): Color {
-    val red = min((color.red + (1 - color.red) * factor), 255f)
-    val green = min((color.green + (1 - color.green) * factor), 255f)
-    val blue = min((color.blue + (1 - color.blue) * factor), 255f)
+    val red = min((color.red + (1 - color.red) * factor), 1f)
+    val green = min((color.green + (1 - color.green) * factor), 1f)
+    val blue = min((color.blue + (1 - color.blue) * factor), 1f)
     return Color(red, green, blue, color.alpha)
   }
 
