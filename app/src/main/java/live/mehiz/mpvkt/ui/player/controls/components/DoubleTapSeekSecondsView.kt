@@ -1,65 +1,77 @@
 package live.mehiz.mpvkt.ui.player.controls.components
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
+import kotlin.math.PI
+import kotlin.math.sin
+
+private const val CYCLE_DURATION_MS = 720
+private const val CHEVRON_COUNT = 3
 
 /**
- * View that shows the arrows animation when double tapping to seek
- * Originally from https://github.com/aniyomiorg/aniyomi
- * Thanks @Quickdesh for allowing me to use it
+ * YouTube-style staggered chevron pulse animation shown during double-tap seeking.
  */
 @Composable
 fun DoubleTapSeekTriangles(isForward: Boolean, modifier: Modifier = Modifier) {
-  val animationDuration = 750L
-
-  val alpha1 = remember { Animatable(0f) }
-  val alpha2 = remember { Animatable(0f) }
-  val alpha3 = remember { Animatable(0f) }
-
-  LaunchedEffect(animationDuration) {
-    while (true) {
-      alpha1.animateTo(1f, animationSpec = tween((animationDuration / 5).toInt()))
-      alpha2.animateTo(1f, animationSpec = tween((animationDuration / 5).toInt()))
-      alpha3.animateTo(1f, animationSpec = tween((animationDuration / 5).toInt()))
-      alpha1.animateTo(0f, animationSpec = tween((animationDuration / 5).toInt()))
-      alpha2.animateTo(0f, animationSpec = tween((animationDuration / 5).toInt()))
-      alpha3.animateTo(0f, animationSpec = tween((animationDuration / 5).toInt()))
-    }
-  }
+  val infiniteTransition = rememberInfiniteTransition(label = "double_tap_chevron_pulse")
+  val phase by infiniteTransition.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = CYCLE_DURATION_MS, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart,
+    ),
+    label = "chevron_wave_phase",
+  )
 
   val rotation = if (isForward) 0f else 180f
   Row(
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy((-2).dp),
     modifier = modifier.rotate(rotation),
   ) {
-    DoubleTapArrow(alpha1.value)
-    DoubleTapArrow(alpha2.value)
-    DoubleTapArrow(alpha3.value)
+    repeat(CHEVRON_COUNT) { index ->
+      val offsetPhase = (phase - index * 0.22f).mod(1f)
+      val wave = sin(offsetPhase * PI).toFloat().coerceIn(0f, 1f)
+      val alpha = 0.22f + wave * 0.78f
+      val scale = 0.88f + wave * 0.18f
+      val shiftPx = wave * 4f
+      DoubleTapArrow(alpha = alpha, scale = scale, translationX = shiftPx)
+    }
   }
 }
 
 @Composable
-private fun DoubleTapArrow(alpha: Float) {
+private fun DoubleTapArrow(alpha: Float, scale: Float, translationX: Float) {
   Icon(
     painter = painterResource(R.drawable.ic_play_seek_triangle),
     contentDescription = null,
     modifier = Modifier
       .size(width = 16.dp, height = 20.dp)
-      .alpha(alpha = alpha),
+      .graphicsLayer {
+        this.alpha = alpha
+        this.scaleX = scale
+        this.scaleY = scale
+        this.translationX = translationX
+      },
     tint = Color.White,
   )
 }
