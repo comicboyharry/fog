@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.mediaarea.mediainfo.lib.MediaInfo
@@ -18,6 +19,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
+@Immutable
 data class MediaMetadataInfo(
   val displayName: String = "",
   val extension: String = "",
@@ -39,11 +41,13 @@ data class MediaMetadataInfo(
   val rotation: Int = 0,
 )
 
+@Immutable
 data class MediaMetadataSnapshot(
   val info: MediaMetadataInfo,
   val badges: List<CodecBadge>,
 )
 
+@Immutable
 data class MediaVideoItem(
   val id: Long,
   val uri: Uri,

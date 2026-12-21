@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.utils.media
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 
 enum class BadgeCategory {
@@ -10,6 +11,7 @@ enum class BadgeCategory {
   CONTAINER,
 }
 
+@Immutable
 data class CodecBadge(
   val label: String,
   val category: BadgeCategory,

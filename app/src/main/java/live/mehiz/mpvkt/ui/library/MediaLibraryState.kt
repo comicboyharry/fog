@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.ui.library
 
+import androidx.compose.runtime.Immutable
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaVideoItem
 import java.util.Locale
@@ -18,6 +19,7 @@ enum class LibrarySortMode {
   Resolution,
 }
 
+@Immutable
 data class MediaFolder(
   val path: String,
   val name: String,
@@ -27,6 +29,7 @@ data class MediaFolder(
   val latestModifiedMs: Long,
 )
 
+@Immutable
 data class MediaTreeNode(
   val name: String,
   val fullPath: String,
@@ -35,6 +38,7 @@ data class MediaTreeNode(
   val totalVideoCount: Int,
 )
 
+@Immutable
 data class MediaLibraryUiState(
   val isLoading: Boolean = false,
   val hasError: Boolean = false,

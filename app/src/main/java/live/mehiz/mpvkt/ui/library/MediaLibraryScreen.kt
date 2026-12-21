@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,7 +111,13 @@ import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.library.components.MediaInfoSheet
 import live.mehiz.mpvkt.ui.library.components.VideoCard
 import live.mehiz.mpvkt.ui.library.components.VideoCardCompact
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
+import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaMetadataEngine
@@ -428,115 +435,129 @@ private fun LibraryToolbar(
       .fillMaxWidth()
       .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.extraSmall)
       .animateContentSize(),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      val modes = LibraryViewMode.entries
-      SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-        modes.forEachIndexed { index, mode ->
-          SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-            onClick = { onViewModeChange(mode) },
-            selected = viewMode == mode,
-            icon = {
-              SegmentedButtonDefaults.Icon(active = viewMode == mode) {
-                Icon(
-                  imageVector = when (mode) {
-                    LibraryViewMode.Folders -> Icons.Rounded.Folder
-                    LibraryViewMode.Tree -> Icons.Rounded.AccountTree
-                    LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
-                  },
-                  contentDescription = null,
-                  modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                )
-              }
-            },
-            label = {
-              Text(
-                text = stringResource(
-                  when (mode) {
-                    LibraryViewMode.Folders -> R.string.library_view_folders
-                    LibraryViewMode.Tree -> R.string.library_view_tree
-                    LibraryViewMode.List -> R.string.library_view_list
-                  },
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-              )
-            },
-          )
-        }
-      }
+      Text(
+        text = stringResource(R.string.library_title),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+          .weight(1f)
+          .padding(start = FogSpacing.XSmall),
+      )
 
-      IconButton(onClick = onToggleSearch) {
-        Icon(
-          imageVector = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-          contentDescription = stringResource(R.string.library_search),
-        )
-      }
-
-      Box {
-        IconButton(onClick = { sortMenuExpanded = true }) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onToggleSearch) {
           Icon(
-            imageVector = Icons.Rounded.SwapVert,
-            contentDescription = stringResource(R.string.library_sort),
+            imageVector = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
+            contentDescription = stringResource(R.string.library_search),
           )
         }
-        DropdownMenu(
-          expanded = sortMenuExpanded,
-          onDismissRequest = { sortMenuExpanded = false },
-        ) {
-          LibrarySortMode.entries.forEach { mode ->
-            val selected = mode == sortMode
+
+        Box {
+          IconButton(onClick = { sortMenuExpanded = true }) {
+            Icon(
+              imageVector = Icons.Rounded.SwapVert,
+              contentDescription = stringResource(R.string.library_sort),
+            )
+          }
+          DropdownMenu(
+            expanded = sortMenuExpanded,
+            onDismissRequest = { sortMenuExpanded = false },
+          ) {
+            LibrarySortMode.entries.forEach { mode ->
+              val selected = mode == sortMode
+              DropdownMenuItem(
+                text = { Text(text = sortModeLabel(mode)) },
+                leadingIcon = {
+                  if (selected) {
+                    Icon(
+                      imageVector = Icons.Rounded.Check,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                },
+                onClick = {
+                  onSortChange(mode, sortAscending)
+                  sortMenuExpanded = false
+                },
+              )
+            }
+            HorizontalDivider()
             DropdownMenuItem(
-              text = { Text(text = sortModeLabel(mode)) },
+              text = {
+                Text(
+                  text = stringResource(
+                    if (sortAscending) R.string.library_sort_ascending else R.string.library_sort_descending,
+                  ),
+                )
+              },
               leadingIcon = {
-                if (selected) {
-                  Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                  )
-                }
+                Icon(
+                  imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
               },
               onClick = {
-                onSortChange(mode, sortAscending)
+                onSortChange(sortMode, !sortAscending)
                 sortMenuExpanded = false
               },
             )
           }
-          HorizontalDivider()
-          DropdownMenuItem(
-            text = {
-              Text(
-                text = stringResource(
-                  if (sortAscending) R.string.library_sort_ascending else R.string.library_sort_descending,
-                ),
-              )
-            },
-            leadingIcon = {
-              Icon(
-                imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-            },
-            onClick = {
-              onSortChange(sortMode, !sortAscending)
-              sortMenuExpanded = false
-            },
+        }
+
+        IconButton(onClick = onRefresh) {
+          Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = stringResource(R.string.library_refresh),
           )
         }
       }
+    }
 
-      IconButton(onClick = onRefresh) {
-        Icon(
-          imageVector = Icons.Rounded.Refresh,
-          contentDescription = stringResource(R.string.library_refresh),
+    val modes = LibraryViewMode.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+      modes.forEachIndexed { index, mode ->
+        SegmentedButton(
+          shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+          onClick = { onViewModeChange(mode) },
+          selected = viewMode == mode,
+          icon = {
+            SegmentedButtonDefaults.Icon(active = viewMode == mode) {
+              Icon(
+                imageVector = when (mode) {
+                  LibraryViewMode.Folders -> Icons.Rounded.Folder
+                  LibraryViewMode.Tree -> Icons.Rounded.AccountTree
+                  LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
+                },
+                contentDescription = null,
+                modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+              )
+            }
+          },
+          label = {
+            Text(
+              text = stringResource(
+                when (mode) {
+                  LibraryViewMode.Folders -> R.string.library_view_folders
+                  LibraryViewMode.Tree -> R.string.library_view_tree
+                  LibraryViewMode.List -> R.string.library_view_list
+                },
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.labelMedium,
+            )
+          },
         )
       }
     }
@@ -550,7 +571,7 @@ private fun LibraryToolbar(
         value = searchQuery,
         onValueChange = onSearchQueryChange,
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = FogShapes.Pill,
         placeholder = { Text(text = stringResource(R.string.library_search_hint)) },
         leadingIcon = {
           Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
@@ -567,7 +588,7 @@ private fun LibraryToolbar(
         },
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = MaterialTheme.spacing.smaller, bottom = MaterialTheme.spacing.extraSmall),
+          .padding(top = MaterialTheme.spacing.extraSmall, bottom = MaterialTheme.spacing.extraSmall),
       )
     }
   }
@@ -584,17 +605,21 @@ private fun FoldersList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Medium),
   ) {
-    item(key = "folders_header") {
+    item(key = "folders_header", contentType = "header") {
       Text(
         text = folderCountLabel(folders.size),
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.tabularNums(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = Modifier.padding(horizontal = FogSpacing.XSmall, vertical = FogSpacing.XSmall),
       )
     }
-    items(folders, key = { it.path }) { folder ->
+    items(
+      items = folders,
+      key = { it.path },
+      contentType = { "folder_card" },
+    ) { folder ->
       FolderCard(
         folder = folder,
         onClick = { onFolderClick(folder) },
@@ -628,24 +653,24 @@ private fun FolderCard(
   }
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = FogShapes.Card,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(20.dp))
+      .clip(FogShapes.Card)
       .clickable(onClick = onClick),
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(10.dp),
+        .padding(FogSpacing.Medium),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
         modifier = Modifier
-          .width(104.dp)
+          .width(FogDimensions.FolderThumbWidth)
           .aspectRatio(16f / 10f)
-          .clip(RoundedCornerShape(14.dp))
+          .clip(FogShapes.Thumbnail)
           .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
       ) {
@@ -662,36 +687,36 @@ private fun FolderCard(
             imageVector = Icons.Rounded.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(34.dp),
+            modifier = Modifier.size(FogDimensions.IconLarge),
           )
         }
         Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = Color.Black.copy(alpha = 0.72f),
-          contentColor = Color.White,
+          shape = FogShapes.ThumbnailOverlay,
+          color = FogColors.OverlayBadgeContainer,
+          contentColor = FogColors.OverlayBadgeContent,
           modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(5.dp),
+            .padding(FogSpacing.XSmall),
         ) {
           Text(
             text = folder.videos.size.toString(),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            style = MaterialTheme.typography.labelSmall.tabularSemiBold(),
+            modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
           )
         }
       }
 
-      Spacer(modifier = Modifier.width(14.dp))
+      Spacer(modifier = Modifier.width(FogSpacing.Medium))
 
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         Text(
           text = folder.name,
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
           color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
         if (folder.path.isNotBlank() && folder.path != folder.name) {
@@ -710,7 +735,7 @@ private fun FolderCard(
         }.joinToString(" · ")
         Text(
           text = metaLine,
-          style = MaterialTheme.typography.labelSmall,
+          style = MaterialTheme.typography.labelSmall.tabularNums(),
           color = MaterialTheme.colorScheme.primary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -743,19 +768,19 @@ private fun FolderDetailList(
     ),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    item(key = "folder_breadcrumb") {
+    item(key = "folder_breadcrumb", contentType = "breadcrumb") {
       Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = FogShapes.CardCompact,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
+          .clip(FogShapes.CardCompact)
           .clickable(onClick = onBack),
       ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = FogSpacing.Small, vertical = FogSpacing.Small),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           IconButton(onClick = onBack) {
@@ -779,7 +804,7 @@ private fun FolderDetailList(
             }.joinToString(" · ")
             Text(
               text = subtitle,
-              style = MaterialTheme.typography.bodySmall,
+              style = MaterialTheme.typography.bodySmall.tabularNums(),
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -788,7 +813,11 @@ private fun FolderDetailList(
         }
       }
     }
-    items(videos, key = { it.id }) { video ->
+    items(
+      items = videos,
+      key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
+      contentType = { "video_card" },
+    ) { video ->
       VideoCard(
         video = video,
         onClick = { onVideoClick(video) },
@@ -840,12 +869,12 @@ private fun LazyListScope.renderTreeNodes(
   onVideoInfoClick: (MediaVideoItem) -> Unit,
   onVideoEnriched: (MediaVideoItem) -> Unit,
 ) {
-  val startPadding = (depth.coerceAtMost(5) * 14).dp
+  val startPadding = (depth.coerceAtMost(5) * 12).dp
   nodes.forEach { node ->
     val isExpanded = forceExpand || (expandedPaths[node.fullPath] ?: false)
-    item(key = "tree_dir_${node.fullPath}") {
+    item(key = "tree_dir_${node.fullPath}", contentType = "tree_dir") {
       Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FogShapes.CardCompact,
         color = if (depth == 0) {
           MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
@@ -854,22 +883,22 @@ private fun LazyListScope.renderTreeNodes(
         modifier = Modifier
           .fillMaxWidth()
           .padding(start = startPadding)
-          .clip(RoundedCornerShape(14.dp))
+          .clip(FogShapes.CardCompact)
           .clickable { onToggleExpand(node.fullPath) },
       ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Icon(
             imageVector = if (isExpanded) Icons.Rounded.FolderOpen else Icons.Rounded.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(FogDimensions.IconDefault),
           )
-          Spacer(modifier = Modifier.width(10.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.Small))
           Text(
             text = node.name,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -879,17 +908,17 @@ private fun LazyListScope.renderTreeNodes(
             modifier = Modifier.weight(1f),
           )
           Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = FogShapes.Badge,
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
           ) {
             Text(
               text = node.totalVideoCount.toString(),
-              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+              style = MaterialTheme.typography.labelSmall.tabularSemiBold(),
+              modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
             )
           }
-          Spacer(modifier = Modifier.width(6.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.Small))
           Icon(
             imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             contentDescription = stringResource(
@@ -915,8 +944,12 @@ private fun LazyListScope.renderTreeNodes(
         )
       }
       if (node.videos.isNotEmpty()) {
-        val childPadding = ((depth + 1).coerceAtMost(5) * 14).dp
-        items(node.videos, key = { "tree_vid_${node.fullPath}_${it.id}" }) { video ->
+        val childPadding = ((depth + 1).coerceAtMost(5) * 12).dp
+        items(
+          items = node.videos,
+          key = { "tree_vid_${node.fullPath}_${it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri}" },
+          contentType = { "video_card_compact" },
+        ) { video ->
           VideoCardCompact(
             video = video,
             onClick = { onVideoClick(video) },
@@ -943,17 +976,21 @@ private fun FlatVideoList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Medium),
   ) {
-    item(key = "list_header") {
+    item(key = "list_header", contentType = "header") {
       Text(
         text = videoCountLabel(videos.size),
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.tabularNums(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = Modifier.padding(horizontal = FogSpacing.XSmall, vertical = FogSpacing.XSmall),
       )
     }
-    items(videos, key = { it.id }) { video ->
+    items(
+      items = videos,
+      key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
+      contentType = { "video_card" },
+    ) { video ->
       VideoCard(
         video = video,
         onClick = { onVideoClick(video) },
@@ -981,7 +1018,7 @@ private fun PermissionRationaleView(
     contentAlignment = Alignment.Center,
   ) {
     Surface(
-      shape = RoundedCornerShape(28.dp),
+      shape = FogShapes.Dialog,
       color = MaterialTheme.colorScheme.surfaceContainerLow,
       modifier = Modifier.fillMaxWidth(),
     ) {
@@ -991,9 +1028,9 @@ private fun PermissionRationaleView(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
       ) {
         Surface(
-          shape = RoundedCornerShape(20.dp),
+          shape = FogShapes.Card,
           color = MaterialTheme.colorScheme.primaryContainer,
-          modifier = Modifier.size(64.dp),
+          modifier = Modifier.size(FogSpacing.Hero),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -1143,23 +1180,32 @@ private fun FallbackActionRow(
     modifier = Modifier.padding(top = 8.dp),
   ) {
     if (onPickFileClick != null) {
-      OutlinedButton(onClick = onPickFileClick) {
-        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+      OutlinedButton(
+        onClick = onPickFileClick,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
+        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
+        Spacer(modifier = Modifier.width(FogSpacing.Small))
         Text(text = stringResource(R.string.library_fallback_pick_file))
       }
     }
     if (onOpenFolderPickerClick != null) {
-      OutlinedButton(onClick = onOpenFolderPickerClick) {
-        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+      OutlinedButton(
+        onClick = onOpenFolderPickerClick,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
+        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
+        Spacer(modifier = Modifier.width(FogSpacing.Small))
         Text(text = stringResource(R.string.library_fallback_open_folder))
       }
     }
     if (onStreamUrlClick != null) {
-      OutlinedButton(onClick = onStreamUrlClick) {
-        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+      OutlinedButton(
+        onClick = onStreamUrlClick,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
+        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
+        Spacer(modifier = Modifier.width(FogSpacing.Small))
         Text(text = stringResource(R.string.library_fallback_stream_url))
       }
     }

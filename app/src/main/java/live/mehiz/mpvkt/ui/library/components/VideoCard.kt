@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Movie
@@ -45,15 +44,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
+import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaMetadataEngine
 import live.mehiz.mpvkt.utils.media.MediaVideoItem
@@ -102,9 +108,9 @@ fun VideoCard(
   Card(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(20.dp))
+      .clip(FogShapes.Card)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(20.dp),
+    shape = FogShapes.Card,
     colors = CardDefaults.cardColors(
       containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ),
@@ -132,17 +138,15 @@ fun VideoCard(
             top = MaterialTheme.spacing.small,
             bottom = MaterialTheme.spacing.small,
           ),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.Top,
+          verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Column(
-            modifier = Modifier
-              .weight(1f)
-              .padding(top = 2.dp),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             Text(
@@ -156,9 +160,10 @@ fun VideoCard(
             if (secondaryTag.isNotEmpty()) {
               Text(
                 text = secondaryTag,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -185,7 +190,7 @@ fun VideoCard(
         if (statsText.isNotEmpty()) {
           Text(
             text = statsText,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.tabularNums(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -194,7 +199,7 @@ fun VideoCard(
         }
 
         if (video.badges.isNotEmpty()) {
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(FogSpacing.XSmall))
           CodecBadgeRow(
             badges = video.badges,
             modifier = Modifier.padding(end = MaterialTheme.spacing.small),
@@ -248,15 +253,15 @@ fun VideoCardCompact(
   Surface(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(16.dp))
+      .clip(FogShapes.CardCompact)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(16.dp),
+    shape = FogShapes.CardCompact,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(8.dp),
+        .padding(FogSpacing.Small),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       VideoThumbnailBox(
@@ -269,14 +274,14 @@ fun VideoCardCompact(
         isPartiallyWatched = video.isPartiallyWatched,
         compact = true,
         modifier = Modifier
-          .width(128.dp)
+          .width(FogDimensions.CompactThumbWidth)
           .aspectRatio(16f / 10f)
-          .clip(RoundedCornerShape(12.dp)),
+          .clip(FogShapes.Thumbnail),
       )
-      Spacer(modifier = Modifier.width(12.dp))
+      Spacer(modifier = Modifier.width(FogSpacing.Medium))
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         Text(
           text = video.title,
@@ -300,7 +305,7 @@ fun VideoCardCompact(
         if (statsText.isNotEmpty()) {
           Text(
             text = statsText,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -315,7 +320,7 @@ fun VideoCardCompact(
           imageVector = Icons.Rounded.Info,
           contentDescription = stringResource(R.string.library_video_info),
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(20.dp),
+          modifier = Modifier.size(FogDimensions.IconMedium),
         )
       }
     }
@@ -347,11 +352,11 @@ internal fun VideoThumbnailBox(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compact) 36.dp else 64.dp)
+          .height(if (compact) 32.dp else FogSpacing.Hero)
           .align(Alignment.BottomCenter)
           .background(
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)),
+              colors = listOf(Color.Transparent, FogColors.OverlayGradientEnd),
             ),
           ),
       )
@@ -365,8 +370,8 @@ internal fun VideoThumbnailBox(
         Icon(
           imageVector = Icons.Rounded.Movie,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-          modifier = Modifier.size(if (compact) 28.dp else 44.dp),
+          tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = FogAlpha.DisabledContent),
+          modifier = Modifier.size(if (compact) FogDimensions.IconLarge else FogDimensions.IconHero),
         )
       }
     }
@@ -375,10 +380,9 @@ internal fun VideoThumbnailBox(
     if (extension.isNotBlank()) {
       OverlayPill(
         text = ".${extension.uppercase(Locale.US)}",
-        compact = compact,
         modifier = Modifier
           .align(Alignment.TopStart)
-          .padding(if (compact) 4.dp else 8.dp),
+          .padding(if (compact) FogSpacing.XSmall else FogSpacing.Small),
       )
     }
 
@@ -388,12 +392,14 @@ internal fun VideoThumbnailBox(
       if (playedText.isNotEmpty()) {
         OverlayPill(
           text = playedText,
-          compact = false,
-          containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+          containerColor = MaterialTheme.colorScheme.primary.copy(alpha = FogAlpha.PanelDefault),
           contentColor = MaterialTheme.colorScheme.onPrimary,
           modifier = Modifier
             .align(Alignment.BottomStart)
-            .padding(start = 8.dp, bottom = 10.dp),
+            .padding(
+              start = FogSpacing.Small,
+              bottom = if (progressFraction > 0f) FogSpacing.Medium else FogSpacing.Small,
+            ),
         )
       }
     }
@@ -402,12 +408,15 @@ internal fun VideoThumbnailBox(
     if (durationMs > 0L) {
       OverlayPill(
         text = MediaFormatUtils.formatDuration(durationMs),
-        compact = compact,
         modifier = Modifier
           .align(Alignment.BottomEnd)
           .padding(
-            end = if (compact) 4.dp else 8.dp,
-            bottom = if (progressFraction > 0f) (if (compact) 6.dp else 10.dp) else (if (compact) 4.dp else 8.dp),
+            end = if (compact) FogSpacing.XSmall else FogSpacing.Small,
+            bottom = if (progressFraction > 0f) {
+              if (compact) FogSpacing.Small else FogSpacing.Medium
+            } else {
+              if (compact) FogSpacing.XSmall else FogSpacing.Small
+            },
           ),
       )
     }
@@ -417,14 +426,14 @@ internal fun VideoThumbnailBox(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compact) 3.dp else 4.dp)
+          .height(if (compact) 4.dp else 4.dp)
           .align(Alignment.BottomCenter)
-          .background(Color.White.copy(alpha = 0.28f)),
+          .background(FogColors.PlayerInactiveTrack),
       ) {
         Box(
           modifier = Modifier
             .fillMaxWidth(progressFraction)
-            .height(if (compact) 3.dp else 4.dp)
+            .height(4.dp)
             .background(MaterialTheme.colorScheme.primary),
         )
       }
@@ -435,7 +444,7 @@ internal fun VideoThumbnailBox(
 @Composable
 private fun ThumbnailShimmerPlaceholder(compact: Boolean) {
   val transition = rememberInfiniteTransition(label = "thumbnail_shimmer")
-  val alpha by transition.animateFloat(
+  val pulseAlpha by transition.animateFloat(
     initialValue = 0.35f,
     targetValue = 0.72f,
     animationSpec = infiniteRepeatable(
@@ -445,16 +454,20 @@ private fun ThumbnailShimmerPlaceholder(compact: Boolean) {
     label = "shimmer_alpha",
   )
   Box(
-    modifier = Modifier
-      .fillMaxSize()
-      .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)),
+    modifier = Modifier.fillMaxSize(),
     contentAlignment = Alignment.Center,
   ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer { alpha = pulseAlpha }
+        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    )
     Icon(
       imageVector = Icons.Rounded.Movie,
       contentDescription = null,
-      tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-      modifier = Modifier.size(if (compact) 26.dp else 40.dp),
+      tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = FogAlpha.DisabledContent),
+      modifier = Modifier.size(if (compact) FogDimensions.IconDefault else FogDimensions.IconHero),
     )
   }
 }
@@ -462,28 +475,22 @@ private fun ThumbnailShimmerPlaceholder(compact: Boolean) {
 @Composable
 private fun OverlayPill(
   text: String,
-  compact: Boolean,
   modifier: Modifier = Modifier,
-  containerColor: Color = Color.Black.copy(alpha = 0.72f),
-  contentColor: Color = Color.White,
+  containerColor: Color = FogColors.OverlayBadgeContainer,
+  contentColor: Color = FogColors.OverlayBadgeContent,
 ) {
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(if (compact) 5.dp else 6.dp),
+    shape = FogShapes.ThumbnailOverlay,
     color = containerColor,
     contentColor = contentColor,
   ) {
     Text(
       text = text,
-      style = MaterialTheme.typography.labelSmall.copy(
-        fontSize = if (compact) 9.5.sp else 11.sp,
-        fontWeight = FontWeight.SemiBold,
-      ),
+      style = MaterialTheme.typography.labelSmall.tabularSemiBold(),
       maxLines = 1,
-      modifier = Modifier.padding(
-        horizontal = if (compact) 5.dp else 7.dp,
-        vertical = if (compact) 1.dp else 2.dp,
-      ),
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
     )
   }
 }

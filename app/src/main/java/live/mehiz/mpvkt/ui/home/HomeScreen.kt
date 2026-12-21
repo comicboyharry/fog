@@ -74,6 +74,9 @@ import live.mehiz.mpvkt.ui.library.MediaLibraryContent
 import live.mehiz.mpvkt.ui.network.NetworkStreamsScreen
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.preferences.PreferencesScreen
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 
@@ -121,7 +124,7 @@ object HomeScreen : Screen {
             Image(
               painter = painterResource(id = R.drawable.ic_launcher_foreground),
               contentDescription = null,
-              modifier = Modifier.size(44.dp),
+              modifier = Modifier.size(FogDimensions.MinTouchTarget),
             )
           },
           actions = {
@@ -262,11 +265,11 @@ private fun BrowseActionCard(
   onClick: () -> Unit,
 ) {
   Surface(
-    shape = RoundedCornerShape(22.dp),
+    shape = FogShapes.Card,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(22.dp))
+      .clip(FogShapes.Card)
       .clickable(onClick = onClick),
   ) {
     Row(
@@ -276,33 +279,37 @@ private fun BrowseActionCard(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = FogShapes.CardCompact,
         color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.size(52.dp),
+        modifier = Modifier.size(FogDimensions.MinTouchTarget),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(FogDimensions.IconDefault),
           )
         }
       }
       Spacer(modifier = Modifier.width(MaterialTheme.spacing.medium))
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         Text(
           text = title,
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
           color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 2,
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
       }
       Icon(
@@ -352,7 +359,7 @@ private fun StreamTabContent(
     }
 
     Surface(
-      shape = RoundedCornerShape(24.dp),
+      shape = FogShapes.Card,
       color = MaterialTheme.colorScheme.surfaceContainerLow,
       modifier = Modifier.fillMaxWidth(),
     ) {
@@ -412,9 +419,9 @@ private fun StreamTabContent(
             Icon(
               imageVector = Icons.Rounded.ContentPaste,
               contentDescription = null,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(FogDimensions.IconMedium),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(FogSpacing.Small))
             Text(text = stringResource(android.R.string.paste))
           }
 
@@ -426,9 +433,9 @@ private fun StreamTabContent(
             Icon(
               imageVector = Icons.Rounded.PlayArrow,
               contentDescription = null,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(FogDimensions.IconMedium),
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(FogSpacing.Small))
             Text(text = stringResource(R.string.home_open_url))
           }
         }

@@ -9,8 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,6 +62,9 @@ import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.player.PlayerActivity
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import java.util.UUID
@@ -111,16 +116,20 @@ data object NetworkStreamsScreen : Screen {
       LazyColumn(
         modifier = Modifier
           .fillMaxSize()
-          .padding(padding)
-          .padding(horizontal = MaterialTheme.spacing.medium),
+          .padding(padding),
+        contentPadding = PaddingValues(
+          horizontal = MaterialTheme.spacing.medium,
+          vertical = MaterialTheme.spacing.smaller,
+        ),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
       ) {
-        item {
+        item(key = "protocols", contentType = "protocols") {
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             StreamProtocol.entries.forEach { proto ->
               FilterChip(
@@ -137,7 +146,7 @@ data object NetworkStreamsScreen : Screen {
           }
         }
 
-        item {
+        item(key = "url_input", contentType = "input") {
           OutlinedTextField(
             value = urlInput,
             onValueChange = { urlInput = it },
@@ -158,7 +167,7 @@ data object NetworkStreamsScreen : Screen {
           )
         }
 
-        item {
+        item(key = "title_input", contentType = "input") {
           OutlinedTextField(
             value = titleInput,
             onValueChange = { titleInput = it },
@@ -168,13 +177,16 @@ data object NetworkStreamsScreen : Screen {
           )
         }
 
-        item {
-          TextButton(onClick = { showHeaders = !showHeaders }) {
+        item(key = "headers_section", contentType = "headers") {
+          TextButton(
+            onClick = { showHeaders = !showHeaders },
+            modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+          ) {
             Icon(
               imageVector = if (showHeaders) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
               contentDescription = null,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(FogSpacing.Small))
             Text(stringResource(R.string.network_custom_headers))
           }
           AnimatedVisibility(visible = showHeaders) {
@@ -205,10 +217,11 @@ data object NetworkStreamsScreen : Screen {
           }
         }
 
-        item {
+        item(key = "actions", contentType = "actions") {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Button(
               onClick = {
@@ -222,10 +235,12 @@ data object NetworkStreamsScreen : Screen {
                 )
               },
               enabled = trimmedUrl.isNotEmpty() && urlValid,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
             ) {
               Icon(Icons.Default.PlayArrow, contentDescription = null)
-              Spacer(Modifier.width(6.dp))
+              Spacer(Modifier.width(FogSpacing.Small))
               Text(stringResource(R.string.network_play_stream))
             }
             OutlinedButton(
@@ -242,15 +257,16 @@ data object NetworkStreamsScreen : Screen {
                 persistStreams(listOf(entry) + savedStreams.filterNot { it.url == entry.url })
               },
               enabled = trimmedUrl.isNotEmpty() && urlValid,
+              modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
             ) {
               Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-              Spacer(Modifier.width(6.dp))
+              Spacer(Modifier.width(FogSpacing.Small))
               Text(stringResource(R.string.network_save_bookmark))
             }
           }
         }
 
-        item {
+        item(key = "bookmarks_header", contentType = "header") {
           Text(
             text = stringResource(R.string.network_saved_bookmarks),
             style = MaterialTheme.typography.titleMedium,
@@ -259,7 +275,7 @@ data object NetworkStreamsScreen : Screen {
         }
 
         if (savedStreams.isEmpty()) {
-          item {
+          item(key = "bookmarks_empty", contentType = "empty") {
             Text(
               text = stringResource(R.string.network_no_bookmarks),
               style = MaterialTheme.typography.bodyMedium,
@@ -267,8 +283,13 @@ data object NetworkStreamsScreen : Screen {
             )
           }
         } else {
-          items(savedStreams, key = { it.id }) { stream ->
+          items(
+            items = savedStreams,
+            key = { it.id },
+            contentType = { "stream_bookmark" },
+          ) { stream ->
             Card(
+              shape = FogShapes.Card,
               modifier = Modifier
                 .fillMaxWidth()
                 .clickable {

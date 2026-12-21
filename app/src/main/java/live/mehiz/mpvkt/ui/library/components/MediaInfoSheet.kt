@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,10 +63,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
+import live.mehiz.mpvkt.ui.theme.FogAlpha
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 import live.mehiz.mpvkt.utils.media.CodecBadgeParser
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaMetadataEngine
@@ -89,19 +95,24 @@ fun MediaInfoSheet(
   liveSnapshot: LiveMediaSnapshot? = null,
 ) {
   val context = LocalContext.current
-  var inspectedVideo by remember(uri, playedPositionMs, liveSnapshot) { mutableStateOf<MediaVideoItem?>(null) }
+  // Key only by uri so live playback position updates never reset the sheet to a loading spinner.
+  var baseVideo by remember(uri) { mutableStateOf<MediaVideoItem?>(null) }
 
-  LaunchedEffect(uri, fallbackTitle, playedPositionMs, liveSnapshot) {
-    val base = MediaMetadataEngine.inspectSingleUri(
+  LaunchedEffect(uri, fallbackTitle) {
+    baseVideo = MediaMetadataEngine.inspectSingleUri(
       context = context,
       uri = uri,
       fallbackTitle = fallbackTitle,
       playedPositionMs = playedPositionMs,
     )
-    inspectedVideo = if (liveSnapshot != null) mergeLiveSnapshot(base, liveSnapshot) else base
   }
 
-  val video = inspectedVideo
+  val video = remember(baseVideo, liveSnapshot, playedPositionMs) {
+    val current = baseVideo ?: return@remember null
+    val merged = if (liveSnapshot != null) mergeLiveSnapshot(current, liveSnapshot) else current
+    if (playedPositionMs > 0L) merged.copy(playedPositionMs = playedPositionMs) else merged
+  }
+
   if (video != null) {
     MediaInfoSheet(
       video = video,
@@ -113,6 +124,9 @@ fun MediaInfoSheet(
     ModalBottomSheet(
       onDismissRequest = onDismissRequest,
       sheetState = sheetState,
+      shape = FogShapes.SheetTop,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      scrimColor = FogColors.SheetBackdrop,
       modifier = modifier,
     ) {
       Box(
@@ -199,7 +213,7 @@ private fun mergeLiveSnapshot(base: MediaVideoItem, live: LiveMediaSnapshot): Me
   )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MediaInfoSheet(
   video: MediaVideoItem,
@@ -208,8 +222,9 @@ fun MediaInfoSheet(
   onPlayClick: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
+  val motionScheme = MaterialTheme.motionScheme
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-  var enrichedVideo by remember(video.cacheKey, video.playedPositionMs) { mutableStateOf(video) }
+  var enrichedVideo by remember(video.cacheKey) { mutableStateOf(video) }
   var thumbnail by remember(video.cacheKey) {
     mutableStateOf<Bitmap?>(MediaMetadataEngine.getCachedThumbnail(video.uri))
   }
@@ -217,11 +232,7 @@ fun MediaInfoSheet(
   var showFullDetails by remember { mutableStateOf(true) }
 
   LaunchedEffect(video) {
-    if (video.isMetadataEnriched || video.cacheKey != enrichedVideo.cacheKey ||
-      video.playedPositionMs != enrichedVideo.playedPositionMs
-    ) {
-      enrichedVideo = video
-    }
+    enrichedVideo = video
   }
 
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
@@ -250,6 +261,9 @@ fun MediaInfoSheet(
   ModalBottomSheet(
     onDismissRequest = onDismissRequest,
     sheetState = sheetState,
+    shape = FogShapes.SheetTop,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    scrimColor = FogColors.SheetBackdrop,
     modifier = modifier,
   ) {
     Column(
@@ -259,7 +273,7 @@ fun MediaInfoSheet(
         .padding(horizontal = MaterialTheme.spacing.medium)
         .padding(bottom = MaterialTheme.spacing.large)
         .navigationBarsPadding()
-        .animateContentSize(),
+        .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
       verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
       // Header thumbnail preview
@@ -274,15 +288,17 @@ fun MediaInfoSheet(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(16f / 9f)
-          .clip(RoundedCornerShape(18.dp)),
+          .clip(FogShapes.Thumbnail),
       )
 
       // Title + Badges
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
         Text(
           text = enrichedVideo.title,
           style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
         )
         val metaSub = listOfNotNull(
           enrichedVideo.year,
@@ -292,12 +308,14 @@ fun MediaInfoSheet(
         if (metaSub.isNotEmpty()) {
           Text(
             text = metaSub,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.tabularNums(),
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         if (enrichedVideo.badges.isNotEmpty()) {
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(FogSpacing.XSmall))
           CodecBadgeRow(badges = enrichedVideo.badges)
         }
       }
@@ -308,14 +326,16 @@ fun MediaInfoSheet(
             onDismissRequest()
             onPlayClick()
           },
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
         ) {
           Icon(
             imageVector = Icons.Rounded.PlayArrow,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(FogDimensions.IconMedium),
           )
-          Spacer(modifier = Modifier.width(8.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.Small))
           Text(text = stringResource(R.string.library_play_video))
         }
       }
@@ -323,26 +343,31 @@ fun MediaInfoSheet(
       // Copyable full file path
       val displayPath = enrichedVideo.fullPath?.takeIf { it.isNotBlank() } ?: enrichedVideo.uri.toString()
       Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = FogShapes.CardCompact,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
+          .clip(FogShapes.CardCompact)
           .clickable { copyPathToClipboard(context, displayPath) },
       ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            .padding(
+              start = MaterialTheme.spacing.small,
+              end = MaterialTheme.spacing.extraSmall,
+              top = MaterialTheme.spacing.smaller,
+              bottom = MaterialTheme.spacing.smaller,
+            ),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Icon(
             imageVector = Icons.Rounded.Folder,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(FogDimensions.IconMedium),
           )
-          Spacer(modifier = Modifier.width(10.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.Medium))
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = stringResource(R.string.media_info_section_path),
@@ -362,7 +387,7 @@ fun MediaInfoSheet(
               imageVector = Icons.Rounded.ContentCopy,
               contentDescription = stringResource(R.string.media_info_copy_path),
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(FogDimensions.IconMedium),
             )
           }
         }
@@ -372,18 +397,22 @@ fun MediaInfoSheet(
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        TextButton(onClick = { showFullDetails = !showFullDetails }) {
+        TextButton(
+          onClick = { showFullDetails = !showFullDetails },
+          modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+        ) {
           Text(
             text = stringResource(
               if (showFullDetails) R.string.media_info_show_less else R.string.media_info_show_more,
             ),
           )
-          Spacer(modifier = Modifier.width(4.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.XSmall))
           Icon(
             imageVector = if (showFullDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(FogDimensions.IconMedium),
           )
         }
       }
@@ -507,31 +536,30 @@ private fun MetadataSectionCard(
   rows: List<Pair<String, String>>,
 ) {
   Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = FogShapes.Card,
+    color = MaterialTheme.colorScheme.surfaceContainer,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 12.dp),
+        .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.small),
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+        modifier = Modifier.padding(bottom = FogSpacing.Small),
       ) {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(FogDimensions.IconMedium),
         )
         Text(
           text = title.uppercase(Locale.US),
           style = MaterialTheme.typography.labelMedium.copy(
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
           ),
           color = MaterialTheme.colorScheme.primary,
         )
@@ -541,27 +569,29 @@ private fun MetadataSectionCard(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = FogSpacing.Small),
           horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.Top,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(0.44f),
+            modifier = Modifier.weight(0.42f),
           )
-          Spacer(modifier = Modifier.width(12.dp))
+          Spacer(modifier = Modifier.width(FogSpacing.Medium))
           Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodySmall.tabularNums().copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.56f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.58f),
           )
         }
         if (index < rows.lastIndex) {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
         }
       }
     }
