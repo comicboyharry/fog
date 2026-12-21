@@ -20,7 +20,7 @@
 ## 2. CI/CD Pipeline
 
 - Workflow: [`.github/workflows/android-build.yml`](.github/workflows/android-build.yml)
-- Runner: `ubuntu-latest`, **JDK 17 (Temurin)**, `android-actions/setup-android@v4`, `sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"`, `gradle/actions/setup-gradle@v4` caching.
+- Runner: `ubuntu-latest`, **JDK 21 (Temurin)** *(required by `dev.zacsweers.metro:gradle-plugin:1.5.2`)*, `android-actions/setup-android@v4`, `sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"`, `gradle/actions/setup-gradle@v4` caching.
 - Command: `./gradlew assembleArm64Debug --stacktrace --no-daemon`
 - Product flavor: `arm64` (`abiFilters += "arm64-v8a"`), producing `app/build/outputs/apk/arm64/debug/app-arm64-debug.apk`.
 - Artifact upload: `fog-arm64-v8a-debug-<SHORT_SHA>` (30-day retention).
@@ -93,16 +93,33 @@
 - Fixed `ExpressiveFloatingToolbar.kt` Material 3 `1.5.0` color parameter names (`containerColor`/`contentColor` → `toolbarContainerColor`/`toolbarContentColor`).
 - Fixed `MediaMetadataEngine.kt` reflective `MediaInfo` lookup bug (`net.mediaarea.mediainfo.lib.StreamKind` → direct verified `net.mediaarea.mediainfo.lib.MediaInfo` + `MediaInfo.Stream.*`).
 - Fixed `PlayerControls.kt` `MoreSheet` PiP callback passing sentinel `EnterPipFallback` instead of resolved `handlePipClick`.
+- Upgraded `.github/workflows/android-build.yml` from JDK 17 to JDK 21 (`f7fb222`) to satisfy `dev.zacsweers.metro:gradle-plugin:1.5.2`.
+- Fixed `ExpressiveBlur.kt` `BlurredEdgeTreatment` import (`androidx.compose.ui.graphics` → `androidx.compose.ui.draw`) (`5cfce64`).
 
-## 6. Verification Status & Blocker
+## 6. Verification Status & CI Artifact
 
 - **Local builds**: Per instructions, no `./gradlew`, `javac`, or `kotlinc` builds were run locally in Termux.
 - **Static verification**: Passed `verify_android_project.py` with **0 errors** across 125 Kotlin files, 449 default strings, 12 drawables, XML resources, `AndroidManifest.xml`, `libs.versions.toml`, and `.github/workflows/android-build.yml`.
-- **GitHub Actions CI Status**: **PENDING / BLOCKED ON AUTH & REMOTE** — `gh auth status` reports not logged in, `GH_TOKEN`/`GITHUB_TOKEN` are unset, no `~/.ssh` or `~/.git-credentials` exist, and `git remote -v` is empty. Once a GitHub remote and authentication are provided, push `main`, run `gh run list` / `gh run watch`, and self-heal any compiler/Gradle error reported by `gh run view --log-failed` until the `arm64-v8a` debug APK artifact uploads green.
+- **GitHub Actions CI Status**: **SUCCESS** (`Android Build (arm64-v8a Debug)`)
+  - **Repository**: `https://github.com/comicboyharry/fog`
+  - **Run ID**: [`50861600343`](https://github.com/comicboyharry/fog/actions/runs/50861600343)
+  - **Commit**: `5cfce64` (`5cfce642db2dfd3349e9cdd782551fbcf1fd491c`)
+  - **Gradle Result**: `BUILD SUCCESSFUL in 3m 4s` (total job `4m 25s`)
+  - **APK Output**: `app/build/outputs/apk/arm64/debug/app-arm64-debug.apk` (`88M`)
+  - **Uploaded Artifact**: `fog-arm64-v8a-debug-5cfce64`
+  - **Artifact ID**: `17465105539`
+  - **Artifact ZIP Size**: `56,464,318` bytes (~53.8 MiB)
+  - **Expires**: `2027-01-20T17:50:29Z`
+  - **Download URL (API)**: `https://api.github.com/repos/comicboyharry/fog/actions/artifacts/17465105539/zip`
+- **CI History**:
+  - `50859644276` (`de78d54`) — Failed: `dev.zacsweers.metro:gradle-plugin:1.5.2` required JVM 21+ (runner had JDK 17). Fixed in `f7fb222`.
+  - `50860290866` (`f7fb222`) — Failed: `Unresolved reference 'BlurredEdgeTreatment'` in `ExpressiveBlur.kt`. Fixed in `5cfce64`.
+  - `50861600343` (`5cfce64`) — **Success**: clean build and artifact upload.
 
 ## 7. Remaining TODOs
 
-1. Authenticate GitHub CLI (`gh auth login` or set remote + PAT), push `main`, run `gh run watch`, and fix any first-build Gradle/Kotlin diagnostics against the real `compileSdk 37.1` / Compose `1.13.1` / M3 `1.5.0` compiler.
-2. Optional: add full SMB2/WebDAV directory browsing via `smbj` + `sardine-android` + local `nanohttpd` range proxy (avoided in baseline to prevent `bcprov`/`simple-xml` transitive conflicts before the first CI build).
-3. Optional: migrate `PlayerSheet.kt`'s `AnchoredDraggableState` constructor and `LocalClipboardManager` references in `AboutScreen.kt` / `AdvancedPreferencesScreen.kt` to clear deprecation warnings.
-4. Update `AboutScreen.kt` URLs (`github_repo_url`, `privacy_policy_url`) once the final FOG GitHub repository URL is set.
+1. Optional: add full SMB2/WebDAV directory browsing via `smbj` + `sardine-android` + local `nanohttpd` range proxy (avoided in baseline to prevent `bcprov`/`simple-xml` transitive conflicts).
+2. Optional: migrate `PlayerSheet.kt`'s `AnchoredDraggableState` constructor and `LocalClipboardManager` references in `AboutScreen.kt` / `AdvancedPreferencesScreen.kt` to clear deprecation warnings.
+3. Optional: fix upstream non-positional format warnings for `player_sheets_decoder_formatted` in `values*/strings.xml` and remove redundant `-Xcontext-parameters` / `-Xwhen-guards` compiler args in Kotlin 2.4.
+4. Optional: upgrade GitHub Actions workflow actions (`actions/setup-java@v5`, Node 24-compatible versions) to clear deprecation annotations.
+5. Update `AboutScreen.kt` URLs (`github_repo_url`, `privacy_policy_url`) to point to the final FOG GitHub repository URL.
