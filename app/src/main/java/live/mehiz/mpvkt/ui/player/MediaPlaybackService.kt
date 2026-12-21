@@ -104,7 +104,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private var pendingFile: String? = null
   private var hasSurface = false
   private var savedVid: String? = null
-  private var voInUse = "gpu"
+  private var voInUse = "gpu-next"
   private var isForeground = false
   private var isStopping = false
 
@@ -162,6 +162,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       .launchIn(scope)
     merge(mpv.propFlow<Long>("time-pos"), mpv.propFlow<Long>("duration"))
       .onEach { updatePlaybackState() }
+      .launchIn(scope)
+    mpv.propFlow<String>("vo")
+      .onEach { vo ->
+        if (hasSurface && (vo == "gpu-next" || vo == "gpu")) voInUse = vo
+      }
       .launchIn(scope)
     mpv.eventFlow
       .onEach { (eventId, _) -> if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) onFileLoaded() }
@@ -300,9 +305,23 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private fun initOptions() {
     voInUse = if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu"
     mpv.setOptionString("vo", voInUse)
+    if (decoderPreferences.useVulkan.get()) {
+      setOptionalMpvOption("gpu-api", "vulkan,opengl")
+      setOptionalMpvOption("gpu-context", "androidvk,android")
+    } else {
+      setOptionalMpvOption("gpu-api", "opengl")
+      setOptionalMpvOption("gpu-context", "android")
+    }
     mpv.setOptionString("profile", "fast")
-    mpv.setOptionString("hwdec", if (decoderPreferences.tryHWDecoding.get()) "auto" else "no")
+    val hwdec = if (decoderPreferences.tryHWDecoding.get()) {
+      decoderPreferences.defaultDecoder.get().value
+    } else {
+      Decoder.SW.value
+    }
+    mpv.setOptionString("hwdec", hwdec)
+    setOptionalMpvOption("hwdec-codecs", "all")
 
+    // Only force yuv420p when explicitly opted in; it destroys 10-bit HDR color
     if (decoderPreferences.useYUV420P.get()) mpv.setOptionString("vf", "format=yuv420p")
 
     mpv.setOptionString("msg-level", "all=" + if (advancedPreferences.verboseLogging.get()) "v" else "warn")
@@ -332,8 +351,34 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     // workaround for <https://github.com/mpv-player/mpv/issues/14651>
     mpv.setOptionString("vd-lavc-film-grain", "cpu")
 
+    setupHdrOptions()
     setupSubtitlesOptions()
     setupAudioOptions()
+  }
+
+  private fun setOptionalMpvOption(name: String, value: String) {
+    runCatching {
+      mpv.setOptionString(name, value)
+    }.onFailure { error ->
+      Log.w(TAG, "Optional mpv option '$name=$value' rejected: ${error.message}")
+    }
+  }
+
+  private fun setupHdrOptions() {
+    setOptionalMpvOption("target-colorspace-hint", if (decoderPreferences.hdrPassthrough.get()) "yes" else "no")
+    val targetPeak = decoderPreferences.hdrTargetPeak.get()
+    setOptionalMpvOption("target-peak", if (targetPeak <= 0) "auto" else targetPeak.toString())
+    setOptionalMpvOption("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
+    val toneMappingParam = decoderPreferences.toneMappingParam.get()
+    setOptionalMpvOption(
+      "tone-mapping-param",
+      if (toneMappingParam <= 0f) "default" else formatMpvFloat(toneMappingParam),
+    )
+    setOptionalMpvOption(
+      "hdr-contrast-recovery",
+      formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
+    )
+    setOptionalMpvOption("hdr-compute-peak", if (decoderPreferences.hdrComputePeak.get()) "yes" else "no")
   }
 
   private fun postInitOptions() {
@@ -356,6 +401,17 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     mpv.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     mpv.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
     mpv.setOptionString("volume-max", (audioPreferences.volumeBoostCap.get() + 100).toString())
+    // Empty audio-spdif keeps full FFmpeg software decode for EAC3/AC3/DTS/DTS-HD/TrueHD/Atmos/FLAC/Opus/AAC
+    setOptionalMpvOption(
+      "audio-spdif",
+      if (audioPreferences.audioSpdifPassthrough.get()) "ac3,eac3,dts,dts-hd,truehd" else "",
+    )
+    setOptionalMpvOption(
+      "audio-normalize-downmix",
+      if (audioPreferences.normalizeDownmix.get()) "yes" else "no",
+    )
+    setOptionalMpvOption("ad-lavc-downmix", "yes")
+    setOptionalMpvOption("ad-lavc-threads", "0")
   }
 
   private fun setupSubtitlesOptions() {
