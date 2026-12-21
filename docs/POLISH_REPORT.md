@@ -86,6 +86,15 @@ Top flaws identified across 125 Kotlin files before refactoring:
 
 ---
 
+## Iteration 3 — Disk Caching & Final Alignment Audit
+
+### Top 3 Flaws Found & Fixed
+1. **Missing persistent disk cache for thumbnails & metadata** ([MediaMetadataEngine.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/utils/media/MediaMetadataEngine.kt), [CodecBadgeParser.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/utils/media/CodecBadgeParser.kt)): Added SHA-256-keyed, size/mtime-validated JPEG thumbnail disk cache (`fog_thumbs/`, auto-pruned at 240 files) and JSON metadata snapshot disk cache (`fog_meta/`, auto-pruned at 480 files) strictly on `Dispatchers.IO`. Wired `sizeBytes` and `dateModifiedMs` through `VideoCard`, `VideoCardCompact`, `FolderCard`, and `MediaInfoSheet`.
+2. **Legacy deprecated clipboard & missing row alignment** ([AboutScreen.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/ui/preferences/AboutScreen.kt), [CrashActivity.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/presentation/crash/CrashActivity.kt), [MoreSheet.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/ui/player/controls/components/sheets/MoreSheet.kt)): Replaced deprecated `LocalClipboardManager` in `AboutScreen` with Android `ClipboardManager`, and added `Alignment.CenterVertically` to `AboutScreen`, `CrashActivity`, and `MoreSheet` `TimePickerDialog` action rows.
+3. **Minor cleanup** ([VideoCard.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/ui/library/components/VideoCard.kt)): Simplified redundant `if (compact) 4.dp else 4.dp` progress-bar height.
+
+---
+
 ## Static Verification Results (127 Kotlin Files)
 
 | Check | Result |

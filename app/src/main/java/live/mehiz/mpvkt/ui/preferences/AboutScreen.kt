@@ -1,5 +1,8 @@
 package live.mehiz.mpvkt.ui.preferences
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
@@ -49,7 +50,6 @@ object AboutScreen : Screen {
   @Composable
   override fun Content() {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val backstack = LocalBackStack.current
     Scaffold(
       topBar = {
@@ -98,7 +98,8 @@ object AboutScreen : Screen {
               )
             },
             onClick = {
-              clipboard.setText(AnnotatedString(collectDeviceInfo()))
+              val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+              clipboard?.setPrimaryClip(ClipData.newPlainText("FOG device info", collectDeviceInfo()))
             },
           )
           Preference(
@@ -120,6 +121,7 @@ object AboutScreen : Screen {
         Row(
           Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
           IconButton(
             onClick = {

@@ -1,8 +1,10 @@
 package live.mehiz.mpvkt.utils.media
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 import java.util.Locale
 
+@Serializable
 enum class BadgeCategory {
   HDR,
   VIDEO,
@@ -12,6 +14,7 @@ enum class BadgeCategory {
 }
 
 @Immutable
+@Serializable
 data class CodecBadge(
   val label: String,
   val category: BadgeCategory,

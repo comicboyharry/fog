@@ -648,6 +648,8 @@ private fun FolderCard(
         uri = previewVideo.uri,
         durationMs = previewVideo.durationMs,
         targetWidthPx = 280,
+        sizeBytes = previewVideo.sizeBytes,
+        dateModifiedMs = previewVideo.dateModifiedMs,
       )
     }
   }

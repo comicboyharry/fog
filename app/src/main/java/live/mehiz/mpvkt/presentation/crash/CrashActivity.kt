@@ -177,6 +177,7 @@ class CrashActivity : ComponentActivity() {
         ) {
           Row(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Button(
               onClick = {

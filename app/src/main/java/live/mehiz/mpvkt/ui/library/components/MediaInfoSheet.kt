@@ -238,7 +238,14 @@ fun MediaInfoSheet(
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(context, video.uri, video.durationMs, targetWidthPx = 640)
+      thumbnail = MediaMetadataEngine.extractThumbnail(
+        context = context,
+        uri = video.uri,
+        durationMs = video.durationMs,
+        targetWidthPx = 640,
+        sizeBytes = video.sizeBytes,
+        dateModifiedMs = video.dateModifiedMs,
+      )
       isThumbnailLoading = false
     }
     if (!enrichedVideo.isMetadataEnriched) {

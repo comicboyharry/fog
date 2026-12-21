@@ -85,7 +85,13 @@ fun VideoCard(
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(context, video.uri, video.durationMs)
+      thumbnail = MediaMetadataEngine.extractThumbnail(
+        context = context,
+        uri = video.uri,
+        durationMs = video.durationMs,
+        sizeBytes = video.sizeBytes,
+        dateModifiedMs = video.dateModifiedMs,
+      )
       isThumbnailLoading = false
     }
     if (!latestVideo.isMetadataEnriched) {
@@ -230,7 +236,14 @@ fun VideoCardCompact(
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(context, video.uri, video.durationMs, targetWidthPx = 320)
+      thumbnail = MediaMetadataEngine.extractThumbnail(
+        context = context,
+        uri = video.uri,
+        durationMs = video.durationMs,
+        targetWidthPx = 320,
+        sizeBytes = video.sizeBytes,
+        dateModifiedMs = video.dateModifiedMs,
+      )
       isThumbnailLoading = false
     }
     if (!latestVideo.isMetadataEnriched) {
@@ -426,7 +439,7 @@ internal fun VideoThumbnailBox(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compact) 4.dp else 4.dp)
+          .height(4.dp)
           .align(Alignment.BottomCenter)
           .background(FogColors.PlayerInactiveTrack),
       ) {

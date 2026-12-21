@@ -421,6 +421,7 @@ fun TimePickerDialog(
         }
         Row(
           horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier.fillMaxWidth(),
         ) {
           IconButton(onClick = { currentLayoutType = if (currentLayoutType == 0) 1 else 0 }) {
@@ -429,7 +430,7 @@ fun TimePickerDialog(
               contentDescription = null,
             )
           }
-          Row {
+          Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onDismissRequest) {
               Text(stringResource(id = R.string.generic_cancel))
             }

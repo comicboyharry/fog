@@ -2,6 +2,7 @@ package live.mehiz.mpvkt.utils.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -13,13 +14,18 @@ import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import net.mediaarea.mediainfo.lib.MediaInfo
 import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 @Immutable
+@Serializable
 data class MediaMetadataInfo(
   val displayName: String = "",
   val extension: String = "",
@@ -42,6 +48,7 @@ data class MediaMetadataInfo(
 )
 
 @Immutable
+@Serializable
 data class MediaMetadataSnapshot(
   val info: MediaMetadataInfo,
   val badges: List<CodecBadge>,
@@ -98,8 +105,17 @@ data class MediaVideoItem(
 object MediaMetadataEngine {
 
   private const val MAX_THUMBNAIL_CACHE_BYTES = 24 * 1024 * 1024
+  private const val MAX_DISK_THUMB_FILES = 240
+  private const val MAX_DISK_META_FILES = 480
+  private const val DISK_THUMB_DIR = "fog_thumbs"
+  private const val DISK_META_DIR = "fog_meta"
   private const val DEFAULT_THUMBNAIL_WIDTH_PX = 480
   private const val MIN_FRAME_TIME_MS = 1_000L
+
+  private val cacheJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = false
+  }
 
   // CodecProfileLevel numeric constants (safe on API 24+)
   private const val HEVC_PROFILE_MAIN_10 = 0x2
@@ -155,9 +171,13 @@ object MediaMetadataEngine {
 
   fun getCachedThumbnail(uri: Uri): Bitmap? = thumbnailCache.get(uri.toString())
 
-  fun clearCaches() {
+  fun clearCaches(context: Context? = null) {
     metadataCache.clear()
     thumbnailCache.evictAll()
+    if (context != null) {
+      runCatching { File(context.cacheDir, DISK_THUMB_DIR).deleteRecursively() }
+      runCatching { File(context.cacheDir, DISK_META_DIR).deleteRecursively() }
+    }
   }
 
   fun mergeSnapshot(item: MediaVideoItem, snapshot: MediaMetadataSnapshot): MediaVideoItem {
@@ -195,6 +215,14 @@ object MediaMetadataEngine {
     fullPath: String? = null,
   ): MediaMetadataSnapshot = withContext(Dispatchers.IO) {
     getCachedMetadata(uri, sizeBytes, dateModifiedMs)?.let { return@withContext it }
+    readDiskMetadata(context, uri, sizeBytes, dateModifiedMs)?.let { diskSnapshot ->
+      metadataCache[uri.toString()] = CachedEntry(
+        sizeBytes = sizeBytes,
+        dateModifiedMs = dateModifiedMs,
+        snapshot = diskSnapshot,
+      )
+      return@withContext diskSnapshot
+    }
 
     val isLocalUri = isLocalScheme(uri)
     var width = fallbackWidth
@@ -380,6 +408,7 @@ object MediaMetadataEngine {
       dateModifiedMs = dateModifiedMs,
       snapshot = snapshot,
     )
+    writeDiskMetadata(context, uri, sizeBytes, dateModifiedMs, snapshot)
     snapshot
   }
 
@@ -388,10 +417,17 @@ object MediaMetadataEngine {
     uri: Uri,
     durationMs: Long,
     targetWidthPx: Int = DEFAULT_THUMBNAIL_WIDTH_PX,
+    sizeBytes: Long = 0L,
+    dateModifiedMs: Long = 0L,
   ): Bitmap? = withContext(Dispatchers.IO) {
     val key = uri.toString()
     thumbnailCache.get(key)?.let { return@withContext it }
     if (!isLocalScheme(uri)) return@withContext null
+
+    readDiskThumbnail(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)?.let { diskBmp ->
+      thumbnailCache.put(key, diskBmp)
+      return@withContext diskBmp
+    }
 
     val retriever = MediaMetadataRetriever()
     val bitmap = try {
@@ -429,8 +465,103 @@ object MediaMetadataEngine {
 
     if (bitmap != null) {
       thumbnailCache.put(key, bitmap)
+      writeDiskThumbnail(context, uri, sizeBytes, dateModifiedMs, targetWidthPx, bitmap)
     }
     bitmap
+  }
+
+  private fun cacheHash(raw: String): String = runCatching {
+    val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+    buildString(digest.size * 2) {
+      for (byte in digest) {
+        val v = byte.toInt() and 0xFF
+        append("0123456789abcdef"[v ushr 4])
+        append("0123456789abcdef"[v and 0x0F])
+      }
+    }.take(32)
+  }.getOrElse { raw.hashCode().toUInt().toString(16) }
+
+  private fun metaCacheFile(context: Context, uri: Uri, sizeBytes: Long, dateModifiedMs: Long): File {
+    val dir = File(context.cacheDir, DISK_META_DIR)
+    if (!dir.exists()) dir.mkdirs()
+    val name = cacheHash("meta|$uri|$sizeBytes|$dateModifiedMs") + ".json"
+    return File(dir, name)
+  }
+
+  private fun thumbCacheFile(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    targetWidthPx: Int,
+  ): File {
+    val dir = File(context.cacheDir, DISK_THUMB_DIR)
+    if (!dir.exists()) dir.mkdirs()
+    val name = cacheHash("thumb|$uri|$sizeBytes|$dateModifiedMs|$targetWidthPx") + ".jpg"
+    return File(dir, name)
+  }
+
+  private fun readDiskMetadata(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+  ): MediaMetadataSnapshot? = runCatching {
+    val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs)
+    if (!file.exists() || !file.canRead()) return@runCatching null
+    cacheJson.decodeFromString(MediaMetadataSnapshot.serializer(), file.readText())
+  }.getOrNull()
+
+  private fun writeDiskMetadata(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    snapshot: MediaMetadataSnapshot,
+  ) {
+    runCatching {
+      val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs)
+      file.writeText(cacheJson.encodeToString(MediaMetadataSnapshot.serializer(), snapshot))
+      pruneDirIfNeeded(file.parentFile, MAX_DISK_META_FILES)
+    }
+  }
+
+  private fun readDiskThumbnail(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    targetWidthPx: Int,
+  ): Bitmap? = runCatching {
+    val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)
+    if (!file.exists() || !file.canRead()) return@runCatching null
+    BitmapFactory.decodeFile(file.absolutePath)
+  }.getOrNull()
+
+  private fun writeDiskThumbnail(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    targetWidthPx: Int,
+    bitmap: Bitmap,
+  ) {
+    runCatching {
+      val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)
+      FileOutputStream(file).use { out ->
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+      }
+      pruneDirIfNeeded(file.parentFile, MAX_DISK_THUMB_FILES)
+    }
+  }
+
+  private fun pruneDirIfNeeded(dir: File?, maxFiles: Int) {
+    if (dir == null || !dir.isDirectory) return
+    val files = dir.listFiles() ?: return
+    if (files.size <= maxFiles) return
+    files.sortedBy { it.lastModified() }
+      .take(files.size - maxFiles)
+      .forEach { runCatching { it.delete() } }
   }
 
   suspend fun inspectSingleUri(
