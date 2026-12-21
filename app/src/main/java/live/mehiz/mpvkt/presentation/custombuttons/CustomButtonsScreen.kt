@@ -85,7 +85,7 @@ fun CustomButtonsScreen(
           .padding(padding)
           .fillMaxSize()
           .verticalScroll(rememberScrollState())
-          .padding(24.dp),
+          .padding(MaterialTheme.spacing.large),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
       ) {
@@ -137,6 +137,7 @@ private fun CustomButtonsContent(
     itemsIndexed(
       items = customButtons,
       key = { _, button -> "button-${button.id}" },
+      contentType = { _, _ -> "custom_button" },
     ) { index, button ->
       CustomButtonListItem(
         modifier = Modifier.animateItem(),

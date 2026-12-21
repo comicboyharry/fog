@@ -2,17 +2,19 @@ package live.mehiz.mpvkt.presentation.components
 
 import androidx.annotation.IntRange
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -21,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import live.mehiz.mpvkt.ui.theme.spacing
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Composable
 fun TintedSliderItem(
@@ -32,41 +35,66 @@ fun TintedSliderItem(
   tint: Color,
   modifier: Modifier = Modifier,
   min: Int = 0,
-  icon: @Composable () -> Unit = {},
+  onChangeFinished: (() -> Unit)? = null,
+  icon: @Composable (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
+  var isDragging by remember { mutableStateOf(false) }
+  var localValue by remember { mutableFloatStateOf(value.coerceIn(min, max).toFloat()) }
+  var lastEmitted by remember { mutableFloatStateOf(value.coerceIn(min, max).toFloat()) }
 
-  Row(
+  LaunchedEffect(value, isDragging) {
+    if (!isDragging) {
+      val synced = value.coerceIn(min, max).toFloat()
+      localValue = synced
+      lastEmitted = synced
+    }
+  }
+
+  val displayedText = if (isDragging) {
+    localValue.roundToInt().coerceIn(min, max).toString()
+  } else {
+    valueText
+  }
+
+  Column(
     modifier = modifier
       .fillMaxWidth()
       .padding(
         horizontal = MaterialTheme.spacing.medium,
-        vertical = MaterialTheme.spacing.smaller,
+        vertical = MaterialTheme.spacing.extraSmall,
       ),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large),
   ) {
-    icon()
-    Column(modifier = Modifier.weight(0.5f)) {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.bodyMedium,
-      )
-      Text(valueText)
-    }
-
+    SliderValueHeader(
+      label = label,
+      valueText = displayedText,
+      icon = icon,
+    )
     TintedSlider(
-      value = value.toFloat(),
-      onValueChange = {
-        val newValue = it.toInt()
-        if (newValue != value) {
-          onChange(newValue)
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      value = localValue,
+      onValueChange = { raw ->
+        isDragging = true
+        localValue = raw.coerceIn(min.toFloat(), max.toFloat())
+        val snapped = localValue.roundToInt().coerceIn(min, max)
+        if (snapped != lastEmitted.roundToInt()) {
+          lastEmitted = snapped.toFloat()
+          if (snapped == min || snapped == max) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          }
+          onChange(snapped)
         }
       },
-      modifier = Modifier.weight(1.5f),
+      onValueChangeFinished = {
+        isDragging = false
+        val finalValue = localValue.roundToInt().coerceIn(min, max)
+        localValue = finalValue.toFloat()
+        lastEmitted = finalValue.toFloat()
+        onChange(finalValue)
+        onChangeFinished?.invoke()
+      },
+      modifier = Modifier.fillMaxWidth(),
       valueRange = min.toFloat()..max.toFloat(),
-      steps = max - min,
+      steps = 0,
       tint = tint,
     )
   }
@@ -82,8 +110,9 @@ fun TintedSlider(
   @IntRange steps: Int = 0,
   onValueChangeFinished: (() -> Unit)? = null,
   tint: Color = MaterialTheme.colorScheme.primaryContainer,
-  interactionSource: MutableInteractionSource = MutableInteractionSource(),
+  interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+  val colors = remember(tint) { generateSliderColors(tint) }
   Slider(
     value = value,
     onValueChange = onValueChange,
@@ -92,7 +121,7 @@ fun TintedSlider(
     valueRange = valueRange,
     steps = steps,
     onValueChangeFinished = onValueChangeFinished,
-    colors = generateSliderColors(tint),
+    colors = colors,
     interactionSource = interactionSource,
   )
 }
@@ -111,17 +140,16 @@ private fun PreviewTintedSliderRed() {
 @Composable
 private fun PreviewTintedSliderItemRed() {
   TintedSliderItem(
-    "slideritem red",
-    1,
-    "1",
+    "Red",
+    128,
+    "128",
     {},
-    20,
+    255,
     tint = Color.Red,
   )
 }
 
 fun generateSliderColors(baseColor: Color): SliderColors {
-  // Utility function to darken a color
   fun darken(color: Color, factor: Float): Color {
     val red = max((color.red * factor), 0f)
     val green = max((color.green * factor), 0f)
@@ -129,7 +157,6 @@ fun generateSliderColors(baseColor: Color): SliderColors {
     return Color(red, green, blue, color.alpha)
   }
 
-  // Utility function to lighten a color
   fun lighten(color: Color, factor: Float): Color {
     val red = min((color.red + (1 - color.red) * factor), 1f)
     val green = min((color.green + (1 - color.green) * factor), 1f)

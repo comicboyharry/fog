@@ -8,10 +8,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -19,10 +26,55 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularSemiBold
+import kotlin.math.roundToInt
+
+private const val MAX_DISCRETE_SLIDER_SPAN = 20
+
+/**
+ * Shared Pixel-native slider header with left-aligned label and right-aligned tabular numeric
+ * readout so values never jitter horizontally while dragging at 60/120Hz.
+ */
+@Composable
+fun SliderValueHeader(
+  label: String,
+  valueText: String,
+  modifier: Modifier = Modifier,
+  icon: (@Composable () -> Unit)? = null,
+) {
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+  ) {
+    if (icon != null) {
+      icon()
+    }
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = valueText,
+      style = MaterialTheme.typography.labelLarge.tabularSemiBold(),
+      color = MaterialTheme.colorScheme.primary,
+      textAlign = TextAlign.End,
+      maxLines = 1,
+      modifier = Modifier.widthIn(min = FogDimensions.SliderValueMinWidth),
+    )
+  }
+}
 
 @Composable
 fun SliderItem(
@@ -33,41 +85,70 @@ fun SliderItem(
   max: Int,
   modifier: Modifier = Modifier,
   min: Int = 0,
-  icon: @Composable () -> Unit = {},
+  onChangeFinished: (() -> Unit)? = null,
+  valueFormatter: ((Int) -> String)? = null,
+  icon: @Composable (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
+  val span = (max - min).coerceAtLeast(1)
+  var isDragging by remember { mutableStateOf(false) }
+  var localValue by remember { mutableFloatStateOf(value.coerceIn(min, max).toFloat()) }
+  var lastEmitted by remember { mutableFloatStateOf(value.coerceIn(min, max).toFloat()) }
 
-  Row(
+  LaunchedEffect(value, isDragging) {
+    if (!isDragging) {
+      val synced = value.coerceIn(min, max).toFloat()
+      localValue = synced
+      lastEmitted = synced
+    }
+  }
+
+  val displayedInt = localValue.roundToInt().coerceIn(min, max)
+  val displayedText = if (isDragging) {
+    valueFormatter?.invoke(displayedInt) ?: displayedInt.toString()
+  } else {
+    valueText
+  }
+
+  Column(
     modifier = modifier
       .fillMaxWidth()
       .padding(
         horizontal = MaterialTheme.spacing.medium,
-        vertical = MaterialTheme.spacing.smaller,
+        vertical = MaterialTheme.spacing.extraSmall,
       ),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large),
   ) {
-    icon()
-    Column(modifier = Modifier.weight(0.5f)) {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.bodyMedium,
-      )
-      Text(valueText)
-    }
-
+    SliderValueHeader(
+      label = label,
+      valueText = displayedText,
+      icon = icon,
+    )
     Slider(
-      value = value.toFloat(),
-      onValueChange = {
-        val newValue = it.toInt()
-        if (newValue != value) {
-          onChange(newValue)
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      value = localValue,
+      onValueChange = { raw ->
+        isDragging = true
+        localValue = raw.coerceIn(min.toFloat(), max.toFloat())
+        val snapped = localValue.roundToInt().coerceIn(min, max)
+        val previous = lastEmitted.roundToInt()
+        if (snapped != previous) {
+          lastEmitted = snapped.toFloat()
+          if (snapped == 0 || snapped == min || snapped == max) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          }
+          onChange(snapped)
         }
       },
-      modifier = Modifier.weight(1.5f),
+      onValueChangeFinished = {
+        isDragging = false
+        val finalValue = localValue.roundToInt().coerceIn(min, max)
+        localValue = finalValue.toFloat()
+        lastEmitted = finalValue.toFloat()
+        onChange(finalValue)
+        onChangeFinished?.invoke()
+      },
       valueRange = min.toFloat()..max.toFloat(),
-      steps = max - min,
+      steps = if (span in 2..MAX_DISCRETE_SLIDER_SPAN) span - 1 else 0,
+      modifier = Modifier.fillMaxWidth(),
     )
   }
 }
@@ -82,41 +163,68 @@ fun SliderItem(
   modifier: Modifier = Modifier,
   steps: Int = 0,
   min: Float = 0f,
-  icon: @Composable () -> Unit = {},
+  onChangeFinished: (() -> Unit)? = null,
+  valueFormatter: ((Float) -> String)? = null,
+  icon: @Composable (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
+  var isDragging by remember { mutableStateOf(false) }
+  var localValue by remember { mutableFloatStateOf(value.coerceIn(min, max)) }
+  var lastBoundaryTick by remember { mutableStateOf<Float?>(null) }
 
-  Row(
+  LaunchedEffect(value, isDragging) {
+    if (!isDragging) {
+      localValue = value.coerceIn(min, max)
+    }
+  }
+
+  val displayedText = if (isDragging) {
+    valueFormatter?.invoke(localValue) ?: String.format(java.util.Locale.US, "%.2f", localValue)
+  } else {
+    valueText
+  }
+
+  Column(
     modifier = modifier
       .fillMaxWidth()
       .padding(
         horizontal = MaterialTheme.spacing.medium,
-        vertical = MaterialTheme.spacing.smaller,
+        vertical = MaterialTheme.spacing.extraSmall,
       ),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.large),
   ) {
-    icon()
-    Column(modifier = Modifier.weight(0.5f)) {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.bodyMedium,
-      )
-      Text(valueText)
-    }
-
+    SliderValueHeader(
+      label = label,
+      valueText = displayedText,
+      icon = icon,
+    )
     Slider(
-      value = value,
-      onValueChange = {
-        val newValue = it
-        if (newValue != value) {
-          onChange(newValue)
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      value = localValue,
+      onValueChange = { raw ->
+        isDragging = true
+        val clamped = raw.coerceIn(min, max)
+        localValue = clamped
+        val hitBoundary = when {
+          clamped == min -> min
+          clamped == max -> max
+          else -> null
         }
+        if (hitBoundary != null && hitBoundary != lastBoundaryTick) {
+          lastBoundaryTick = hitBoundary
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        } else if (hitBoundary == null) {
+          lastBoundaryTick = null
+        }
+        onChange(clamped)
       },
-      modifier = Modifier.weight(1.5f),
+      onValueChangeFinished = {
+        isDragging = false
+        lastBoundaryTick = null
+        onChange(localValue)
+        onChangeFinished?.invoke()
+      },
       valueRange = min..max,
       steps = steps,
+      modifier = Modifier.fillMaxWidth(),
     )
   }
 }
@@ -155,18 +263,27 @@ fun VerticalSliderItem(
       },
       modifier = Modifier.weight(1f),
     )
-    Column {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Text(
         text = label,
         style = MaterialTheme.typography.bodyMedium,
       )
-      Text(valueText)
+      Text(
+        text = valueText,
+        style = MaterialTheme.typography.labelLarge.tabularSemiBold(),
+        color = MaterialTheme.colorScheme.primary,
+      )
     }
   }
 }
 
 @Composable
 fun VerticalSlider(value: Int, min: Int, max: Int, onValueChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+  var isDragging by remember { mutableStateOf(false) }
+  var localValue by remember { mutableFloatStateOf(value.coerceIn(min, max).toFloat()) }
+  LaunchedEffect(value, isDragging) {
+    if (!isDragging) localValue = value.coerceIn(min, max).toFloat()
+  }
   Slider(
     modifier = modifier
       .graphicsLayer {
@@ -187,10 +304,18 @@ fun VerticalSlider(value: Int, min: Int, max: Int, onValueChange: (Int) -> Unit,
         }
       }
       .width(180.dp)
-      .height(50.dp),
-    value = value.toFloat(),
+      .height(FogDimensions.MinTouchTarget),
+    value = localValue,
     valueRange = min.toFloat()..max.toFloat(),
-    onValueChange = { onValueChange(it.toInt()) },
+    onValueChange = {
+      isDragging = true
+      localValue = it
+      onValueChange(it.roundToInt())
+    },
+    onValueChangeFinished = {
+      isDragging = false
+      onValueChange(localValue.roundToInt())
+    },
   )
 }
 
@@ -198,7 +323,7 @@ fun VerticalSlider(value: Int, min: Int, max: Int, onValueChange: (Int) -> Unit,
 @Composable
 private fun PreviewVerticalSliderItem() {
   VerticalSliderItem(
-    "sex",
+    "Level",
     1,
     "2",
     {},

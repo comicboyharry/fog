@@ -3,7 +3,6 @@ package live.mehiz.mpvkt.ui.player.manager
 import android.content.Context
 import android.media.AudioManager
 import `is`.xyz.mpv.MPV
-import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +21,7 @@ class AudioSettings(
   context: Context,
   private val preferences: AudioPreferences,
   scope: CoroutineScope,
+  private val asyncWriter: MpvAsyncPropertyWriter,
 ) {
   private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -58,12 +58,14 @@ class AudioSettings(
 
   fun setStreamVolume(volume: Int) {
     val newVolume = volume.coerceIn(0..maxVolume)
-    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
     _streamVolume.value = newVolume
+    asyncWriter.runOffMain {
+      audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
+    }
   }
 
   fun setMpvVolume(volume: Int) {
-    mpv.prop("volume", volume)
+    asyncWriter.setInt("volume", volume)
   }
 
   fun refreshStreamVolume() {
@@ -73,11 +75,11 @@ class AudioSettings(
   }
 
   fun setDelay(ms: Int) {
-    mpv.prop("audio-delay", ms / 1000.0)
+    asyncWriter.setDouble("audio-delay", ms / 1000.0)
   }
 
   fun saveDelayAsDefault() {
-    preferences.defaultAudioDelay.set(delayMs.value)
+    asyncWriter.runOffMain { preferences.defaultAudioDelay.set(delayMs.value) }
   }
 
   fun resetDelay() {
@@ -85,31 +87,31 @@ class AudioSettings(
   }
 
   fun setChannels(channels: AudioChannels) {
-    preferences.audioChannels.set(channels)
     // the two use different properties, clear the other one
     if (channels == AudioChannels.ReverseStereo) {
-      mpv.prop(AudioChannels.AutoSafe.property, AudioChannels.AutoSafe.value)
+      asyncWriter.setString(AudioChannels.AutoSafe.property, AudioChannels.AutoSafe.value)
     } else {
-      mpv.prop(AudioChannels.ReverseStereo.property, "")
+      asyncWriter.setString(AudioChannels.ReverseStereo.property, "")
     }
-    mpv.prop(channels.property, channels.value)
+    asyncWriter.setString(channels.property, channels.value)
+    asyncWriter.runOffMain { preferences.audioChannels.set(channels) }
   }
 
   fun setPitchCorrection(enabled: Boolean) {
-    preferences.audioPitchCorrection.set(enabled)
-    mpv.prop("audio-pitch-correction", enabled)
+    asyncWriter.setBoolean("audio-pitch-correction", enabled)
+    asyncWriter.runOffMain { preferences.audioPitchCorrection.set(enabled) }
   }
 
   fun setNormalizeDownmix(enabled: Boolean) {
-    preferences.normalizeDownmix.set(enabled)
-    runCatching { mpv.prop("audio-normalize-downmix", enabled) }
+    asyncWriter.setBoolean("audio-normalize-downmix", enabled)
+    asyncWriter.runOffMain { preferences.normalizeDownmix.set(enabled) }
   }
 
   fun setVolumeBoostCap(cap: Int) {
     val clamped = cap.coerceIn(0, 200)
-    preferences.volumeBoostCap.set(clamped)
     val maxVolumePct = 100 + clamped
-    runCatching { mpv.prop("volume-max", maxVolumePct) }
+    asyncWriter.setInt("volume-max", maxVolumePct)
+    asyncWriter.runOffMain { preferences.volumeBoostCap.set(clamped) }
     if (mpvVolume.value > maxVolumePct) {
       setMpvVolume(maxVolumePct)
     }

@@ -2,6 +2,7 @@ package live.mehiz.mpvkt.presentation.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
@@ -21,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 
 @Composable
 fun OutlinedNumericChooser(
@@ -40,7 +43,13 @@ fun OutlinedNumericChooser(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
-    RepeatingIconButton(onClick = { onChange(value - step) }) {
+    RepeatingIconButton(
+      onClick = { onChange(value - step) },
+      modifier = Modifier.defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      ),
+    ) {
       Icon(Icons.Filled.RemoveCircle, null)
     }
     var valueString by remember { mutableStateOf("$value") }
@@ -51,6 +60,7 @@ fun OutlinedNumericChooser(
     OutlinedTextField(
       label = label,
       value = valueString,
+      textStyle = MaterialTheme.typography.bodyLarge.tabularNums(),
       onValueChange = { newValue ->
         if (newValue.isBlank()) {
           valueString = newValue
@@ -68,10 +78,17 @@ fun OutlinedNumericChooser(
         if (value < min) Text(stringResource(R.string.numeric_chooser_value_too_small))
       },
       suffix = suffix,
+      singleLine = true,
       modifier = Modifier.weight(1f),
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
-    RepeatingIconButton(onClick = { onChange(value + step) }) {
+    RepeatingIconButton(
+      onClick = { onChange(value + step) },
+      modifier = Modifier.defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      ),
+    ) {
       Icon(Icons.Filled.AddCircle, null)
     }
   }
@@ -94,7 +111,13 @@ fun OutlinedNumericChooser(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
-    RepeatingIconButton(onClick = { onChange(value - step) }) {
+    RepeatingIconButton(
+      onClick = { onChange(value - step) },
+      modifier = Modifier.defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      ),
+    ) {
       Icon(Icons.Filled.RemoveCircle, null)
     }
     var valueString by remember { mutableStateOf("$value") }
@@ -105,6 +128,7 @@ fun OutlinedNumericChooser(
     OutlinedTextField(
       value = valueString,
       label = label,
+      textStyle = MaterialTheme.typography.bodyLarge.tabularNums(),
       onValueChange = { newValue ->
         if (newValue.isBlank()) {
           valueString = newValue
@@ -127,7 +151,13 @@ fun OutlinedNumericChooser(
       suffix = suffix,
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
-    RepeatingIconButton(onClick = { onChange(value + step) }) {
+    RepeatingIconButton(
+      onClick = { onChange(value + step) },
+      modifier = Modifier.defaultMinSize(
+        minWidth = FogDimensions.MinTouchTarget,
+        minHeight = FogDimensions.MinTouchTarget,
+      ),
+    ) {
       Icon(Icons.Filled.AddCircle, null)
     }
   }

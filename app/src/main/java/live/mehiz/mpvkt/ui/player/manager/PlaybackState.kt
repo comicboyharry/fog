@@ -38,6 +38,7 @@ class PlaybackState(
   private val preferences: PlayerPreferences,
   private val json: Json,
   private val scope: CoroutineScope,
+  private val asyncWriter: MpvAsyncPropertyWriter,
 ) {
   val paused: StateFlow<Boolean> = mpv.propFlow("pause", true)
   val pausedForCache: StateFlow<Boolean> = mpv.propFlow("paused-for-cache", false)
@@ -146,20 +147,20 @@ class PlaybackState(
 
   fun seekTo(position: Int, precise: Boolean = true) {
     if (position !in 0..duration.value) return
-    mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
+    asyncWriter.submitSeek(position, precise)
   }
 
   fun seekToChapter(index: Int) {
-    mpv.prop("chapter", index)
+    asyncWriter.setInt("chapter", index)
     setPaused(false)
   }
 
   fun setSpeed(speed: Float) {
-    mpv.prop("speed", speed)
+    asyncWriter.setFloat("speed", speed)
   }
 
   fun setDefaultSpeed(speed: Float) {
-    preferences.defaultSpeed.set(speed)
+    asyncWriter.runOffMain { preferences.defaultSpeed.set(speed) }
   }
 
   fun resetSpeed() {

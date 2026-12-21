@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,26 +33,27 @@ fun ConfirmDialog(
     modifier = modifier,
   ) {
     Surface(
-      shape = AlertDialogDefaults.shape,
-      color = AlertDialogDefaults.containerColor,
+      shape = FogShapes.Dialog,
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
       tonalElevation = AlertDialogDefaults.TonalElevation,
     ) {
       Column(
-        modifier = Modifier.padding(MaterialTheme.spacing.medium),
+        modifier = Modifier.padding(MaterialTheme.spacing.large),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
       ) {
         Text(
           title,
-          style = MaterialTheme.typography.headlineMedium,
-          color = AlertDialogDefaults.titleContentColor,
+          style = MaterialTheme.typography.headlineSmall,
+          color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
           subtitle,
-          color = AlertDialogDefaults.textContentColor,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
           Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.End,
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller, androidx.compose.ui.Alignment.End),
         ) {
           TextButton(onCancel) {
             Text(stringResource(R.string.generic_cancel))

@@ -2,7 +2,6 @@ package live.mehiz.mpvkt.ui.player.manager
 
 import androidx.core.graphics.toColorInt
 import `is`.xyz.mpv.MPV
-import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +15,12 @@ import live.mehiz.mpvkt.ui.player.mapState
 import kotlin.math.roundToInt
 
 @Suppress("TooManyFunctions")
-class SubtitleSettings(private val mpv: MPV, private val preferences: SubtitlesPreferences, scope: CoroutineScope) {
+class SubtitleSettings(
+  private val mpv: MPV,
+  private val preferences: SubtitlesPreferences,
+  scope: CoroutineScope,
+  private val asyncWriter: MpvAsyncPropertyWriter,
+) {
   val bold: StateFlow<Boolean> = mpv.propFlow("sub-bold", preferences.bold.get())
   val italic: StateFlow<Boolean> = mpv.propFlow("sub-italic", preferences.italic.get())
   val justification: StateFlow<SubtitleJustification> = mpv.propFlow<String>("sub-justify")
@@ -45,103 +49,117 @@ class SubtitleSettings(private val mpv: MPV, private val preferences: SubtitlesP
   val speed: StateFlow<Double> = mpv.propFlow("sub-speed", preferences.defaultSubSpeed.get().toDouble())
 
   fun setBold(value: Boolean) {
-    mpv.prop("sub-bold", value)
-    preferences.bold.set(value)
+    asyncWriter.setBoolean("sub-bold", value)
+    asyncWriter.runOffMain { preferences.bold.set(value) }
   }
 
   fun setItalic(value: Boolean) {
-    mpv.prop("sub-italic", value)
-    preferences.italic.set(value)
+    asyncWriter.setBoolean("sub-italic", value)
+    asyncWriter.runOffMain { preferences.italic.set(value) }
   }
 
   fun setJustification(value: SubtitleJustification) {
-    mpv.prop("sub-justify", value.value)
-    preferences.justification.set(value)
+    asyncWriter.setString("sub-justify", value.value)
+    asyncWriter.runOffMain { preferences.justification.set(value) }
   }
 
   fun setFont(value: String) {
-    mpv.prop("sub-font", value)
-    preferences.font.set(value)
+    asyncWriter.setString("sub-font", value)
+    asyncWriter.runOffMain { preferences.font.set(value) }
   }
 
-  fun setFontSize(value: Int) {
-    mpv.prop("sub-font-size", value)
-    preferences.fontSize.set(value)
+  fun setFontSize(value: Int, persist: Boolean = true) {
+    asyncWriter.setInt("sub-font-size", value)
+    if (persist) {
+      asyncWriter.runOffMain { preferences.fontSize.set(value) }
+    }
   }
 
   fun setBorderStyle(value: SubtitlesBorderStyle) {
-    mpv.prop("sub-border-style", value.value)
-    preferences.borderStyle.set(value)
+    asyncWriter.setString("sub-border-style", value.value)
+    asyncWriter.runOffMain { preferences.borderStyle.set(value) }
   }
 
-  fun setBorderSize(value: Int) {
-    mpv.prop("sub-border-size", value)
-    preferences.borderSize.set(value)
+  fun setBorderSize(value: Int, persist: Boolean = true) {
+    asyncWriter.setInt("sub-border-size", value)
+    if (persist) {
+      asyncWriter.runOffMain { preferences.borderSize.set(value) }
+    }
   }
 
-  fun setShadowOffset(value: Int) {
-    mpv.prop("sub-shadow-offset", value)
-    preferences.shadowOffset.set(value)
+  fun setShadowOffset(value: Int, persist: Boolean = true) {
+    asyncWriter.setInt("sub-shadow-offset", value)
+    if (persist) {
+      asyncWriter.runOffMain { preferences.shadowOffset.set(value) }
+    }
   }
 
-  fun setColor(type: SubColorType, color: Int) {
-    mpv.prop(type.property, color.toColorHexString())
-    type.preference(preferences).set(color)
+  fun setColor(type: SubColorType, color: Int, persist: Boolean = true) {
+    asyncWriter.setString(type.property, color.toColorHexString())
+    if (persist) {
+      asyncWriter.runOffMain { type.preference(preferences).set(color) }
+    }
   }
 
   fun setOverrideAss(value: Boolean) {
-    mpv.prop("sub-ass-override", if (value) "force" else "scale")
-    preferences.overrideAssSubs.set(value)
+    asyncWriter.setString("sub-ass-override", if (value) "force" else "scale")
+    asyncWriter.runOffMain { preferences.overrideAssSubs.set(value) }
   }
 
-  fun setScale(value: Float) {
-    mpv.prop("sub-scale", value)
-    preferences.subScale.set(value)
+  fun setScale(value: Float, persist: Boolean = true) {
+    asyncWriter.setFloat("sub-scale", value)
+    if (persist) {
+      asyncWriter.runOffMain { preferences.subScale.set(value) }
+    }
   }
 
-  fun setPosition(value: Int) {
-    mpv.prop("sub-pos", value)
-    preferences.subPos.set(value)
+  fun setPosition(value: Int, persist: Boolean = true) {
+    asyncWriter.setInt("sub-pos", value)
+    if (persist) {
+      asyncWriter.runOffMain { preferences.subPos.set(value) }
+    }
   }
 
   fun resetColor(type: SubColorType) {
-    mpv.prop(type.property, type.preference(preferences).deleteAndGet().toColorHexString())
+    asyncWriter.setString(type.property, type.preference(preferences).deleteAndGet().toColorHexString())
   }
 
   fun resetTypography() {
-    mpv.prop("sub-bold", preferences.bold.deleteAndGet())
-    mpv.prop("sub-italic", preferences.italic.deleteAndGet())
-    mpv.prop("sub-ass-justify", preferences.overrideAssSubs.deleteAndGet())
-    mpv.prop("sub-justify", preferences.justification.deleteAndGet().value)
-    mpv.prop("sub-font", preferences.font.deleteAndGet())
-    mpv.prop("sub-font-size", preferences.fontSize.deleteAndGet())
-    mpv.prop("sub-border-size", preferences.borderSize.deleteAndGet())
-    mpv.prop("sub-shadow-offset", preferences.shadowOffset.deleteAndGet())
-    mpv.prop("sub-border-style", preferences.borderStyle.deleteAndGet().value)
+    asyncWriter.setBoolean("sub-bold", preferences.bold.deleteAndGet())
+    asyncWriter.setBoolean("sub-italic", preferences.italic.deleteAndGet())
+    asyncWriter.setBoolean("sub-ass-justify", preferences.overrideAssSubs.deleteAndGet())
+    asyncWriter.setString("sub-justify", preferences.justification.deleteAndGet().value)
+    asyncWriter.setString("sub-font", preferences.font.deleteAndGet())
+    asyncWriter.setInt("sub-font-size", preferences.fontSize.deleteAndGet())
+    asyncWriter.setInt("sub-border-size", preferences.borderSize.deleteAndGet())
+    asyncWriter.setInt("sub-shadow-offset", preferences.shadowOffset.deleteAndGet())
+    asyncWriter.setString("sub-border-style", preferences.borderStyle.deleteAndGet().value)
   }
 
   fun resetMisc() {
-    mpv.prop("sub-pos", preferences.subPos.deleteAndGet())
-    mpv.prop("sub-scale", preferences.subScale.deleteAndGet())
+    asyncWriter.setInt("sub-pos", preferences.subPos.deleteAndGet())
+    asyncWriter.setFloat("sub-scale", preferences.subScale.deleteAndGet())
     preferences.overrideAssSubs.delete()
-    mpv.prop("sub-ass-override", "scale")
+    asyncWriter.setString("sub-ass-override", "scale")
   }
 
   fun setDelay(ms: Int) {
-    mpv.prop("sub-delay", ms / 1000.0)
+    asyncWriter.setDouble("sub-delay", ms / 1000.0)
   }
 
   fun setSecondaryDelay(ms: Int) {
-    mpv.prop("secondary-sub-delay", ms / 1000.0)
+    asyncWriter.setDouble("secondary-sub-delay", ms / 1000.0)
   }
 
   fun setSpeed(value: Double) {
-    mpv.prop("sub-speed", value)
+    asyncWriter.setDouble("sub-speed", value)
   }
 
   fun saveDelaysAsDefault() {
-    preferences.defaultSubDelay.set(delayMs.value)
-    preferences.defaultSecondarySubDelay.set(secondaryDelayMs.value)
+    asyncWriter.runOffMain {
+      preferences.defaultSubDelay.set(delayMs.value)
+      preferences.defaultSecondarySubDelay.set(secondaryDelayMs.value)
+    }
   }
 
   fun resetTiming() {

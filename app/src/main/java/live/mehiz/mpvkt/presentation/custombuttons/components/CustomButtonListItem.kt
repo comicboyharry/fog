@@ -21,11 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @Composable
@@ -42,6 +43,7 @@ fun CustomButtonListItem(
   modifier: Modifier = Modifier,
 ) {
   ElevatedCard(
+    shape = FogShapes.Card,
     modifier = modifier,
   ) {
     Row(
@@ -58,7 +60,10 @@ fun CustomButtonListItem(
       Icon(imageVector = Icons.Outlined.Code, contentDescription = null)
       Text(
         text = customButton.title,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
+          .weight(1f)
           .padding(start = MaterialTheme.spacing.medium),
       )
     }
@@ -74,7 +79,7 @@ fun CustomButtonListItem(
           start = MaterialTheme.spacing.medium,
         ),
     )
-    Row {
+    Row(verticalAlignment = Alignment.CenterVertically) {
       IconButton(
         onClick = { onMoveUp(customButton) },
         enabled = canMoveUp,
@@ -89,7 +94,7 @@ fun CustomButtonListItem(
       }
       Spacer(modifier = Modifier.weight(1f))
 
-      val starColor = Color(0xFFFDD835)
+      val starColor = FogColors.FavoriteAccent
       val starImage = if (isPrimary) Icons.Outlined.Star else Icons.Outlined.StarOutline
       IconButton(onClick = onTogglePrimary) {
         Icon(

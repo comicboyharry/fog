@@ -24,7 +24,10 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
+import androidx.compose.ui.Alignment
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -42,6 +45,8 @@ fun CustomButtonAddDialog(
 
   AlertDialog(
     onDismissRequest = onDismissRequest,
+    shape = FogShapes.Dialog,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     confirmButton = {
       TextButton(
         enabled = title.isNotEmpty() && content.isNotEmpty() && !titleAlreadyExists,
@@ -124,6 +129,8 @@ fun CustomButtonAddDialog(
 fun CustomButtonDeleteDialog(onDismissRequest: () -> Unit, onDelete: () -> Unit, title: String) {
   AlertDialog(
     onDismissRequest = onDismissRequest,
+    shape = FogShapes.Dialog,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     confirmButton = {
       TextButton(onClick = {
         onDelete()
@@ -162,6 +169,8 @@ fun CustomButtonEditDialog(
 
   AlertDialog(
     onDismissRequest = onDismissRequest,
+    shape = FogShapes.Dialog,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     confirmButton = {
       TextButton(
         enabled = title.isNotEmpty() && content.isNotEmpty() && !titleAlreadyExists,
@@ -179,13 +188,13 @@ fun CustomButtonEditDialog(
       }
     },
     title = {
-      Row {
+      Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = stringResource(id = R.string.pref_custom_button_edit_button))
         Spacer(Modifier.weight(1f))
         Text(
           text = stringResource(id = R.string.pref_custom_button_edit_button_id, initialState.id),
-          style = MaterialTheme.typography.bodyLarge,
-          modifier = Modifier.alpha(0.38f),
+          style = MaterialTheme.typography.bodyMedium.tabularNums(),
+          modifier = Modifier.alpha(0.6f),
         )
       }
     },

@@ -1,7 +1,6 @@
 package live.mehiz.mpvkt.ui.player.manager
 
 import `is`.xyz.mpv.MPV
-import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +39,7 @@ class VideoSettings(
   private val advancedPreferences: AdvancedPreferences,
   private val playerPreferences: PlayerPreferences,
   scope: CoroutineScope,
+  private val asyncWriter: MpvAsyncPropertyWriter,
 ) {
   private val json = Json {
     ignoreUnknownKeys = true
@@ -97,9 +97,11 @@ class VideoSettings(
   )
 
   fun setDecoder(decoder: Decoder) {
-    decoderPreferences.defaultDecoder.set(decoder)
-    decoderPreferences.tryHWDecoding.set(decoder != Decoder.SW)
-    mpv.prop("hwdec", decoder.value)
+    asyncWriter.setString("hwdec", decoder.value)
+    asyncWriter.runOffMain {
+      decoderPreferences.defaultDecoder.set(decoder)
+      decoderPreferences.tryHWDecoding.set(decoder != Decoder.SW)
+    }
   }
 
   fun cycleDecoder() {
@@ -118,9 +120,15 @@ class VideoSettings(
     markPresetModified()
   }
 
-  fun setTargetPeak(nits: Int) {
-    applyTargetPeak(nits)
-    markPresetModified()
+  fun setTargetPeak(nits: Int, persist: Boolean = true) {
+    val normalized = if (nits <= 0) 0 else nits.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
+    asyncWriter.setString("target-peak", if (normalized == 0) "auto" else normalized.toString())
+    if (persist) {
+      asyncWriter.runOffMain {
+        decoderPreferences.hdrTargetPeak.set(normalized)
+        markPresetModifiedSync()
+      }
+    }
   }
 
   fun setToneMapping(algo: ToneMappingAlgorithm) {
@@ -128,14 +136,26 @@ class VideoSettings(
     markPresetModified()
   }
 
-  fun setToneMappingParam(value: Float) {
-    applyToneMappingParam(value)
-    markPresetModified()
+  fun setToneMappingParam(value: Float, persist: Boolean = true) {
+    val clamped = value.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
+    asyncWriter.setString("tone-mapping-param", if (clamped <= 0f) "default" else formatMpvFloat(clamped))
+    if (persist) {
+      asyncWriter.runOffMain {
+        decoderPreferences.toneMappingParam.set(clamped)
+        markPresetModifiedSync()
+      }
+    }
   }
 
-  fun setHdrContrastRecovery(value: Float) {
-    applyHdrContrastRecovery(value)
-    markPresetModified()
+  fun setHdrContrastRecovery(value: Float, persist: Boolean = true) {
+    val clamped = value.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
+    asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clamped))
+    if (persist) {
+      asyncWriter.runOffMain {
+        decoderPreferences.hdrContrastRecovery.set(clamped)
+        markPresetModifiedSync()
+      }
+    }
   }
 
   fun setHdrComputePeak(enabled: Boolean) {
@@ -155,29 +175,31 @@ class VideoSettings(
     applyFilter(VideoFilters.SATURATION, preset.saturation)
     applyFilter(VideoFilters.HUE, preset.hue)
     applyDebanding(preset.debanding)
-    decoderPreferences.activeVideoPreset.set(preset.name)
+    asyncWriter.runOffMain { decoderPreferences.activeVideoPreset.set(preset.name) }
   }
 
   fun saveCustomPreset(name: String) {
-    val preset = CustomHdrPreset(
-      name = name.trim().ifBlank { CUSTOM_PRESET_KEY },
-      targetPeak = decoderPreferences.hdrTargetPeak.get(),
-      toneMapping = decoderPreferences.toneMapping.get().mpvValue,
-      toneMappingParam = decoderPreferences.toneMappingParam.get(),
-      contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
-      hdrPassthrough = decoderPreferences.hdrPassthrough.get(),
-      hdrComputePeak = decoderPreferences.hdrComputePeak.get(),
-      brightness = decoderPreferences.brightnessFilter.get(),
-      contrast = decoderPreferences.contrastFilter.get(),
-      gamma = decoderPreferences.gammaFilter.get(),
-      saturation = decoderPreferences.saturationFilter.get(),
-      hue = decoderPreferences.hueFilter.get(),
-      debanding = decoderPreferences.debanding.get().name,
-    )
-    decoderPreferences.customHdrPresetJson.set(
-      json.encodeToString(CustomHdrPreset.serializer(), preset),
-    )
-    decoderPreferences.activeVideoPreset.set(CUSTOM_PRESET_KEY)
+    asyncWriter.runOffMain {
+      val preset = CustomHdrPreset(
+        name = name.trim().ifBlank { CUSTOM_PRESET_KEY },
+        targetPeak = decoderPreferences.hdrTargetPeak.get(),
+        toneMapping = decoderPreferences.toneMapping.get().mpvValue,
+        toneMappingParam = decoderPreferences.toneMappingParam.get(),
+        contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
+        hdrPassthrough = decoderPreferences.hdrPassthrough.get(),
+        hdrComputePeak = decoderPreferences.hdrComputePeak.get(),
+        brightness = decoderPreferences.brightnessFilter.get(),
+        contrast = decoderPreferences.contrastFilter.get(),
+        gamma = decoderPreferences.gammaFilter.get(),
+        saturation = decoderPreferences.saturationFilter.get(),
+        hue = decoderPreferences.hueFilter.get(),
+        debanding = decoderPreferences.debanding.get().name,
+      )
+      decoderPreferences.customHdrPresetJson.set(
+        json.encodeToString(CustomHdrPreset.serializer(), preset),
+      )
+      decoderPreferences.activeVideoPreset.set(CUSTOM_PRESET_KEY)
+    }
   }
 
   fun applyCustomPreset() {
@@ -195,7 +217,7 @@ class VideoSettings(
     applyFilter(VideoFilters.HUE, preset.hue)
     val debanding = Debanding.entries.firstOrNull { it.name == preset.debanding } ?: Debanding.None
     applyDebanding(debanding)
-    decoderPreferences.activeVideoPreset.set(CUSTOM_PRESET_KEY)
+    asyncWriter.runOffMain { decoderPreferences.activeVideoPreset.set(CUSTOM_PRESET_KEY) }
   }
 
   fun resetHdrCalibration() {
@@ -205,7 +227,7 @@ class VideoSettings(
     applyToneMappingParam(decoderPreferences.toneMappingParam.deleteAndGet())
     applyHdrContrastRecovery(decoderPreferences.hdrContrastRecovery.deleteAndGet())
     applyHdrComputePeak(decoderPreferences.hdrComputePeak.deleteAndGet())
-    decoderPreferences.activeVideoPreset.set(VideoPreset.Default.name)
+    asyncWriter.runOffMain { decoderPreferences.activeVideoPreset.set(VideoPreset.Default.name) }
   }
 
   fun resetAllVideoCalibration() {
@@ -213,7 +235,7 @@ class VideoSettings(
     resetFilters()
     decoderPreferences.debanding.deleteAndGet()
     resetDebanding()
-    decoderPreferences.activeVideoPreset.set(VideoPreset.Default.name)
+    asyncWriter.runOffMain { decoderPreferences.activeVideoPreset.set(VideoPreset.Default.name) }
   }
 
   fun setDebanding(debanding: Debanding) {
@@ -222,29 +244,47 @@ class VideoSettings(
   }
 
   fun resetDebanding() {
-    mpv.prop("deband", "no")
-    mpv.command("vf", "remove", "@deband")
-    DebandSettings.entries.forEach { mpv.prop(it.mpvProperty, it.preference(decoderPreferences).deleteAndGet()) }
+    asyncWriter.setString("deband", "no")
+    asyncWriter.runOffMain {
+      mpv.command("vf", "remove", "@deband")
+      DebandSettings.entries.forEach {
+        asyncWriter.setInt(it.mpvProperty, it.preference(decoderPreferences).deleteAndGet())
+      }
+    }
   }
 
-  fun setDebandSetting(setting: DebandSettings, value: Int) {
-    setting.preference(decoderPreferences).set(value)
-    mpv.prop(setting.mpvProperty, value)
+  fun setDebandSetting(setting: DebandSettings, value: Int, persist: Boolean = true) {
+    asyncWriter.setInt(setting.mpvProperty, value)
+    if (persist) {
+      asyncWriter.runOffMain { setting.preference(decoderPreferences).set(value) }
+    }
   }
 
-  fun setFilter(filter: VideoFilters, value: Int) {
-    applyFilter(filter, value)
-    markPresetModified()
+  fun setFilter(filter: VideoFilters, value: Int, persist: Boolean = true) {
+    val clamped = value.coerceIn(-100, 100)
+    asyncWriter.setInt(filter.mpvProperty, clamped)
+    if (persist) {
+      asyncWriter.runOffMain {
+        filter.preference(decoderPreferences).set(clamped)
+        markPresetModifiedSync()
+      }
+    }
   }
 
   fun resetFilters() {
-    VideoFilters.entries.forEach { mpv.prop(it.mpvProperty, it.preference(decoderPreferences).deleteAndGet()) }
+    VideoFilters.entries.forEach { filter ->
+      val default = filter.preference(decoderPreferences).deleteAndGet()
+      asyncWriter.setInt(filter.mpvProperty, default)
+    }
   }
 
   fun setStatisticsPage(page: Int) {
-    if ((page == 0) xor (statisticsPage.value == 0)) mpv.command("script-binding", "stats/display-stats-toggle")
-    if (page != 0) mpv.command("script-binding", "stats/display-page-$page")
-    advancedPreferences.enabledStatisticsPage.set(page)
+    val prevPage = statisticsPage.value
+    asyncWriter.runOffMain {
+      if ((page == 0) xor (prevPage == 0)) mpv.command("script-binding", "stats/display-stats-toggle")
+      if (page != 0) mpv.command("script-binding", "stats/display-page-$page")
+      advancedPreferences.enabledStatisticsPage.set(page)
+    }
   }
 
   fun setAspect(aspect: VideoAspect, displayRatio: Double) {
@@ -253,62 +293,68 @@ class VideoSettings(
       VideoAspect.Fit -> -1.0 to 0.0
       VideoAspect.Stretch -> displayRatio to 0.0
     }
-    mpv.prop("panscan", pan)
-    mpv.prop("video-aspect-override", ratio)
-    playerPreferences.videoAspect.set(aspect)
+    asyncWriter.setDouble("panscan", pan)
+    asyncWriter.setDouble("video-aspect-override", ratio)
+    asyncWriter.runOffMain { playerPreferences.videoAspect.set(aspect) }
   }
 
   private fun applyHdrPassthrough(enabled: Boolean) {
-    decoderPreferences.hdrPassthrough.set(enabled)
-    setMpvStringSafe("target-colorspace-hint", if (enabled) "yes" else "no")
+    asyncWriter.setString("target-colorspace-hint", if (enabled) "yes" else "no")
+    asyncWriter.runOffMain { decoderPreferences.hdrPassthrough.set(enabled) }
   }
 
   private fun applyTargetPeak(nits: Int) {
     val normalized = if (nits <= 0) 0 else nits.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
-    decoderPreferences.hdrTargetPeak.set(normalized)
-    setMpvStringSafe("target-peak", if (normalized == 0) "auto" else normalized.toString())
+    asyncWriter.setString("target-peak", if (normalized == 0) "auto" else normalized.toString())
+    asyncWriter.runOffMain { decoderPreferences.hdrTargetPeak.set(normalized) }
   }
 
   private fun applyToneMapping(algo: ToneMappingAlgorithm) {
-    decoderPreferences.toneMapping.set(algo)
-    setMpvStringSafe("tone-mapping", algo.mpvValue)
+    asyncWriter.setString("tone-mapping", algo.mpvValue)
+    asyncWriter.runOffMain { decoderPreferences.toneMapping.set(algo) }
   }
 
   private fun applyToneMappingParam(value: Float) {
     val clamped = value.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
-    decoderPreferences.toneMappingParam.set(clamped)
-    setMpvStringSafe("tone-mapping-param", if (clamped <= 0f) "default" else formatMpvFloat(clamped))
+    asyncWriter.setString("tone-mapping-param", if (clamped <= 0f) "default" else formatMpvFloat(clamped))
+    asyncWriter.runOffMain { decoderPreferences.toneMappingParam.set(clamped) }
   }
 
   private fun applyHdrContrastRecovery(value: Float) {
     val clamped = value.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
-    decoderPreferences.hdrContrastRecovery.set(clamped)
-    setMpvStringSafe("hdr-contrast-recovery", formatMpvFloat(clamped))
+    asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clamped))
+    asyncWriter.runOffMain { decoderPreferences.hdrContrastRecovery.set(clamped) }
   }
 
   private fun applyHdrComputePeak(enabled: Boolean) {
-    decoderPreferences.hdrComputePeak.set(enabled)
-    setMpvStringSafe("hdr-compute-peak", if (enabled) "yes" else "no")
+    asyncWriter.setString("hdr-compute-peak", if (enabled) "yes" else "no")
+    asyncWriter.runOffMain { decoderPreferences.hdrComputePeak.set(enabled) }
   }
 
   private fun applyFilter(filter: VideoFilters, value: Int) {
     val clamped = value.coerceIn(-100, 100)
-    filter.preference(decoderPreferences).set(clamped)
-    mpv.prop(filter.mpvProperty, clamped)
+    asyncWriter.setInt(filter.mpvProperty, clamped)
+    asyncWriter.runOffMain { filter.preference(decoderPreferences).set(clamped) }
   }
 
   private fun applyDebanding(debanding: Debanding) {
-    decoderPreferences.debanding.set(debanding)
     // only one may be on
-    mpv.prop("deband", if (debanding == Debanding.GPU) "yes" else "no")
-    if (debanding == Debanding.CPU) {
-      mpv.command("vf", "add", "@deband:gradfun=radius=12")
-    } else {
-      mpv.command("vf", "remove", "@deband")
+    asyncWriter.setString("deband", if (debanding == Debanding.GPU) "yes" else "no")
+    asyncWriter.runOffMain {
+      decoderPreferences.debanding.set(debanding)
+      if (debanding == Debanding.CPU) {
+        mpv.command("vf", "add", "@deband:gradfun=radius=12")
+      } else {
+        mpv.command("vf", "remove", "@deband")
+      }
     }
   }
 
   private fun markPresetModified() {
+    asyncWriter.runOffMain { markPresetModifiedSync() }
+  }
+
+  private fun markPresetModifiedSync() {
     if (decoderPreferences.activeVideoPreset.get().isNotEmpty()) {
       decoderPreferences.activeVideoPreset.set("")
     }
@@ -319,11 +365,5 @@ class VideoSettings(
     return runCatching {
       json.decodeFromString(CustomHdrPreset.serializer(), raw)
     }.getOrNull()
-  }
-
-  private fun setMpvStringSafe(property: String, value: String) {
-    runCatching {
-      mpv.prop(property, value)
-    }
   }
 }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -15,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardElevation
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,11 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @SuppressLint("UnrememberedMutableState")
 @Composable
 fun ExpandableCard(
@@ -39,14 +45,19 @@ fun ExpandableCard(
   onExpand: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
   colors: CardColors = CardDefaults.cardColors(),
-  shape: Shape = CardDefaults.shape,
+  shape: Shape = FogShapes.Card,
   border: BorderStroke? = null,
   elevation: CardElevation = CardDefaults.cardElevation(),
   content: @Composable () -> Unit,
 ) {
-  val rotationState by animateFloatAsState(if (isExpanded) 0f else 180f, label = "card_rotation")
+  val motionScheme = MaterialTheme.motionScheme
+  val rotationState by animateFloatAsState(
+    targetValue = if (isExpanded) 0f else 180f,
+    animationSpec = motionScheme.fastSpatialSpec(),
+    label = "card_rotation",
+  )
   Card(
-    modifier = modifier.animateContentSize(),
+    modifier = modifier.animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
     colors = colors,
     shape = shape,
     border = border,
@@ -54,20 +65,22 @@ fun ExpandableCard(
   ) {
     Row(
       modifier = Modifier
+        .fillMaxWidth()
+        .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
         .clickable(onClick = { onExpand(!isExpanded) })
-        .padding(start = MaterialTheme.spacing.medium),
+        .padding(start = MaterialTheme.spacing.medium, end = MaterialTheme.spacing.extraSmall),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       title(isExpanded)
       Spacer(Modifier.weight(1f))
       IconButton(
-        modifier = Modifier.rotate(rotationState),
+        modifier = Modifier.graphicsLayer { rotationZ = rotationState },
         onClick = { onExpand(!isExpanded) },
       ) {
         Icon(Icons.Default.ArrowDropDown, null)
       }
     }
-    Box(Modifier.animateContentSize()) {
+    Box(Modifier.animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())) {
       if (isExpanded) content()
     }
   }
@@ -81,7 +94,7 @@ private fun PreviewExpandableCard() {
   ExpandableCard(
     isExpanded,
     title = { Text("Hello World") },
-    content = { Text("SPOjao;sjd") },
+    content = { Text("Sample content") },
     onExpand = { isExpanded = it },
   )
 }
