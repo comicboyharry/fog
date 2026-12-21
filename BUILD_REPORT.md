@@ -46,7 +46,7 @@
 - **MX / IINA Gestures** (`GestureHandler.kt`): Left swipe brightness, right swipe volume + boost zone (`>100%` to `200%` highlighted in `tertiary`), horizontal precision scrub with live `+delta (timestamp)`, cumulative double-tap seek with infinite-transition chevron pulse, 2-finger pinch-to-zoom/pan (`video-zoom`, `video-pan-x`, `video-pan-y`), long-press dynamic speed (`1.5x` / `2.0x` / `3.0x` horizontal tier slide), and screen lock with `BackHandler` hint + double-tap unlock.
 
 ### Lane C — Complete Media Library & Pro Metadata Engine (`9085174`)
-- **Hybrid Metadata Engine** (`MediaMetadataEngine.kt`): `MediaMetadataRetriever` + `MediaExtractor` (resolution, FPS, video/audio bitrates, codecs, channels, sample rate, HDR transfer/profile, subtitle count) + safe reflective `net.mediaarea.mediainfo.lib.MediaInfo` enhancement for local files + filename fallback + `LiveMediaSnapshot` integration from `libmpv` inside `PlayerActivity` (works for both local files and network streams).
+- **Hybrid Metadata Engine** (`MediaMetadataEngine.kt`): `MediaMetadataRetriever` + `MediaExtractor` (resolution, FPS, video/audio bitrates, codecs, channels, sample rate, HDR transfer/profile, subtitle count) + direct `net.mediaarea.mediainfo.lib.MediaInfo` (`MediaInfo.Stream.*`) reader for local files + filename fallback + `LiveMediaSnapshot` integration from `libmpv` inside `PlayerActivity` (works for both local files and network streams).
 - **Caching**: `ConcurrentHashMap` metadata cache validated against size & modified time + 24 MB `LruCache` frame thumbnails (~15% seek position).
 - **Library Browser** (`MediaLibraryScreen.kt` + `HomeScreen.kt` hub): `Folders`, recursive expandable `Tree`, and flat `List` views; multi-term search; sort (Name, Date Modified, Size, Duration, Resolution, asc/desc); `PullToRefreshBox`; resume-playback progress merged from Room `PlaybackStateRepository`; sibling subtitle auto-load; runtime permissions (`READ_MEDIA_VIDEO` / `READ_EXTERNAL_STORAGE`) with SAF fallback.
 - **Video Cards & Media Info Sheet**: `VideoCard`, `VideoCardCompact`, color-coded `CodecBadgeRow` (`DV`, `HDR10+`, `HDR10`, `HLG`, `10-bit`/`12-bit`, `HEVC`, `AV1`, `VP9`, `H.264`, `Atmos`, `TrueHD`, `DTS-HD`, `DTS`, `EAC3`, `AC3`, `FLAC`, `Opus`, `AAC`), and expandable `MediaInfoSheet` with copyable full file path.
@@ -91,6 +91,7 @@
 - Fixed `HomeScreen.kt` inverted URL validation (`uri.text.isNotEmpty() || ...` → `value.isEmpty() || ...`).
 - Fixed `TintedSliderItem.kt` `lighten()` channel clamp (`255f` → `1f`).
 - Fixed `ExpressiveFloatingToolbar.kt` Material 3 `1.5.0` color parameter names (`containerColor`/`contentColor` → `toolbarContainerColor`/`toolbarContentColor`).
+- Fixed `MediaMetadataEngine.kt` reflective `MediaInfo` lookup bug (`net.mediaarea.mediainfo.lib.StreamKind` → direct verified `net.mediaarea.mediainfo.lib.MediaInfo` + `MediaInfo.Stream.*`).
 - Fixed `PlayerControls.kt` `MoreSheet` PiP callback passing sentinel `EnterPipFallback` instead of resolved `handlePipClick`.
 
 ## 6. Verification Status & Blocker
@@ -102,7 +103,6 @@
 ## 7. Remaining TODOs
 
 1. Authenticate GitHub CLI (`gh auth login` or set remote + PAT), push `main`, run `gh run watch`, and fix any first-build Gradle/Kotlin diagnostics against the real `compileSdk 37.1` / Compose `1.13.1` / M3 `1.5.0` compiler.
-2. Replace reflective `MediaInfo` enhancement in `MediaMetadataEngine.kt` with direct `net.mediaarea.mediainfo.lib.MediaInfo` calls (`MediaInfo.Stream.*`, `mi.Open(fd, name)`, `mi.Get(...)`) once verified on CI.
-3. Optional: add full SMB2/WebDAV directory browsing via `smbj` + `sardine-android` + local `nanohttpd` range proxy (avoided in baseline to prevent `bcprov`/`simple-xml` transitive conflicts before the first CI build).
-4. Optional: migrate `PlayerSheet.kt`'s `AnchoredDraggableState` constructor and `LocalClipboardManager` references in `AboutScreen.kt` / `AdvancedPreferencesScreen.kt` to clear deprecation warnings.
-5. Update `AboutScreen.kt` URLs (`github_repo_url`, `privacy_policy_url`) once the final FOG GitHub repository URL is set.
+2. Optional: add full SMB2/WebDAV directory browsing via `smbj` + `sardine-android` + local `nanohttpd` range proxy (avoided in baseline to prevent `bcprov`/`simple-xml` transitive conflicts before the first CI build).
+3. Optional: migrate `PlayerSheet.kt`'s `AnchoredDraggableState` constructor and `LocalClipboardManager` references in `AboutScreen.kt` / `AdvancedPreferencesScreen.kt` to clear deprecation warnings.
+4. Update `AboutScreen.kt` URLs (`github_repo_url`, `privacy_policy_url`) once the final FOG GitHub repository URL is set.

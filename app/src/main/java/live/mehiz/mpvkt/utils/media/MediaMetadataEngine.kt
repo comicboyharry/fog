@@ -12,8 +12,8 @@ import android.provider.OpenableColumns
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.mediaarea.mediainfo.lib.MediaInfo
 import java.io.File
-import java.lang.reflect.Method
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
@@ -665,51 +665,21 @@ object MediaMetadataEngine {
 }
 
 /**
- * Safe reflective bridge over `net.mediaarea.mediainfo.lib.MediaInfo` so the build never breaks
- * if library overloads shift across versions of `mediainfo-android`.
+ * Direct reader over `io.github.marlboro-advance:mediainfo-android:1.0.2`
+ * (`net.mediaarea.mediainfo.lib.MediaInfo` and nested `MediaInfo.Stream`).
  */
 private object MediaInfoReflectiveReader {
 
-  private class ReflectedApi(
-    val mediaInfoClass: Class<*>,
-    val openPathMethod: Method,
-    val getParamMethod: Method,
-    val countGetMethod: Method?,
-    val closeMethod: Method,
-    val generalKind: Any,
-    val videoKind: Any,
-    val audioKind: Any,
-    val textKind: Any?,
-  )
-
-  @Volatile
-  private var apiLookupAttempted = false
-
-  @Volatile
-  private var cachedApi: ReflectedApi? = null
-
   fun read(path: String): MediaMetadataInfo? {
-    val api = getApi() ?: return null
-    val instance = runCatching { api.mediaInfoClass.getDeclaredConstructor().newInstance() }.getOrNull()
-      ?: return null
+    val mi = runCatching { MediaInfo() }.getOrNull() ?: return null
     return try {
-      val opened = api.openPathMethod.invoke(instance, path)
-      val openSuccess = when (opened) {
-        is Number -> opened.toLong() > 0L
-        is Boolean -> opened
-        else -> true
-      }
-      if (!openSuccess) return null
+      mi.Open(path)
 
-      fun getStr(kind: Any, param: String): String =
-        runCatching { (api.getParamMethod.invoke(instance, kind, 0, param) as? String)?.trim().orEmpty() }
-          .getOrDefault("")
+      fun getStr(kind: MediaInfo.Stream, param: String): String =
+        runCatching { mi.Get(kind, 0, param).trim() }.getOrDefault("")
 
-      fun getCount(kind: Any?): Int {
-        if (kind == null || api.countGetMethod == null) return 0
-        return runCatching { (api.countGetMethod.invoke(instance, kind) as? Number)?.toInt() ?: 0 }
-          .getOrDefault(0)
-      }
+      fun getCount(kind: MediaInfo.Stream): Int =
+        runCatching { mi.Count_Get(kind) }.getOrDefault(0)
 
       fun parseIntLoose(raw: String): Int =
         raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toInt() ?: 0
@@ -717,15 +687,19 @@ private object MediaInfoReflectiveReader {
       fun parseLongLoose(raw: String): Long =
         raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toLong() ?: 0L
 
-      val width = parseIntLoose(getStr(api.videoKind, "Width"))
-      val height = parseIntLoose(getStr(api.videoKind, "Height"))
-      val frameRate = getStr(api.videoKind, "FrameRate").substringBefore('/').replace(" ", "").toFloatOrNull() ?: 0f
-      val videoBitrate = parseLongLoose(getStr(api.videoKind, "BitRate"))
-      val bitDepth = parseIntLoose(getStr(api.videoKind, "BitDepth"))
-      val videoFormat = getStr(api.videoKind, "Format").ifBlank { getStr(api.videoKind, "CodecID") }
-      val hdrCommercial = getStr(api.videoKind, "HDR_Format_Commercial")
-        .ifBlank { getStr(api.videoKind, "HDR_Format") }
-      val transferCharacteristics = getStr(api.videoKind, "transfer_characteristics")
+      val width = parseIntLoose(getStr(MediaInfo.Stream.Video, "Width"))
+      val height = parseIntLoose(getStr(MediaInfo.Stream.Video, "Height"))
+      val frameRate = getStr(MediaInfo.Stream.Video, "FrameRate")
+        .substringBefore('/')
+        .replace(" ", "")
+        .toFloatOrNull() ?: 0f
+      val videoBitrate = parseLongLoose(getStr(MediaInfo.Stream.Video, "BitRate"))
+      val bitDepth = parseIntLoose(getStr(MediaInfo.Stream.Video, "BitDepth"))
+      val videoFormat = getStr(MediaInfo.Stream.Video, "Format")
+        .ifBlank { getStr(MediaInfo.Stream.Video, "CodecID") }
+      val hdrCommercial = getStr(MediaInfo.Stream.Video, "HDR_Format_Commercial")
+        .ifBlank { getStr(MediaInfo.Stream.Video, "HDR_Format") }
+      val transferCharacteristics = getStr(MediaInfo.Stream.Video, "transfer_characteristics")
       val hdr = hdrCommercial.ifBlank {
         when {
           transferCharacteristics.contains("PQ", ignoreCase = true) ||
@@ -735,17 +709,19 @@ private object MediaInfoReflectiveReader {
         }
       }.ifBlank { null }
 
-      val audioFormat = getStr(api.audioKind, "Format")
-      val audioCommercial = getStr(api.audioKind, "Format_Commercial_IfAny")
-      val audioAdditional = getStr(api.audioKind, "Format_AdditionalFeatures")
-      val audioHint = listOf(audioFormat, audioCommercial, audioAdditional).filter { it.isNotBlank() }.joinToString(" ")
-      val audioChannels = parseIntLoose(getStr(api.audioKind, "Channel(s)"))
-      val audioBitrate = parseLongLoose(getStr(api.audioKind, "BitRate"))
-      val audioSampleRate = parseIntLoose(getStr(api.audioKind, "SamplingRate"))
+      val audioFormat = getStr(MediaInfo.Stream.Audio, "Format")
+      val audioCommercial = getStr(MediaInfo.Stream.Audio, "Format_Commercial_IfAny")
+      val audioAdditional = getStr(MediaInfo.Stream.Audio, "Format_AdditionalFeatures")
+      val audioHint = listOf(audioFormat, audioCommercial, audioAdditional)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+      val audioChannels = parseIntLoose(getStr(MediaInfo.Stream.Audio, "Channel(s)"))
+      val audioBitrate = parseLongLoose(getStr(MediaInfo.Stream.Audio, "BitRate"))
+      val audioSampleRate = parseIntLoose(getStr(MediaInfo.Stream.Audio, "SamplingRate"))
 
-      val overallBitrate = parseLongLoose(getStr(api.generalKind, "OverallBitRate"))
-      val durationMs = parseLongLoose(getStr(api.generalKind, "Duration"))
-      val textCount = getCount(api.textKind)
+      val overallBitrate = parseLongLoose(getStr(MediaInfo.Stream.General, "OverallBitRate"))
+      val durationMs = parseLongLoose(getStr(MediaInfo.Stream.General, "Duration"))
+      val textCount = getCount(MediaInfo.Stream.Text)
 
       MediaMetadataInfo(
         width = width,
@@ -764,69 +740,12 @@ private object MediaInfoReflectiveReader {
         subtitleCount = textCount,
         durationMs = durationMs,
       )
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
       null
     } finally {
-      runCatching { api.closeMethod.invoke(instance) }
+      runCatching { mi.Close() }
     }
   }
 
   private fun audioVideoFallback(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
-
-  private fun getApi(): ReflectedApi? {
-    if (apiLookupAttempted) return cachedApi
-    synchronized(this) {
-      if (apiLookupAttempted) return cachedApi
-      apiLookupAttempted = true
-      cachedApi = runCatching {
-        val miClass = Class.forName("net.mediaarea.mediainfo.lib.MediaInfo")
-        val streamKindClass = Class.forName("net.mediaarea.mediainfo.lib.StreamKind")
-        val constants = streamKindClass.enumConstants ?: return@runCatching null
-
-        fun findKind(name: String): Any? = constants.firstOrNull { (it as? Enum<*>)?.name.equals(name, true) }
-
-        val general = findKind("General") ?: return@runCatching null
-        val video = findKind("Video") ?: return@runCatching null
-        val audio = findKind("Audio") ?: return@runCatching null
-        val text = findKind("Text")
-
-        val openMethod = miClass.methods.firstOrNull {
-          it.name.equals("Open", ignoreCase = true) &&
-            it.parameterTypes.size == 1 &&
-            it.parameterTypes[0] == String::class.java
-        } ?: return@runCatching null
-
-        val getMethod = miClass.methods.firstOrNull {
-          it.name.equals("Get", ignoreCase = true) &&
-            it.parameterTypes.size == 3 &&
-            it.parameterTypes[0] == streamKindClass &&
-            it.parameterTypes[1] == Int::class.javaPrimitiveType &&
-            it.parameterTypes[2] == String::class.java
-        } ?: return@runCatching null
-
-        val countMethod = miClass.methods.firstOrNull {
-          it.name.equals("Count_Get", ignoreCase = true) &&
-            it.parameterTypes.size == 1 &&
-            it.parameterTypes[0] == streamKindClass
-        }
-
-        val closeMethod = miClass.methods.firstOrNull {
-          it.name.equals("Close", ignoreCase = true) && it.parameterTypes.isEmpty()
-        } ?: return@runCatching null
-
-        ReflectedApi(
-          mediaInfoClass = miClass,
-          openPathMethod = openMethod,
-          getParamMethod = getMethod,
-          countGetMethod = countMethod,
-          closeMethod = closeMethod,
-          generalKind = general,
-          videoKind = video,
-          audioKind = audio,
-          textKind = text,
-        )
-      }.getOrNull()
-      return cachedApi
-    }
-  }
 }
