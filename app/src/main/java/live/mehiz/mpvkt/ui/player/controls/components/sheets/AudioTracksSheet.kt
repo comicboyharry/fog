@@ -2,6 +2,7 @@ package live.mehiz.mpvkt.ui.player.controls.components.sheets
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.TrackNode
@@ -46,11 +48,12 @@ fun AudioTracksSheet(
         },
       )
     },
-    track = {
+    track = { node ->
       AudioTrackRow(
-        title = getTrackTitle(it),
-        isSelected = it.isSelected,
-        onClick = { onSelect(it) },
+        title = getTrackTitle(node),
+        detail = formatAudioTrackDetail(node),
+        isSelected = node.isSelected,
+        onClick = { onSelect(node) },
       )
     },
     modifier = modifier,
@@ -58,12 +61,18 @@ fun AudioTracksSheet(
 }
 
 @Composable
-fun AudioTrackRow(title: String, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AudioTrackRow(
+  title: String,
+  isSelected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  detail: String = "",
+) {
   Row(
     modifier = modifier
       .fillMaxWidth()
       .clickable(onClick = onClick)
-      .padding(start = MaterialTheme.spacing.smaller, end = MaterialTheme.spacing.medium),
+      .padding(start = MaterialTheme.spacing.smaller, end = MaterialTheme.spacing.medium, top = 2.dp, bottom = 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
@@ -71,10 +80,50 @@ fun AudioTrackRow(title: String, isSelected: Boolean, onClick: () -> Unit, modif
       isSelected,
       onClick,
     )
-    Text(
-      title,
-      fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Normal,
-      fontStyle = if (isSelected) FontStyle.Italic else FontStyle.Normal,
-    )
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        title,
+        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Normal,
+        fontStyle = if (isSelected) FontStyle.Italic else FontStyle.Normal,
+      )
+      if (detail.isNotBlank()) {
+        Text(
+          detail,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
   }
 }
+
+private fun formatAudioTrackDetail(track: TrackNode): String = buildList {
+  track.codec?.let { codec ->
+    val norm = when (codec.lowercase()) {
+      "eac3" -> "EAC3"
+      "ac3" -> "AC3"
+      "truehd" -> "TrueHD"
+      "dts" -> if (track.codecProfile?.contains("HD", ignoreCase = true) == true) "DTS-HD" else "DTS"
+      "flac" -> "FLAC"
+      "opus" -> "Opus"
+      "aac" -> "AAC"
+      else -> codec.uppercase()
+    }
+    add(norm)
+  }
+  track.demuxChannels?.takeIf { it.isNotBlank() }?.let { add(it) }
+    ?: track.demuxChannelCount?.let { count ->
+      add(
+        when (count) {
+          8L -> "7.1"
+          6L -> "5.1"
+          2L -> "2.0"
+          1L -> "1.0"
+          else -> "${count}ch"
+        },
+      )
+    }
+  track.demuxSampleRate?.takeIf { it > 0 }?.let { add("${it / 1000} kHz") }
+  track.demuxBitrate?.takeIf { it > 0 }?.let { add("${it / 1000} kbps") }
+  if (track.external == true) add("EXT")
+}.joinToString(" · ")

@@ -13,4 +13,21 @@
     <string name="network_no_bookmarks">No saved streams yet. Enter a URL above and tap Save.</string>
     <string name="network_smb_note">Note: Direct smb:// playback depends on libsmb2 support in the bundled libmpv binary.</string>
     <string name="network_webdav_note">WebDAV links automatically map to HTTP/HTTPS and support Basic/Bearer Authorization headers.</string>
+
+    <string name="power_ab_loop">A-B Loop</string>
+    <string name="power_ab_loop_clear">Clear loop</string>
+    <string name="power_ab_loop_b_after_a">Point B must be after Point A</string>
+    <string name="power_controls_section">Power Controls</string>
+    <string name="power_frame_back">-1 Frame</string>
+    <string name="power_frame_forward">+1 Frame</string>
+    <string name="power_hdr_calibration">HDR Calibration</string>
+    <string name="power_media_info">Media Info</string>
+    <string name="power_enter_pip">PiP</string>
+    <string name="power_sleep_presets">Sleep Timer Presets</string>
+    <string name="power_sleep_eof">End of video</string>
+    <string name="power_sleep_eof_short">EOF</string>
+    <string name="power_speed_quick_presets">Quick Presets (0.25x–4.0x)</string>
+    <string name="power_subs_disable_all">Disable subtitles</string>
+    <string name="power_sub_primary_short">1st</string>
+    <string name="power_sub_secondary_short">2nd</string>
 </resources>

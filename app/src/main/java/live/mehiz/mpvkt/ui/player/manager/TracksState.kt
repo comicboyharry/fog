@@ -25,6 +25,12 @@ class TracksState(private val mpv: MPV, private val context: Context, json: Json
     trackList.mapState(scope, { persistentListOf() }) { list -> list.filter { it.isSubtitle }.toImmutableList() }
   val audio: StateFlow<ImmutableList<TrackNode>> =
     trackList.mapState(scope, { persistentListOf() }) { list -> list.filter { it.isAudio }.toImmutableList() }
+  val video: StateFlow<ImmutableList<TrackNode>> =
+    trackList.mapState(scope, { persistentListOf() }) { list -> list.filter { it.isVideo }.toImmutableList() }
+
+  val primarySubId: StateFlow<Int?> = mpv.propFlow("sid")
+  val secondarySubId: StateFlow<Int?> = mpv.propFlow("secondary-sid")
+  val activeAudioId: StateFlow<Int?> = mpv.propFlow("aid")
 
   fun selectSubtitle(id: Int) {
     val sid = mpv.getPropertyInt("sid")
@@ -36,6 +42,30 @@ class TracksState(private val mpv: MPV, private val context: Context, json: Json
     }
     primary?.let { mpv.prop("sid", it) } ?: mpv.prop("sid", false)
     secondary?.let { mpv.prop("secondary-sid", it) } ?: mpv.prop("secondary-sid", false)
+  }
+
+  fun selectPrimarySubtitle(id: Int?) {
+    if (id == null || id == mpv.getPropertyInt("sid")) {
+      mpv.prop("sid", false)
+    } else {
+      if (id == mpv.getPropertyInt("secondary-sid")) {
+        mpv.prop("secondary-sid", false)
+      }
+      mpv.prop("sid", id)
+    }
+  }
+
+  fun selectSecondarySubtitle(id: Int?) {
+    if (id == null || id == mpv.getPropertyInt("secondary-sid")) {
+      mpv.prop("secondary-sid", false)
+    } else if (id != mpv.getPropertyInt("sid")) {
+      mpv.prop("secondary-sid", id)
+    }
+  }
+
+  fun clearSubtitles() {
+    mpv.prop("sid", false)
+    mpv.prop("secondary-sid", false)
   }
 
   fun toggleAudio(id: Int) {

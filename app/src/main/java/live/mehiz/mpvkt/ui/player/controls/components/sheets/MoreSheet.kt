@@ -21,12 +21,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardAlt
+import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -59,6 +67,8 @@ import live.mehiz.mpvkt.preferences.AudioChannels
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.ui.theme.spacing
 
+private val SleepTimerMinutes = listOf(15, 30, 45, 60, 90)
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun MoreSheet(
@@ -76,6 +86,16 @@ fun MoreSheet(
   onEnterFiltersPanel: () -> Unit,
   customButtons: ImmutableList<CustomButtonEntity>,
   modifier: Modifier = Modifier,
+  onFrameBackStep: (() -> Unit)? = null,
+  onFrameStep: (() -> Unit)? = null,
+  abLoopLabel: String? = null,
+  onCycleAbLoop: (() -> Unit)? = null,
+  onClearAbLoop: (() -> Unit)? = null,
+  sleepTimerEndOfVideo: Boolean = false,
+  onStartSleepTimerEndOfVideo: (() -> Unit)? = null,
+  onOpenHdrCalibration: (() -> Unit)? = null,
+  onOpenMediaInfo: (() -> Unit)? = null,
+  onEnterPip: (() -> Unit)? = null,
 ) {
   PlayerSheet(
     onDismissRequest,
@@ -117,11 +137,10 @@ fun MoreSheet(
             ) {
               Icon(imageVector = Icons.Outlined.Timer, contentDescription = null)
               Text(
-                text =
-                if (remainingTime == 0) {
-                  stringResource(R.string.timer_title)
-                } else {
-                  stringResource(
+                text = when {
+                  sleepTimerEndOfVideo -> stringResource(R.string.power_sleep_eof_short)
+                  remainingTime == 0 -> stringResource(R.string.timer_title)
+                  else -> stringResource(
                     R.string.timer_remaining,
                     DateUtils.formatElapsedTime(remainingTime.toLong()),
                   )
@@ -147,6 +166,113 @@ fun MoreSheet(
           }
         }
       }
+
+      if (
+        onFrameBackStep != null ||
+        onFrameStep != null ||
+        onCycleAbLoop != null ||
+        onOpenHdrCalibration != null ||
+        onOpenMediaInfo != null ||
+        onEnterPip != null
+      ) {
+        Text(
+          text = stringResource(R.string.power_controls_section),
+          style = MaterialTheme.typography.titleSmall,
+        )
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+          verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+        ) {
+          if (onFrameBackStep != null) {
+            AssistChip(
+              onClick = onFrameBackStep,
+              label = { Text(stringResource(R.string.power_frame_back)) },
+              leadingIcon = { Icon(Icons.Default.SkipPrevious, contentDescription = null) },
+            )
+          }
+          if (onFrameStep != null) {
+            AssistChip(
+              onClick = onFrameStep,
+              label = { Text(stringResource(R.string.power_frame_forward)) },
+              leadingIcon = { Icon(Icons.Default.SkipNext, contentDescription = null) },
+            )
+          }
+          if (onCycleAbLoop != null) {
+            FilterChip(
+              selected = abLoopLabel != null,
+              onClick = onCycleAbLoop,
+              label = { Text(abLoopLabel ?: stringResource(R.string.power_ab_loop)) },
+              leadingIcon = { Icon(Icons.Default.Loop, contentDescription = null) },
+              trailingIcon = if (abLoopLabel != null && onClearAbLoop != null) {
+                {
+                  Icon(
+                    Icons.Default.Clear,
+                    contentDescription = stringResource(R.string.power_ab_loop_clear),
+                    modifier = Modifier.combinedClickable(onClick = onClearAbLoop),
+                  )
+                }
+              } else {
+                null
+              },
+            )
+          }
+          if (onOpenHdrCalibration != null) {
+            AssistChip(
+              onClick = onOpenHdrCalibration,
+              label = { Text(stringResource(R.string.power_hdr_calibration)) },
+              leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+            )
+          }
+          if (onOpenMediaInfo != null) {
+            AssistChip(
+              onClick = onOpenMediaInfo,
+              label = { Text(stringResource(R.string.power_media_info)) },
+              leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+            )
+          }
+          if (onEnterPip != null) {
+            AssistChip(
+              onClick = onEnterPip,
+              label = { Text(stringResource(R.string.power_enter_pip)) },
+              leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, contentDescription = null) },
+            )
+          }
+        }
+      }
+
+      Text(
+        text = stringResource(R.string.power_sleep_presets),
+        style = MaterialTheme.typography.titleSmall,
+      )
+      LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      ) {
+        item {
+          FilterChip(
+            selected = remainingTime == 0 && !sleepTimerEndOfVideo,
+            onClick = { onStartTimer(0) },
+            label = { Text(stringResource(R.string.player_sheets_tracks_off)) },
+          )
+        }
+        items(SleepTimerMinutes) { minutes ->
+          val seconds = minutes * 60
+          FilterChip(
+            selected = !sleepTimerEndOfVideo && remainingTime in (seconds - 30)..(seconds + 30),
+            onClick = { onStartTimer(seconds) },
+            label = { Text("${minutes}m") },
+          )
+        }
+        if (onStartSleepTimerEndOfVideo != null) {
+          item {
+            FilterChip(
+              selected = sleepTimerEndOfVideo,
+              onClick = onStartSleepTimerEndOfVideo,
+              label = { Text(stringResource(R.string.power_sleep_eof)) },
+            )
+          }
+        }
+      }
+
       Text(stringResource(R.string.player_sheets_stats_page_title))
       LazyRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),

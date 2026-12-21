@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -31,8 +32,11 @@ import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.theme.spacing
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SwitchPreference
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
+
+private val StandardSpeedPresets = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f)
 
 @Composable
 fun PlaybackSpeedSheet(
@@ -54,15 +58,35 @@ fun PlaybackSpeedSheet(
       modifier
         .verticalScroll(rememberScrollState())
         .padding(vertical = MaterialTheme.spacing.medium),
+      verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
     ) {
       SliderItem(
         label = stringResource(id = R.string.player_sheets_speed_slider_label),
         value = speed,
         valueText = stringResource(id = R.string.player_speed, speed),
         onChange = onSpeedChange,
-        max = 6f,
-        min = 0.01f,
+        max = 4f,
+        min = 0.25f,
       )
+      Text(
+        text = stringResource(R.string.power_speed_quick_presets),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+      )
+      LazyRow(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = MaterialTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+      ) {
+        items(StandardSpeedPresets, key = { "std_$it" }) { preset ->
+          FilterChip(
+            selected = abs(speed - preset) < 0.01f,
+            onClick = { onSpeedChange(preset) },
+            label = { Text(stringResource(R.string.player_speed, preset)) },
+          )
+        }
+      }
       Row(
         modifier = Modifier
           .fillMaxWidth()

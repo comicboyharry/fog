@@ -7,6 +7,7 @@ import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
+import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -14,8 +15,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import live.mehiz.mpvkt.R
@@ -46,12 +52,92 @@ class PlaybackState(
       node.toObject<List<ChapterNode>>(json).map { it.toSegment() }.toImmutableList()
     }
 
+  private val _abLoopA = MutableStateFlow<Double?>(null)
+  val abLoopA: StateFlow<Double?> = _abLoopA.asStateFlow()
+
+  private val _abLoopB = MutableStateFlow<Double?>(null)
+  val abLoopB: StateFlow<Double?> = _abLoopB.asStateFlow()
+
+  val abLoopLabel: StateFlow<String?> = combine(_abLoopA, _abLoopB) { a, b ->
+    when {
+      a != null && b != null -> "A-B ${Utils.prettyTime(a.toInt())}–${Utils.prettyTime(b.toInt())}"
+      a != null -> "A: ${Utils.prettyTime(a.toInt())}"
+      else -> null
+    }
+  }.stateIn(scope, SharingStarted.Eagerly, null)
+
+  private val _sleepTimerEndOfVideo = MutableStateFlow(false)
+  val sleepTimerEndOfVideo: StateFlow<Boolean> = _sleepTimerEndOfVideo.asStateFlow()
+
+  init {
+    mpv.eventFlow
+      .onEach { (eventId, _) ->
+        if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) {
+          _abLoopA.value = null
+          _abLoopB.value = null
+        }
+      }
+      .launchIn(scope)
+
+    combine(position, duration, _sleepTimerEndOfVideo, paused) { pos, dur, eofTimer, isPaused ->
+      if (eofTimer && !isPaused && dur > 2 && pos >= dur - 1) {
+        _sleepTimerEndOfVideo.value = false
+        setPaused(true)
+        Toast.makeText(context, context.getString(R.string.toast_sleep_timer_ended), Toast.LENGTH_SHORT).show()
+      }
+    }.launchIn(scope)
+  }
+
   fun setPaused(paused: Boolean) {
     mpv.prop("pause", paused)
   }
 
   fun togglePause() {
     mpv.command("cycle", "pause")
+  }
+
+  fun frameStep() {
+    mpv.command("frame-step")
+  }
+
+  fun frameBackStep() {
+    mpv.command("frame-back-step")
+  }
+
+  fun setAbLoopA(seconds: Double? = mpv.getPropertyDouble("time-pos")) {
+    val value = seconds?.coerceAtLeast(0.0) ?: return
+    _abLoopA.value = value
+    mpv.setPropertyDouble("ab-loop-a", value)
+    if (_abLoopB.value != null && _abLoopB.value!! <= value) {
+      _abLoopB.value = null
+      mpv.setPropertyString("ab-loop-b", "no")
+    }
+  }
+
+  fun setAbLoopB(seconds: Double? = mpv.getPropertyDouble("time-pos")) {
+    val value = seconds?.coerceAtLeast(0.0) ?: return
+    val a = _abLoopA.value ?: return
+    if (value <= a) {
+      Toast.makeText(context, context.getString(R.string.power_ab_loop_b_after_a), Toast.LENGTH_SHORT).show()
+      return
+    }
+    _abLoopB.value = value
+    mpv.setPropertyDouble("ab-loop-b", value)
+  }
+
+  fun clearAbLoop() {
+    _abLoopA.value = null
+    _abLoopB.value = null
+    mpv.setPropertyString("ab-loop-a", "no")
+    mpv.setPropertyString("ab-loop-b", "no")
+  }
+
+  fun cycleAbLoop() {
+    when {
+      _abLoopA.value == null -> setAbLoopA()
+      _abLoopB.value == null -> setAbLoopB()
+      else -> clearAbLoop()
+    }
   }
 
   fun seekBy(offset: Int, precise: Boolean = false) {
@@ -99,6 +185,7 @@ class PlaybackState(
 
   fun startSleepTimer(seconds: Int) {
     timerJob?.cancel()
+    _sleepTimerEndOfVideo.value = false
     _sleepTimerRemaining.value = seconds
     if (seconds < 1) return
     timerJob = scope.launch {
@@ -109,5 +196,17 @@ class PlaybackState(
       setPaused(true)
       Toast.makeText(context, context.getString(R.string.toast_sleep_timer_ended), Toast.LENGTH_SHORT).show()
     }
+  }
+
+  fun startSleepTimerEndOfVideo() {
+    timerJob?.cancel()
+    _sleepTimerRemaining.value = 0
+    _sleepTimerEndOfVideo.value = true
+  }
+
+  fun cancelSleepTimer() {
+    timerJob?.cancel()
+    _sleepTimerRemaining.value = 0
+    _sleepTimerEndOfVideo.value = false
   }
 }
