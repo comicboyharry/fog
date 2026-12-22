@@ -70,7 +70,9 @@ import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
 import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderValueHeader
 import live.mehiz.mpvkt.ui.player.CUSTOM_PRESET_KEY
+import live.mehiz.mpvkt.ui.player.DEFAULT_HDR_CONTRAST_RECOVERY
 import live.mehiz.mpvkt.ui.player.Debanding
+import live.mehiz.mpvkt.ui.player.GamutMappingMode
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MAX
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MIN
 import live.mehiz.mpvkt.ui.player.HDR_PEAK_MAX
@@ -309,10 +311,10 @@ private fun IsolatedHdrSignalPresetsCard(
       CalibrationSwitchRow(
         title = stringResource(R.string.hdr_passthrough_title),
         summary = stringResource(
-          if (hdrPassthrough) {
-            R.string.hdr_passthrough_on_summary
-          } else {
-            R.string.hdr_passthrough_off_summary
+          when {
+            hdrPassthrough && !videoSettings.isHdrPassthroughSupported -> R.string.hdr_passthrough_vulkan_required_note
+            hdrPassthrough -> R.string.hdr_passthrough_on_summary
+            else -> R.string.hdr_passthrough_off_summary
           },
         ),
         checked = hdrPassthrough,
@@ -385,6 +387,7 @@ private fun IsolatedHdrToneMappingCard(
 ) {
   val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
   val toneMapping by videoSettings.toneMapping.collectAsState()
+  val gamutMapping by videoSettings.gamutMapping.collectAsState()
   val hdrComputePeak by videoSettings.hdrComputePeak.collectAsState()
   var isExpanded by rememberSaveable { mutableStateOf(true) }
 
@@ -418,7 +421,13 @@ private fun IsolatedHdrToneMappingCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
-            text = stringResource(R.string.hdr_passthrough_note),
+            text = stringResource(
+              if (videoSettings.isHdrPassthroughSupported) {
+                R.string.hdr_passthrough_note
+              } else {
+                R.string.hdr_passthrough_vulkan_required_note
+              },
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.padding(
@@ -462,6 +471,36 @@ private fun IsolatedHdrToneMappingCard(
       }
 
       ToneMappingParamSlider(videoSettings = videoSettings)
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
+
+      // 2-column Gamut mapping mode grid
+      Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
+        Text(
+          text = stringResource(R.string.hdr_gamut_mapping_label),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TwoColumnChipGrid(items = GamutMappingMode.entries) { mode, chipModifier ->
+          val selected = gamutMapping == mode
+          ExpressiveMorphChip(
+            label = mode.label,
+            selected = selected,
+            onClick = { videoSettings.setGamutMapping(mode) },
+            leadingIcon = if (selected) Icons.Default.Check else null,
+            tone = ExpressiveTone.TertiaryHdr,
+            modifier = chipModifier,
+          )
+        }
+        Text(
+          text = gamutMapping.description,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
       HdrContrastRecoverySlider(videoSettings = videoSettings)
 
       CalibrationSwitchRow(
@@ -580,7 +619,7 @@ private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
     valueFormatter = { v -> String.format(Locale.US, "%.2f", v) },
     onDragValue = { videoSettings.setHdrContrastRecovery(it, persist = false) },
     onCommitValue = { videoSettings.setHdrContrastRecovery(it, persist = true) },
-    defaultValue = 0.0f,
+    defaultValue = DEFAULT_HDR_CONTRAST_RECOVERY,
   )
 }
 

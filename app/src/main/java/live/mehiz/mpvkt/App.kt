@@ -10,6 +10,7 @@ class App : Application() {
   override fun onCreate() {
     super.onCreate()
     graph = createGraphFactory<AppGraph.Factory>().create(this)
+    graph.decoderPreferences.migrateColorPipelineIfNeeded()
     Thread.setDefaultUncaughtExceptionHandler(GlobalExceptionHandler(applicationContext, CrashActivity::class.java))
   }
 

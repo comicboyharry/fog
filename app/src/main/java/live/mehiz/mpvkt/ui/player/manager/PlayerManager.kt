@@ -6,7 +6,13 @@ import kotlinx.coroutines.CoroutineScope
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
 import live.mehiz.mpvkt.di.AppGraph
 
-class PlayerManager(private val mpv: MPV, context: Context, graph: AppGraph, scope: CoroutineScope) {
+class PlayerManager(
+  private val mpv: MPV,
+  context: Context,
+  graph: AppGraph,
+  scope: CoroutineScope,
+  isHdrPassthroughSupported: Boolean = false,
+) {
   val asyncWriter = MpvAsyncPropertyWriter(mpv, scope)
   val playback = PlaybackState(mpv, context, graph.playerPreferences, graph.json, scope, asyncWriter)
   val tracks = TracksState(mpv, context, graph.json, scope, asyncWriter)
@@ -19,6 +25,7 @@ class PlayerManager(private val mpv: MPV, context: Context, graph: AppGraph, sco
     graph.playerPreferences,
     scope,
     asyncWriter,
+    isHdrPassthroughSupported,
   )
   val lua = LuaManager(mpv, playback, graph.playerPreferences, scope)
   val thumbnailer = Thumbnailer(mpv, context, graph.decoderPreferences, scope)

@@ -124,6 +124,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   @Volatile private var hasSurface = false
   private var voNeedsRestore = false
   private var voInUse = "gpu-next"
+  @Volatile var isHdrPassthroughSupported = false
+    private set
   @Volatile private var isForeground = false
   @Volatile private var isStopping = false
   @Volatile private var cachedMediaArtist: String? = null
@@ -463,6 +465,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   // mpv setup
 
   private fun setupMPV() {
+    decoderPreferences.migrateColorPipelineIfNeeded()
     Utils.copyAssets(this)
     copyMPVScripts()
     copyMPVConfigFiles()
@@ -486,15 +489,23 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     // could mess up VO init before a surface is attached
     mpv.setOptionString("force-window", "no")
     audioPreferences.audioChannels.get().let { mpv.setPropertyString(it.property, it.value) }
-    playerManager = PlayerManager(mpv, this, App.graph, scope)
+    playerManager = PlayerManager(
+      mpv,
+      this,
+      App.graph,
+      scope,
+      isHdrPassthroughSupported = isHdrPassthroughSupported,
+    )
   }
 
   private fun initOptions() {
     voInUse = if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu"
+    val useVulkan = decoderPreferences.useVulkan.get()
+    isHdrPassthroughSupported = useVulkan && voInUse == "gpu-next"
     mpv.setOptionString("vo", voInUse)
     setOptionalMpvOption("gpu-shader-cache-dir", cacheDir.path)
     setOptionalMpvOption("icc-cache-dir", cacheDir.path)
-    if (decoderPreferences.useVulkan.get()) {
+    if (useVulkan) {
       setOptionalMpvOption("gpu-api", "vulkan,opengl")
       setOptionalMpvOption("gpu-context", "androidvk,android")
       setOptionalMpvOption("vulkan-swap-mode", "auto")
@@ -579,7 +590,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   private fun setupHdrOptions() {
     // Initialize non-passthrough safely so SDR and DV P5 never flash target-colorspace-hint=yes before video-params arrive;
-    // VideoSettings.effectiveHdrPassthrough enables passthrough once HDR10/HLG is confirmed.
+    // OpenGL ES (android) does not support swapchain colorspace hinting, so passthrough is gated to Vulkan + gpu-next.
     setOptionalMpvOption("target-colorspace-hint", "no")
     val targetPeak = decoderPreferences.hdrTargetPeak.get()
     setOptionalMpvOption("target-peak", if (targetPeak <= 0) "auto" else targetPeak.toString())
@@ -589,15 +600,21 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       "tone-mapping-param",
       if (toneMappingParam <= 0f) "default" else formatMpvFloat(toneMappingParam),
     )
+    setOptionalMpvOption("gamut-mapping-mode", decoderPreferences.gamutMapping.get().mpvValue)
     setOptionalMpvOption(
       "hdr-contrast-recovery",
       formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
     )
     setOptionalMpvOption("hdr-contrast-smoothness", "3.5")
+    // Match profile=high-quality so a stray specular/subtitle pixel cannot crush scene tone-mapping.
+    setOptionalMpvOption("hdr-peak-percentile", "99.995")
     setOptionalMpvOption(
       "hdr-compute-peak",
       if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
     )
+    // Re-enable fruit dithering after profile=fast to eliminate gradient banding in skies and dark falloff.
+    setOptionalMpvOption("dither", "fruit")
+    setOptionalMpvOption("dither-depth", "auto")
   }
 
   private fun postInitOptions() {

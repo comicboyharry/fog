@@ -13,6 +13,7 @@
     <string name="pref_decoder_hdr_passthrough_title">Native HDR passthrough</string>
     <string name="pref_decoder_hdr_passthrough_summary">Send colorspace hints to the display instead of tone-mapping to SDR</string>
     <string name="pref_decoder_tone_mapping_title">Default tone-mapping curve</string>
+    <string name="pref_decoder_gamut_mapping_title">Default gamut mapping</string>
     <string name="pref_decoder_tone_mapping_summary">%1$s — %2$s</string>
     <string name="pref_decoder_target_peak_title">Default target peak brightness</string>
     <string name="pref_decoder_peak_auto">Auto</string>
@@ -39,6 +40,7 @@
     <string name="hdr_passthrough_on_summary">Sending colorspace hints directly to display</string>
     <string name="hdr_passthrough_off_summary">Calibrated tone-mapping active</string>
     <string name="hdr_passthrough_note">Native passthrough is enabled. Tone-mapping controls apply when passthrough is off or unsupported.</string>
+    <string name="hdr_passthrough_vulkan_required_note">Native HDR passthrough requires Vulkan (gpu-next). Using calibrated tone-mapping on OpenGL ES.</string>
 
     <string name="hdr_presets_label">Calibration presets</string>
     <string name="hdr_preset_save_custom">Save custom</string>
@@ -54,6 +56,7 @@
     <string name="hdr_peak_nits_hbm">%1$d · HBM</string>
     <string name="hdr_peak_nits_peak">%1$d · Peak</string>
     <string name="hdr_tone_mapping_curve_label">Tone-mapping curve</string>
+    <string name="hdr_gamut_mapping_label">Gamut mapping</string>
     <string name="hdr_tone_mapping_param_label">Curve parameter</string>
     <string name="hdr_tone_mapping_param_default">Default</string>
     <string name="hdr_contrast_recovery_label">Contrast recovery</string>

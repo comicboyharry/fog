@@ -22,6 +22,7 @@ import live.mehiz.mpvkt.ui.player.CustomHdrPreset
 import live.mehiz.mpvkt.ui.player.DebandSettings
 import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.Decoder
+import live.mehiz.mpvkt.ui.player.GamutMappingMode
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MAX
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MIN
 import live.mehiz.mpvkt.ui.player.HDR_PEAK_MAX
@@ -44,6 +45,7 @@ class VideoSettings(
   private val playerPreferences: PlayerPreferences,
   scope: CoroutineScope,
   private val asyncWriter: MpvAsyncPropertyWriter,
+  val isHdrPassthroughSupported: Boolean = false,
 ) {
   private val json = Json {
     ignoreUnknownKeys = true
@@ -95,6 +97,7 @@ class VideoSettings(
   val hdrPassthrough: StateFlow<Boolean> = decoderPreferences.hdrPassthrough.stateIn(scope)
   val targetPeak: StateFlow<Int> = decoderPreferences.hdrTargetPeak.stateIn(scope)
   val toneMapping: StateFlow<ToneMappingAlgorithm> = decoderPreferences.toneMapping.stateIn(scope)
+  val gamutMapping: StateFlow<GamutMappingMode> = decoderPreferences.gamutMapping.stateIn(scope)
   val toneMappingParam: StateFlow<Float> = decoderPreferences.toneMappingParam.stateIn(scope)
   val hdrContrastRecovery: StateFlow<Float> = decoderPreferences.hdrContrastRecovery.stateIn(scope)
   val hdrComputePeak: StateFlow<Boolean> = decoderPreferences.hdrComputePeak.stateIn(scope)
@@ -140,11 +143,11 @@ class VideoSettings(
     isHdrContent,
     isDolbyVision,
   ) { pref, hdr, dv ->
-    pref && hdr && !dv
+    isHdrPassthroughSupported && pref && hdr && !dv
   }.stateIn(
     scope,
     SharingStarted.Eagerly,
-    hdrPassthrough.value && isHdrContent.value && !isDolbyVision.value,
+    isHdrPassthroughSupported && hdrPassthrough.value && isHdrContent.value && !isDolbyVision.value,
   )
 
   init {
@@ -208,6 +211,11 @@ class VideoSettings(
     markPresetModified()
   }
 
+  fun setGamutMapping(mode: GamutMappingMode) {
+    applyGamutMapping(mode)
+    markPresetModified()
+  }
+
   fun setToneMappingParam(value: Float, persist: Boolean = true) {
     val clamped = value.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
     asyncWriter.setString("tone-mapping-param", if (clamped <= 0f) "default" else formatMpvFloat(clamped))
@@ -244,14 +252,17 @@ class VideoSettings(
       "target-peak",
       "tone-mapping",
       "tone-mapping-param",
+      "gamut-mapping-mode",
       "hdr-contrast-recovery",
       "hdr-contrast-smoothness",
+      "hdr-peak-percentile",
       "hdr-compute-peak",
     )
     val normalizedPeak = if (preset.targetPeak <= 0) 0 else preset.targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
     val clampedParam = preset.toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
     val clampedRecovery = preset.contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
     applyToneMapping(preset.toneMapping)
+    applyGamutMapping(preset.gamutMapping)
     applyToneMappingParam(clampedParam)
     applyFilter(VideoFilters.BRIGHTNESS, preset.brightness)
     applyFilter(VideoFilters.CONTRAST, preset.contrast)
@@ -279,6 +290,7 @@ class VideoSettings(
         name = name.trim().ifBlank { CUSTOM_PRESET_KEY },
         targetPeak = decoderPreferences.hdrTargetPeak.get(),
         toneMapping = decoderPreferences.toneMapping.get().mpvValue,
+        gamutMapping = decoderPreferences.gamutMapping.get().mpvValue,
         toneMappingParam = decoderPreferences.toneMappingParam.get(),
         contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
         hdrPassthrough = decoderPreferences.hdrPassthrough.get(),
@@ -305,21 +317,26 @@ class VideoSettings(
         "target-peak",
         "tone-mapping",
         "tone-mapping-param",
+        "gamut-mapping-mode",
         "hdr-contrast-recovery",
         "hdr-contrast-smoothness",
+        "hdr-peak-percentile",
         "hdr-compute-peak",
       )
       val normalizedPeak = if (preset.targetPeak <= 0) 0 else preset.targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
       val clampedRecovery = preset.contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
       val clampedParam = preset.toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
       val toneMappingAlgo = ToneMappingAlgorithm.fromMpvValue(preset.toneMapping)
+      val gamutMappingMode = GamutMappingMode.fromMpvValue(preset.gamutMapping)
       decoderPreferences.hdrPassthrough.set(preset.hdrPassthrough)
       decoderPreferences.hdrTargetPeak.set(normalizedPeak)
       decoderPreferences.toneMapping.set(toneMappingAlgo)
+      decoderPreferences.gamutMapping.set(gamutMappingMode)
       decoderPreferences.toneMappingParam.set(clampedParam)
       decoderPreferences.hdrContrastRecovery.set(clampedRecovery)
       decoderPreferences.hdrComputePeak.set(preset.hdrComputePeak)
       asyncWriter.setString("tone-mapping", toneMappingAlgo.mpvValue)
+      asyncWriter.setString("gamut-mapping-mode", gamutMappingMode.mpvValue)
       asyncWriter.setString("tone-mapping-param", if (clampedParam <= 0f) "default" else formatMpvFloat(clampedParam))
       applyEffectiveHdrPipeline(
         passthrough = preset.hdrPassthrough,
@@ -391,6 +408,7 @@ class VideoSettings(
     val hdrPassthrough = decoderPreferences.hdrPassthrough.deleteAndGet()
     val targetPeak = decoderPreferences.hdrTargetPeak.deleteAndGet()
     val toneMapping = decoderPreferences.toneMapping.deleteAndGet()
+    val gamutMapping = decoderPreferences.gamutMapping.deleteAndGet()
     val toneMappingParam = decoderPreferences.toneMappingParam.deleteAndGet()
     val contrastRecovery = decoderPreferences.hdrContrastRecovery.deleteAndGet()
     val computePeak = decoderPreferences.hdrComputePeak.deleteAndGet()
@@ -399,11 +417,14 @@ class VideoSettings(
       "target-peak",
       "tone-mapping",
       "tone-mapping-param",
+      "gamut-mapping-mode",
       "hdr-contrast-recovery",
       "hdr-contrast-smoothness",
+      "hdr-peak-percentile",
       "hdr-compute-peak",
     )
     asyncWriter.setString("tone-mapping", toneMapping.mpvValue)
+    asyncWriter.setString("gamut-mapping-mode", gamutMapping.mpvValue)
     val clampedParam = toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
     asyncWriter.setString("tone-mapping-param", if (clampedParam <= 0f) "default" else formatMpvFloat(clampedParam))
     applyEffectiveHdrPipeline(
@@ -461,12 +482,13 @@ class VideoSettings(
     contrastRecovery: Float,
     computePeak: Boolean,
   ) {
-    val effectivePassthrough = passthrough && isHdrContent.value && !isDolbyVision.value
+    val effectivePassthrough = isHdrPassthroughSupported && passthrough && isHdrContent.value && !isDolbyVision.value
     val normalizedPeak = if (targetPeak <= 0) 0 else targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
     val clampedRecovery = contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
     asyncWriter.setString("target-colorspace-hint", if (effectivePassthrough) "yes" else "no")
     asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
     asyncWriter.setString("hdr-contrast-smoothness", "3.5")
+    asyncWriter.setString("hdr-peak-percentile", "99.995")
     if (effectivePassthrough) {
       asyncWriter.setString("hdr-contrast-recovery", "0.00")
       asyncWriter.setString("hdr-compute-peak", "no")
@@ -481,16 +503,19 @@ class VideoSettings(
       "target-colorspace-hint",
       "target-peak",
       "tone-mapping",
+      "gamut-mapping-mode",
       "hdr-contrast-recovery",
       "hdr-contrast-smoothness",
+      "hdr-peak-percentile",
       "hdr-compute-peak",
     )
-    val effectivePassthrough = enabled && isHdrContent.value && !isDolbyVision.value
+    val effectivePassthrough = isHdrPassthroughSupported && enabled && isHdrContent.value && !isDolbyVision.value
     asyncWriter.setString("target-colorspace-hint", if (effectivePassthrough) "yes" else "no")
     asyncWriter.runOffMain {
       decoderPreferences.hdrPassthrough.set(enabled)
       if (syncDependentHdrProps) {
         asyncWriter.setString("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
+        asyncWriter.setString("gamut-mapping-mode", decoderPreferences.gamutMapping.get().mpvValue)
         applyEffectiveHdrPipeline(
           passthrough = enabled,
           targetPeak = decoderPreferences.hdrTargetPeak.get(),
@@ -510,6 +535,11 @@ class VideoSettings(
   private fun applyToneMapping(algo: ToneMappingAlgorithm) {
     asyncWriter.setString("tone-mapping", algo.mpvValue)
     asyncWriter.runOffMain { decoderPreferences.toneMapping.set(algo) }
+  }
+
+  private fun applyGamutMapping(mode: GamutMappingMode) {
+    asyncWriter.setString("gamut-mapping-mode", mode.mpvValue)
+    asyncWriter.runOffMain { decoderPreferences.gamutMapping.set(mode) }
   }
 
   private fun applyToneMappingParam(value: Float) {

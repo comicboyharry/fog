@@ -179,10 +179,12 @@ class PlayerActivity : AppCompatActivity() {
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       LaunchedEffect(effectiveHdrPassthrough) {
+        // Keep COLOR_MODE_DEFAULT when tone-mapping on OpenGL ES (matching mpvEx) so SurfaceFlinger does not
+        // mis-compose untagged EGL SurfaceView buffers inside a wide-gamut/HDR window.
         val desiredMode = if (effectiveHdrPassthrough) {
           ActivityInfo.COLOR_MODE_HDR
         } else {
-          ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+          ActivityInfo.COLOR_MODE_DEFAULT
         }
         if (window.colorMode != desiredMode) {
           runCatching {

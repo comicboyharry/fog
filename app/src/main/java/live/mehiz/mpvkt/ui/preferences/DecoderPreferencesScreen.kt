@@ -25,6 +25,7 @@ import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.Decoder
+import live.mehiz.mpvkt.ui.player.GamutMappingMode
 import live.mehiz.mpvkt.ui.player.HDR_PEAK_PRESETS
 import live.mehiz.mpvkt.ui.player.ToneMappingAlgorithm
 import live.mehiz.mpvkt.ui.player.hdrPeakPresetLabel
@@ -162,6 +163,21 @@ object DecoderPreferencesScreen : Screen {
             title = { Text(stringResource(R.string.pref_decoder_tone_mapping_title)) },
             summary = {
               Text(stringResource(R.string.pref_decoder_tone_mapping_summary, toneMapping.label, toneMapping.description))
+            },
+          )
+          val gamutMapping by preferences.gamutMapping.collectAsState()
+          ListPreference(
+            value = gamutMapping,
+            onValueChange = preferences.gamutMapping::set,
+            values = GamutMappingMode.entries,
+            valueToText = {
+              AnnotatedString(
+                context.getString(R.string.pref_decoder_tone_mapping_summary, it.label, it.description),
+              )
+            },
+            title = { Text(stringResource(R.string.pref_decoder_gamut_mapping_title)) },
+            summary = {
+              Text(stringResource(R.string.pref_decoder_tone_mapping_summary, gamutMapping.label, gamutMapping.description))
             },
           )
           val targetPeak by preferences.hdrTargetPeak.collectAsState()

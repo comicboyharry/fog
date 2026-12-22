@@ -18,7 +18,9 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
   SurfaceHolder.Callback {
 
   init {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    // Only request 10-bit surface format when Vulkan + gpu-next can emit HDR swapchain colorspace hints.
+    // On OpenGL ES (android), mpv overrides ANativeWindow geometry with the EGLConfig visual format.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && service.isHdrPassthroughSupported) {
       holder.setFormat(PixelFormat.RGBA_1010102)
     }
   }
