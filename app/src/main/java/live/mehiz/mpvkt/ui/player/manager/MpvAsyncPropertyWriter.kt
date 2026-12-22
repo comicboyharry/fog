@@ -10,6 +10,23 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import live.mehiz.mpvkt.ui.theme.DefaultFogSliderConfig
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+
+private const val FLOAT_EPSILON = 1e-4
+
+private fun valuesEqual(a: MpvPropValue, b: MpvPropValue): Boolean = when {
+  a is MpvPropValue.IntVal && b is MpvPropValue.IntVal -> a.value == b.value
+  a is MpvPropValue.StringVal && b is MpvPropValue.StringVal -> a.value == b.value
+  a is MpvPropValue.BoolVal && b is MpvPropValue.BoolVal -> a.value == b.value
+  a is MpvPropValue.FloatVal && b is MpvPropValue.FloatVal -> abs(a.value - b.value) <= FLOAT_EPSILON
+  a is MpvPropValue.DoubleVal && b is MpvPropValue.DoubleVal -> abs(a.value - b.value) <= FLOAT_EPSILON
+  else -> false
+}
+
+private fun transformsEqual(a: VideoTransform, b: VideoTransform): Boolean =
+  abs(a.zoom - b.zoom) <= FLOAT_EPSILON &&
+    abs(a.panX - b.panX) <= FLOAT_EPSILON &&
+    abs(a.panY - b.panY) <= FLOAT_EPSILON
 
 sealed interface MpvPropValue {
   @JvmInline value class StringVal(val value: String) : MpvPropValue
@@ -39,8 +56,9 @@ data class VideoTransform(
  *
  * Sliders and continuous gestures push updates into per-property [MutableStateFlow]s (lock-free,
  * O(1), zero JNI on the Main thread). Collectors running on [Dispatchers.Default] send the leading
- * value immediately, throttle by ~16–24 ms, and always flush the latest trailing value so final
- * drag positions are never dropped and thumbs stay locked to 120Hz touch input.
+ * value immediately, throttle by ~16–24 ms, skip no-op duplicate writes, and always flush the
+ * latest trailing value so final drag positions are never dropped and thumbs stay locked to 120Hz
+ * touch input.
  */
 class MpvAsyncPropertyWriter(
   private val mpv: MPV,
@@ -50,8 +68,13 @@ class MpvAsyncPropertyWriter(
   private val transformThrottleMs: Long = DefaultFogSliderConfig.transformThrottleMs,
 ) {
   private val channels = ConcurrentHashMap<String, ThrottledPropertyChannel>()
+  private val lastApplied = ConcurrentHashMap<String, MpvPropValue>()
   private val seekFlow = MutableStateFlow<SeekRequest?>(null)
   private val transformFlow = MutableStateFlow<VideoTransform?>(null)
+
+  @Volatile private var lastSeekPos: Int? = null
+  @Volatile private var lastSeekPrecise: Boolean? = null
+  @Volatile private var lastTransform: VideoTransform? = null
 
   init {
     scope.launch(Dispatchers.Default) {
@@ -59,10 +82,15 @@ class MpvAsyncPropertyWriter(
         var next = seekFlow.getAndUpdate { null }
         while (next != null) {
           val req = next
-          runCatching {
-            mpv.command("seek", req.position.toString(), if (req.precise) "absolute" else "absolute+keyframes")
+          if (req.position != lastSeekPos || req.precise != lastSeekPrecise) {
+            runCatching {
+              mpv.command("seek", req.position.toString(), if (req.precise) "absolute" else "absolute+keyframes")
+            }.onSuccess {
+              lastSeekPos = req.position
+              lastSeekPrecise = req.precise
+            }
+            if (seekThrottleMs > 0L) delay(seekThrottleMs)
           }
-          if (seekThrottleMs > 0L) delay(seekThrottleMs)
           next = seekFlow.getAndUpdate { null }
         }
       }
@@ -73,12 +101,17 @@ class MpvAsyncPropertyWriter(
         var next = transformFlow.getAndUpdate { null }
         while (next != null) {
           val t = next
-          runCatching {
-            mpv.prop("video-zoom", t.zoom)
-            mpv.prop("video-pan-x", t.panX)
-            mpv.prop("video-pan-y", t.panY)
+          val previous = lastTransform
+          if (previous == null || !transformsEqual(previous, t)) {
+            runCatching {
+              mpv.prop("video-zoom", t.zoom)
+              mpv.prop("video-pan-x", t.panX)
+              mpv.prop("video-pan-y", t.panY)
+            }.onSuccess {
+              lastTransform = t
+            }
+            if (transformThrottleMs > 0L) delay(transformThrottleMs)
           }
-          if (transformThrottleMs > 0L) delay(transformThrottleMs)
           next = transformFlow.getAndUpdate { null }
         }
       }
@@ -100,6 +133,7 @@ class MpvAsyncPropertyWriter(
       ThrottledPropertyChannel(
         name = key,
         mpv = mpv,
+        lastApplied = lastApplied,
         throttleMs = defaultThrottleMs,
         scope = scope,
       )
@@ -119,6 +153,24 @@ class MpvAsyncPropertyWriter(
     )
   }
 
+  fun submitCommand(vararg args: String) {
+    val commandArgs = args.copyOf()
+    scope.launch(Dispatchers.Default) {
+      runCatching { mpv.command(*commandArgs) }
+    }
+  }
+
+  fun resetDeduplication() {
+    lastApplied.clear()
+    lastSeekPos = null
+    lastSeekPrecise = null
+    lastTransform = null
+  }
+
+  fun invalidate(vararg properties: String) {
+    properties.forEach { lastApplied.remove(it) }
+  }
+
   fun runOffMain(block: () -> Unit) {
     scope.launch(Dispatchers.Default) {
       runCatching(block)
@@ -128,6 +180,7 @@ class MpvAsyncPropertyWriter(
   private class ThrottledPropertyChannel(
     private val name: String,
     private val mpv: MPV,
+    private val lastApplied: ConcurrentHashMap<String, MpvPropValue>,
     private val throttleMs: Long,
     scope: CoroutineScope,
   ) {
@@ -138,8 +191,8 @@ class MpvAsyncPropertyWriter(
         pending.collect {
           var next = pending.getAndUpdate { null }
           while (next != null) {
-            applyToMpv(mpv, name, next)
-            if (throttleMs > 0L) delay(throttleMs)
+            val applied = applyToMpv(mpv, name, next)
+            if (applied && throttleMs > 0L) delay(throttleMs)
             next = pending.getAndUpdate { null }
           }
         }
@@ -150,7 +203,10 @@ class MpvAsyncPropertyWriter(
       pending.value = value
     }
 
-    private fun applyToMpv(mpv: MPV, property: String, value: MpvPropValue) {
+    private fun applyToMpv(mpv: MPV, property: String, value: MpvPropValue): Boolean {
+      val previous = lastApplied[property]
+      if (previous != null && valuesEqual(previous, value)) return false
+      var succeeded = false
       runCatching {
         when (value) {
           is MpvPropValue.StringVal -> mpv.prop(property, value.value)
@@ -159,7 +215,11 @@ class MpvAsyncPropertyWriter(
           is MpvPropValue.DoubleVal -> mpv.prop(property, value.value)
           is MpvPropValue.BoolVal -> mpv.prop(property, value.value)
         }
+      }.onSuccess {
+        lastApplied[property] = value
+        succeeded = true
       }
+      return succeeded
     }
   }
 }

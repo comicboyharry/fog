@@ -47,8 +47,13 @@ enum class Decoder(val title: String, val value: String) {
   ;
 
   companion object {
+    const val HW_FALLBACK_CHAIN = "mediacodec-copy,mediacodec,no"
+
     fun getDecoderFromValue(value: String): Decoder =
       Decoder.entries.firstOrNull { it.value == value } ?: when {
+        value == HW_FALLBACK_CHAIN || value == "mediacodec-copy,no" || value == "auto-copy,no" -> AutoCopy
+        value == "mediacodec,mediacodec-copy" || value == "mediacodec,mediacodec-copy,no" -> HWPlus
+        value.startsWith("mediacodec-copy") -> HW
         value.startsWith("mediacodec") -> HWPlus
         value.isBlank() || value == "no" -> SW
         else -> AutoCopy

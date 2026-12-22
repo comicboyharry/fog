@@ -90,47 +90,56 @@ class PlaybackState(
   }
 
   fun setPaused(paused: Boolean) {
-    mpv.prop("pause", paused)
+    asyncWriter.runOffMain { mpv.prop("pause", paused) }
   }
 
   fun togglePause() {
-    mpv.command("cycle", "pause")
+    asyncWriter.submitCommand("cycle", "pause")
   }
 
   fun frameStep() {
-    mpv.command("frame-step")
+    asyncWriter.submitCommand("frame-step")
   }
 
   fun frameBackStep() {
-    mpv.command("frame-back-step")
+    asyncWriter.submitCommand("frame-back-step")
   }
 
-  fun setAbLoopA(seconds: Double? = mpv.getPropertyDouble("time-pos")) {
-    val value = seconds?.coerceAtLeast(0.0) ?: return
-    _abLoopA.value = value
-    mpv.setPropertyDouble("ab-loop-a", value)
-    if (_abLoopB.value != null && _abLoopB.value!! <= value) {
-      _abLoopB.value = null
-      mpv.setPropertyString("ab-loop-b", "no")
+  fun setAbLoopA(seconds: Double? = null) {
+    asyncWriter.runOffMain {
+      val value = (seconds ?: mpv.getPropertyDouble("time-pos"))?.coerceAtLeast(0.0) ?: return@runOffMain
+      _abLoopA.value = value
+      mpv.setPropertyDouble("ab-loop-a", value)
+      val currentB = _abLoopB.value
+      if (currentB != null && currentB <= value) {
+        _abLoopB.value = null
+        mpv.setPropertyString("ab-loop-b", "no")
+      }
     }
   }
 
-  fun setAbLoopB(seconds: Double? = mpv.getPropertyDouble("time-pos")) {
-    val value = seconds?.coerceAtLeast(0.0) ?: return
-    val a = _abLoopA.value ?: return
-    if (value <= a) {
-      Toast.makeText(context, context.getString(R.string.power_ab_loop_b_after_a), Toast.LENGTH_SHORT).show()
-      return
+  fun setAbLoopB(seconds: Double? = null) {
+    asyncWriter.runOffMain {
+      val value = (seconds ?: mpv.getPropertyDouble("time-pos"))?.coerceAtLeast(0.0) ?: return@runOffMain
+      val a = _abLoopA.value ?: return@runOffMain
+      if (value <= a) {
+        scope.launch {
+          Toast.makeText(context, context.getString(R.string.power_ab_loop_b_after_a), Toast.LENGTH_SHORT).show()
+        }
+        return@runOffMain
+      }
+      _abLoopB.value = value
+      mpv.setPropertyDouble("ab-loop-b", value)
     }
-    _abLoopB.value = value
-    mpv.setPropertyDouble("ab-loop-b", value)
   }
 
   fun clearAbLoop() {
     _abLoopA.value = null
     _abLoopB.value = null
-    mpv.setPropertyString("ab-loop-a", "no")
-    mpv.setPropertyString("ab-loop-b", "no")
+    asyncWriter.runOffMain {
+      mpv.setPropertyString("ab-loop-a", "no")
+      mpv.setPropertyString("ab-loop-b", "no")
+    }
   }
 
   fun cycleAbLoop() {
@@ -142,7 +151,7 @@ class PlaybackState(
   }
 
   fun seekBy(offset: Int, precise: Boolean = false) {
-    mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
+    asyncWriter.submitCommand("seek", offset.toString(), if (precise) "relative+exact" else "relative")
   }
 
   fun seekTo(position: Int, precise: Boolean = true) {
