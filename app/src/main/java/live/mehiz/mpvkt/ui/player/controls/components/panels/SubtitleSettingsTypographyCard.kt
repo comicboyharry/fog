@@ -40,6 +40,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.yubyf.truetypeparser.TTFFile
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +86,7 @@ fun SubtitleSettingsTypographyCard(
   val preferences = App.graph.subtitlesPreferences
   val fileManager = App.graph.fileManager
   var isExpanded by remember { mutableStateOf(true) }
-  var fonts by remember { mutableStateOf(persistentListOf(preferences.font.defaultValue())) }
+  var fonts by remember { mutableStateOf<ImmutableList<String>>(persistentListOf(preferences.font.defaultValue())) }
   var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
     val indicator: (@Composable () -> Unit) = {
       CircularProgressIndicator(Modifier.size(32.dp))

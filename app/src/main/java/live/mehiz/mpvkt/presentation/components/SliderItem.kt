@@ -91,8 +91,8 @@ fun SliderItem(
   min: Int = 0,
   onChangeFinished: (() -> Unit)? = null,
   valueFormatter: ((Int) -> String)? = null,
-  icon: @Composable (() -> Unit)? = null,
   compact: Boolean = false,
+  icon: @Composable (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
   val span = (max - min).coerceAtLeast(1)
@@ -177,8 +177,8 @@ fun SliderItem(
   min: Float = 0f,
   onChangeFinished: (() -> Unit)? = null,
   valueFormatter: ((Float) -> String)? = null,
-  icon: @Composable (() -> Unit)? = null,
   compact: Boolean = false,
+  icon: @Composable (() -> Unit)? = null,
 ) {
   val haptic = LocalHapticFeedback.current
   val precision = if (max - min < 0.5f) FLOAT_FINE_PRECISION else FLOAT_DEFAULT_PRECISION
