@@ -36,6 +36,8 @@ class Thumbnailer(
   private var mpv: MPV? = null
   private var surface: Surface? = null
   private var surfaceSize = "0x0"
+  private var loadedSourceKey: String? = null
+  @Volatile private var closed = false
 
   /** Uri the main player was opened with: fd:// can't be shared, so content:// gets reopened. */
   @Volatile
@@ -48,7 +50,6 @@ class Thumbnailer(
   @Volatile private var mainDemuxerViaNetwork = false
   @Volatile private var mainHasVideoTrack = false
   @Volatile private var mainVideoIsImage = false
-  @Volatile private var mainHwdec = "no"
 
   val aspect = _aspect.asStateFlow()
 
@@ -65,21 +66,11 @@ class Thumbnailer(
     mainMpv.propFlow<Boolean>("current-tracks/video/image")
       .onEach { mainVideoIsImage = it == true }
       .launchIn(this.scope)
-    // follows decoder switches made from the player UI too (maybe the player shows no frames with hwdec or sw?)
-    mainMpv.propFlow<String>("hwdec")
-      .filterNotNull()
-      .onEach { hwdec ->
-        mainHwdec = hwdec
-        mpv?.prop("hwdec", hwdec)
-      }
-      .launchIn(this.scope)
-    // started in the background right away so the first drag doesn't pay for mpv's startup
-    this.scope.launch { synchronized(lock) { mpv = createInstance() } }
     mainMpv.eventFlow
       .filter { it.first == MPV.mpvEvent.MPV_EVENT_FILE_LOADED }
-      .onEach { load() }
+      .onEach { onMainFileLoaded() }
       .launchIn(this.scope)
-    // while a seek is decoding only the latest request survives
+    // Lazy-creates the lightweight SW OpenGL thumbnailer only on active scrub with an attached surface.
     requested
       .filterNotNull()
       .onEach(::seek)
@@ -99,7 +90,10 @@ class Thumbnailer(
   }
 
   fun resizeSurface(width: Int, height: Int) = synchronized(lock) {
-    surfaceSize = "${width}x$height"
+    if (width <= 0 || height <= 0) return@synchronized
+    val nextSize = "${width}x$height"
+    if (nextSize == surfaceSize) return@synchronized
+    surfaceSize = nextSize
     mpv?.prop("android-surface-size", surfaceSize)
     Unit
   }
@@ -115,8 +109,11 @@ class Thumbnailer(
   }
 
   fun close() {
+    closed = true
+    synchronized(lock) { surface = null }
     CoroutineScope(dispatcher).launch {
       synchronized(lock) {
+        loadedSourceKey = null
         mpv?.close()
         mpv = null
       }
@@ -127,16 +124,33 @@ class Thumbnailer(
     attachSurface(surface ?: return)
     prop("android-surface-size", surfaceSize)
     prop("force-window", "yes")
-    prop("vo", if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu")
+    // Keep thumbnailer on lightweight OpenGL so it never competes with main gpu-next Vulkan HDR swapchain.
+    prop("vo", "gpu")
   }
 
-  private fun load() {
+  private fun onMainFileLoaded() {
     requested.value = null
     _aspect.value = null
-    val path = mainPath
+    loadedSourceKey = null
+    synchronized(lock) { mpv }?.command("stop")
+  }
+
+  private fun currentSourceKey(): String? {
+    val path = mainPath ?: return null
+    if (path.contains("://") && !path.startsWith("fd") && !path.startsWith("file://")) return null
+    if (mainDemuxerViaNetwork || !mainHasVideoTrack || mainVideoIsImage) return null
+    return if (path.startsWith("fd")) {
+      sourceUri?.takeIf { it.scheme == "content" }?.toString()
+    } else {
+      path
+    }
+  }
+
+  private fun resolveSourceFile(): String? {
+    val path = mainPath ?: return null
     // local video only, like thumbfast's defaults: no network streams, audio files or cover art
-    val file = when {
-      path == null || (path.contains("://") && !path.startsWith("fd") && !path.startsWith("file://")) -> null
+    return when {
+      path.contains("://") && !path.startsWith("fd") && !path.startsWith("file://") -> null
       mainDemuxerViaNetwork -> null
       !mainHasVideoTrack -> null
       mainVideoIsImage -> null
@@ -147,46 +161,96 @@ class Thumbnailer(
 
       else -> path
     }
-    if (file == null) mpv?.command("stop") else mpv?.command("loadfile", file)
+  }
+
+  private fun getOrCreateInstance(): MPV? {
+    synchronized(lock) {
+      if (closed || surface == null) return null
+      mpv?.let { return it }
+    }
+    val created = runCatching { createInstance() }.getOrNull() ?: return null
+    var discard = false
+    synchronized(lock) {
+      if (closed || surface == null || mpv != null) {
+        discard = true
+      } else {
+        mpv = created
+        created.attach()
+      }
+    }
+    if (discard) {
+      runCatching { created.close() }
+      return synchronized(lock) { if (closed) null else mpv }
+    }
+    return created
+  }
+
+  private fun MPV.setOpt(name: String, value: String) {
+    runCatching { setOptionString(name, value) }
   }
 
   private fun createInstance(): MPV {
     // empty config dir so the user's mpv.conf and scripts don't run in here
     val dir = context.cacheDir.resolve("thumbnailer").apply { mkdirs() }.path
     return MPV(context, configDir = dir, cacheDir = dir).apply {
-      setOptionString("profile", "fast")
-      prop("msg-level", "all=error")
-      // idle=yes so it never shutdown automatically
-      prop("idle", "yes")
-      prop("keep-open", "always")
-      prop("vo", "null")
-      prop("aid", "no")
-      prop("sid", "no")
-      prop("hwdec", mainHwdec)
-      if (decoderPreferences.useYUV420P.get()) prop("vf", "format=yuv420p")
-      prop("vd-lavc-film-grain", "cpu")
-      // speed over quality, the preview is tiny
-      prop("hr-seek", "no")
-      prop("vd-lavc-skiploopfilter", "all")
-      prop("vd-lavc-fast", "yes")
-      prop("vd-lavc-o", "lowres=2")
-      prop("scale", "bilinear")
-      prop("dscale", "bilinear")
-      prop("cscale", "bilinear")
+      setOpt("profile", "fast")
+      setOpt("msg-level", "all=error")
+      // idle=yes so it never shuts down automatically
+      setOpt("idle", "yes")
+      setOpt("keep-open", "always")
+      setOpt("vo", "null")
+      // Lightweight OpenGL context: never share/compete with main Vulkan gpu-next HDR pipeline.
+      setOpt("gpu-api", "opengl")
+      setOpt("gpu-context", "android")
+      setOpt("opengl-es", "yes")
+      // Always software-decode thumbnails so VDEC slots stay exclusively for main playback.
+      setOpt("hwdec", "no")
+      setOpt("vd-lavc-threads", "2")
+      setOpt("vd-lavc-skiploopfilter", "all")
+      setOpt("vd-lavc-fast", "yes")
+      setOpt("vd-lavc-o", "lowres=2")
+      setOpt("vd-lavc-dr", "no")
+      setOpt("hr-seek", "no")
+      setOpt("audio", "no")
+      setOpt("sub", "no")
+      setOpt("sid", "no")
+      setOpt("aid", "no")
+      if (decoderPreferences.useYUV420P.get()) setOpt("vf", "format=yuv420p")
+      setOpt("vd-lavc-film-grain", "cpu")
+      setOpt("scale", "bilinear")
+      setOpt("dscale", "bilinear")
+      setOpt("cscale", "bilinear")
       prop("pause", true)
       propFlow<Boolean>("pause")
         .onEach { if (it == false) prop("pause", true) }
         .launchIn(scope)
-      attach()
     }
   }
 
   // throttle requests
   private suspend fun seek(seconds: Int) {
-    val instance = mpv ?: return
+    if (closed) return
+    val sourceKey = currentSourceKey() ?: return
+    val instance = getOrCreateInstance() ?: return
+    if (loadedSourceKey != sourceKey) {
+      val file = resolveSourceFile()
+      if (file == null) {
+        instance.command("stop")
+        loadedSourceKey = null
+        return
+      }
+      val loaded = withTimeoutOrNull(3.seconds) {
+        instance.eventFlow
+          .onSubscription { instance.command("loadfile", file) }
+          .first { it.first == MPV.mpvEvent.MPV_EVENT_FILE_LOADED }
+      }
+      if (loaded == null) return
+      loadedSourceKey = sourceKey
+    }
+    val targetSeconds = requested.value ?: return
     val restarted = withTimeoutOrNull(2.seconds) {
       instance.eventFlow
-        .onSubscription { instance.command("seek", seconds.toString(), "absolute+keyframes") }
+        .onSubscription { instance.command("seek", targetSeconds.toString(), "absolute+keyframes") }
         .first { it.first == MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART }
     }
     if (restarted != null) _aspect.value = instance.getPropertyFloat("video-params/aspect")

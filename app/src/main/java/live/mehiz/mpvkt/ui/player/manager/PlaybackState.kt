@@ -155,7 +155,8 @@ class PlaybackState(
   }
 
   fun seekTo(position: Int, precise: Boolean = true) {
-    if (position !in 0..duration.value) return
+    val maxDuration = duration.value
+    if (maxDuration <= 0 || position !in 0..maxDuration) return
     asyncWriter.submitSeek(position, precise)
   }
 
