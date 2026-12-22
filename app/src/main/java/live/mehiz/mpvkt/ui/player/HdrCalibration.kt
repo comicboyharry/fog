@@ -138,7 +138,7 @@ data class CustomHdrPreset(
   val targetPeak: Int = 0,
   val toneMapping: String = ToneMappingAlgorithm.BT2446A.mpvValue,
   val toneMappingParam: Float = 0f,
-  val contrastRecovery: Float = 0.3f,
+  val contrastRecovery: Float = 0.0f,
   val hdrPassthrough: Boolean = false,
   val hdrComputePeak: Boolean = true,
   val brightness: Int = 0,

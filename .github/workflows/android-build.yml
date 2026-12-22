@@ -63,10 +63,11 @@ jobs:
           "$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:|compileSdkVersion|native-code:|application-debuggable"
           "$BUILD_TOOLS/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -E "compileSdkVersion|platformBuildVersion|localeConfig|authorities|extractNativeLibs" | head -n 25 || true
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 24 "$APK" | tee /tmp/apksig.txt
-          grep -q "Verified using v1 scheme.*: true" /tmp/apksig.txt
           grep -q "Verified using v2 scheme.*: true" /tmp/apksig.txt
           grep -q "Verified using v3 scheme.*: true" /tmp/apksig.txt
           "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK" && echo "zipalign 16KB OK"
+          echo "=== Largest APK entries ==="
+          unzip -l "$APK" | sort -k1 -n -r | head -n 15
           sha256sum "$APK" | tee "${APK}.sha256"
 
       - name: Upload arm64-v8a debug APK

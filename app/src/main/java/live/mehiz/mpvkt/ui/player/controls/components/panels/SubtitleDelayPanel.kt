@@ -110,16 +110,19 @@ fun SubtitleDelayCard(
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var isTiming by remember { mutableStateOf(false) }
   DelayCard(
     delayMs = delayMs,
     onDelayChange = onDelayChange,
     onApply = onApply,
     onReset = onReset,
+    onTimingStateChange = { isTiming = it },
     title = {
       SubtitleDelayTitle(
         affectedSubtitle = affectedSubtitle,
         onClose = onClose,
         onTypeChange = onTypeChange,
+        typeSwitchEnabled = !isTiming,
       )
     },
     extraSettings = {
@@ -158,11 +161,13 @@ fun DelayCard(
   title: @Composable () -> Unit,
   delayType: DelayType,
   modifier: Modifier = Modifier,
+  onTimingStateChange: (Boolean) -> Unit = {},
   extraSettings: @Composable ColumnScope.() -> Unit = {},
 ) {
   var delay by remember { mutableIntStateOf(delayMs) }
   var isDirectionPositive by remember { mutableStateOf<Boolean?>(null) }
   var wasTiming by remember { mutableStateOf(false) }
+  val currentOnTimingStateChange by rememberUpdatedState(onTimingStateChange)
   val currentOnDelayChange by rememberUpdatedState(onDelayChange)
 
   LaunchedEffect(delayMs, isDirectionPositive) {
@@ -205,6 +210,7 @@ fun DelayCard(
       ) {
         LaunchedEffect(isDirectionPositive) {
           val positive = isDirectionPositive
+          currentOnTimingStateChange(positive != null)
           if (positive == null) {
             if (wasTiming) {
               wasTiming = false
@@ -296,6 +302,7 @@ fun SubtitleDelayTitle(
   onClose: () -> Unit,
   onTypeChange: (SubtitleDelayType) -> Unit,
   modifier: Modifier = Modifier,
+  typeSwitchEnabled: Boolean = true,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
@@ -314,7 +321,7 @@ fun SubtitleDelayTitle(
     Row(
       modifier = Modifier
         .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
-        .clickable { showDropDownMenu = true },
+        .clickable(enabled = typeSwitchEnabled) { showDropDownMenu = true },
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(

@@ -134,16 +134,20 @@ class CrashActivity : ComponentActivity() {
     }.toString()
 
     fun collectLogcat(): String = runCatching {
-      val process = Runtime.getRuntime().exec("logcat -d")
-      val logcat = StringBuilder()
-      BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-          reader.lines().forEach(logcat::appendLine)
-        } else {
-          reader.readLines().forEach(logcat::appendLine)
+      val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "500"))
+      try {
+        val logcat = StringBuilder()
+        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            reader.lines().forEach(logcat::appendLine)
+          } else {
+            reader.readLines().forEach(logcat::appendLine)
+          }
         }
+        logcat.toString()
+      } finally {
+        process.destroy()
       }
-      logcat.toString()
     }.getOrDefault("")
 
     fun collectDeviceInfo(): String = """

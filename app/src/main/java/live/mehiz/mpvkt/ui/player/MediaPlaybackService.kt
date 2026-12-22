@@ -126,7 +126,10 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   @Volatile private var isForeground = false
   @Volatile private var isStopping = false
   @Volatile private var cachedMediaArtist: String? = null
+  @Volatile private var userConfiguredHwdecOption: String = Decoder.SW.value
   @Volatile private var cachedHwdecOption: String = Decoder.SW.value
+  @Volatile private var hwdecLastFallbackTarget: String? = null
+  @Volatile private var lastDisplayRefreshRate: Float = 0f
 
   private val fileLoadEpoch = AtomicLong(0L)
   private var hwdecAttemptedMask = 0
@@ -248,6 +251,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       .onEach { raw ->
         if (raw != null) {
           cachedHwdecOption = raw
+          if (raw != hwdecLastFallbackTarget) {
+            userConfiguredHwdecOption = raw
+          }
           val resolved = resolveRequestedHwdecMode(raw)
           if (hwdecTransitionsForEpoch == 0 || (hwdecAttemptedMask and hwdecFlag(resolved)) == 0) {
             hwdecActiveMode = resolved
@@ -322,7 +328,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   fun play(intent: Intent) {
     val path = getPlayableUri(intent) ?: return
     if (fileName.isNotBlank()) saveState()
+    val restoreHwdec = hwdecLastFallbackTarget != null
+    hwdecLastFallbackTarget = null
+    cachedHwdecOption = userConfiguredHwdecOption
     resetHwdecFallback(fileLoadEpoch.incrementAndGet(), fileLoaded = false)
+    if (restoreHwdec && ::playerManager.isInitialized) {
+      playerManager.asyncWriter.setString("hwdec", userConfiguredHwdecOption)
+    }
+    refreshDisplayFpsOverride()
     mediaThumbnail = null
     playIntent = intent
     playerManager.thumbnailer.sourceUri = intent.data ?: intent.getParcelableExtra(Intent.EXTRA_STREAM)
@@ -394,11 +407,24 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     if (pending != null) {
       mpv.command("loadfile", pending)
     }
+    refreshDisplayFpsOverride()
     scheduleHwdecFallbackCheck()
   }
 
   fun resizeSurface(width: Int, height: Int) {
     mpv.setPropertyString("android-surface-size", "${width}x$height")
+    refreshDisplayFpsOverride()
+  }
+
+  private fun refreshDisplayFpsOverride() {
+    if (!::playerManager.isInitialized) return
+    runCatching {
+      val refreshRate = ContextCompat.getDisplayOrDefault(this).mode.refreshRate
+      if (refreshRate > 0f && refreshRate.isFinite() && kotlin.math.abs(refreshRate - lastDisplayRefreshRate) > 0.5f) {
+        lastDisplayRefreshRate = refreshRate
+        playerManager.asyncWriter.setString("display-fps-override", refreshRate.toString())
+      }
+    }
   }
 
   fun detachSurface() {
@@ -467,13 +493,16 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     } else {
       Decoder.SW.value
     }
+    userConfiguredHwdecOption = hwdec
     cachedHwdecOption = hwdec
+    hwdecLastFallbackTarget = null
     mpv.setOptionString("hwdec", hwdec)
     setOptionalMpvOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
 
     runCatching {
       val refreshRate = ContextCompat.getDisplayOrDefault(this).mode.refreshRate
       if (refreshRate > 0f && refreshRate.isFinite()) {
+        lastDisplayRefreshRate = refreshRate
         setOptionalMpvOption("display-fps-override", refreshRate.toString())
       }
     }
@@ -797,7 +826,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     hwdecFallbackJob = null
     hwdecAttemptEpoch = epoch
     hwdecTransitionsForEpoch = 0
-    val initialMode = resolveRequestedHwdecMode(cachedHwdecOption)
+    val initialMode = resolveRequestedHwdecMode(userConfiguredHwdecOption)
     hwdecActiveMode = initialMode
     hwdecAttemptedMask = hwdecFlag(initialMode)
     _isFileLoaded.value = fileLoaded
@@ -805,7 +834,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   private fun scheduleHwdecFallbackCheck() {
     val epoch = fileLoadEpoch.get()
-    val currentMode = hwdecActiveMode ?: resolveRequestedHwdecMode(cachedHwdecOption)
+    val currentMode = hwdecActiveMode ?: resolveRequestedHwdecMode(userConfiguredHwdecOption)
     val hwdecCurrent = _hwdecCurrent.value
     val isHwMode = currentMode == HWDEC_MODE_COPY || currentMode == HWDEC_MODE_DIRECT
     val pausedForCache = ::playerManager.isInitialized && playerManager.playback.pausedForCache.value
@@ -843,6 +872,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
       hwdecAttemptedMask = hwdecAttemptedMask or hwdecFlag(fromMode) or hwdecFlag(nextMode)
       hwdecActiveMode = nextMode
+      hwdecLastFallbackTarget = nextMode
       hwdecTransitionsForEpoch += 1
       val reason = "hwdec-current=${latestCurrent.ifEmpty { "<empty>" }}"
       Log.i(TAG, "hwdec fallback: from=$fromMode, to=$nextMode, reason=$reason")
