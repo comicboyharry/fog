@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import live.mehiz.mpvkt.ui.theme.DefaultFogSliderConfig
@@ -72,12 +74,15 @@ class MpvAsyncPropertyWriter(
   private val channels = ConcurrentHashMap<String, ThrottledPropertyChannel>()
   private val lastApplied = ConcurrentHashMap<String, MpvPropValue>()
   private val seekFlow = MutableStateFlow<SeekRequest?>(null)
-  private val seekEpoch = AtomicLong(0L)
+  private val seekEpochAtomic = AtomicLong(0L)
+  private val _seekEpoch = MutableStateFlow(0L)
+  val seekEpoch: StateFlow<Long> = _seekEpoch.asStateFlow()
   private val transformFlow = MutableStateFlow<VideoTransform?>(null)
 
   @Volatile private var lastSeekPos: Int? = null
   @Volatile private var lastSeekPrecise: Boolean? = null
   @Volatile private var lastTransform: VideoTransform? = null
+  @Volatile private var latestTransform: VideoTransform = VideoTransform(0.0, 0.0, 0.0)
 
   init {
     scope.launch(Dispatchers.Default) {
@@ -85,7 +90,7 @@ class MpvAsyncPropertyWriter(
         var next = seekFlow.getAndUpdate { null }
         while (next != null) {
           val req = next
-          if (req.epoch == seekEpoch.get() && (req.position != lastSeekPos || req.precise != lastSeekPrecise)) {
+          if (req.epoch == seekEpochAtomic.get() && (req.position != lastSeekPos || req.precise != lastSeekPrecise)) {
             runCatching {
               mpv.command("seek", req.position.toString(), if (req.precise) "absolute" else "absolute+keyframes")
             }.onSuccess {
@@ -145,24 +150,29 @@ class MpvAsyncPropertyWriter(
   }
 
   fun submitSeek(position: Int, precise: Boolean) {
-    seekFlow.value = SeekRequest(position = position, precise = precise, epoch = seekEpoch.get())
+    seekFlow.value = SeekRequest(position = position, precise = precise, epoch = seekEpochAtomic.get())
   }
 
   /** Invalidates any queued scrub seek so stale drags cannot land after chapter/file jumps. */
   fun invalidatePendingSeeks() {
-    seekEpoch.incrementAndGet()
+    val nextEpoch = seekEpochAtomic.incrementAndGet()
+    _seekEpoch.value = nextEpoch
     seekFlow.value = null
     lastSeekPos = null
     lastSeekPrecise = null
   }
 
   fun submitVideoTransform(zoom: Double, panX: Double, panY: Double) {
-    transformFlow.value = VideoTransform(
+    val clamped = VideoTransform(
       zoom = zoom.coerceIn(-0.5, 3.0),
       panX = panX.coerceIn(-1.0, 1.0),
       panY = panY.coerceIn(-1.0, 1.0),
     )
+    latestTransform = clamped
+    transformFlow.value = clamped
   }
+
+  fun getVideoTransform(): VideoTransform = latestTransform
 
   fun submitCommand(vararg args: String) {
     val commandArgs = args.copyOf()
@@ -175,6 +185,8 @@ class MpvAsyncPropertyWriter(
     lastApplied.clear()
     invalidatePendingSeeks()
     lastTransform = null
+    latestTransform = VideoTransform(0.0, 0.0, 0.0)
+    transformFlow.value = null
   }
 
   fun invalidate(vararg properties: String) {

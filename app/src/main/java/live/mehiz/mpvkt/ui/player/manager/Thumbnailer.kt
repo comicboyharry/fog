@@ -44,19 +44,40 @@ class Thumbnailer(
   private val requested = MutableStateFlow<Int?>(null)
   private val _aspect = MutableStateFlow<Float?>(null)
 
+  @Volatile private var mainPath: String? = null
+  @Volatile private var mainDemuxerViaNetwork = false
+  @Volatile private var mainHasVideoTrack = false
+  @Volatile private var mainVideoIsImage = false
+  @Volatile private var mainHwdec = "no"
+
   val aspect = _aspect.asStateFlow()
 
   init {
+    mainMpv.propFlow<String>("path")
+      .onEach { mainPath = it }
+      .launchIn(this.scope)
+    mainMpv.propFlow<Boolean>("demuxer-via-network")
+      .onEach { mainDemuxerViaNetwork = it == true }
+      .launchIn(this.scope)
+    mainMpv.propFlow<String>("current-tracks/video/id")
+      .onEach { mainHasVideoTrack = it != null }
+      .launchIn(this.scope)
+    mainMpv.propFlow<Boolean>("current-tracks/video/image")
+      .onEach { mainVideoIsImage = it == true }
+      .launchIn(this.scope)
+    // follows decoder switches made from the player UI too (maybe the player shows no frames with hwdec or sw?)
+    mainMpv.propFlow<String>("hwdec")
+      .filterNotNull()
+      .onEach { hwdec ->
+        mainHwdec = hwdec
+        mpv?.prop("hwdec", hwdec)
+      }
+      .launchIn(this.scope)
     // started in the background right away so the first drag doesn't pay for mpv's startup
     this.scope.launch { synchronized(lock) { mpv = createInstance() } }
     mainMpv.eventFlow
       .filter { it.first == MPV.mpvEvent.MPV_EVENT_FILE_LOADED }
       .onEach { load() }
-      .launchIn(this.scope)
-    // follows decoder switches made from the player UI too (maybe the player shows no frames with hwdec or sw?)
-    mainMpv.propFlow<String>("hwdec")
-      .filterNotNull()
-      .onEach { hwdec -> mpv?.prop("hwdec", hwdec) }
       .launchIn(this.scope)
     // while a seek is decoding only the latest request survives
     requested
@@ -112,13 +133,13 @@ class Thumbnailer(
   private fun load() {
     requested.value = null
     _aspect.value = null
-    val path = mainMpv.getPropertyString("path")
+    val path = mainPath
     // local video only, like thumbfast's defaults: no network streams, audio files or cover art
     val file = when {
       path == null || (path.contains("://") && !path.startsWith("fd") && !path.startsWith("file://")) -> null
-      mainMpv.getPropertyBoolean("demuxer-via-network") == true -> null
-      mainMpv.getPropertyString("current-tracks/video/id") == null -> null
-      mainMpv.getPropertyBoolean("current-tracks/video/image") == true -> null
+      mainDemuxerViaNetwork -> null
+      !mainHasVideoTrack -> null
+      mainVideoIsImage -> null
 
       // our own fd, closed by mpv on unload
       path.startsWith("fd") ->
@@ -141,7 +162,7 @@ class Thumbnailer(
       prop("vo", "null")
       prop("aid", "no")
       prop("sid", "no")
-      prop("hwdec", mainMpv.getPropertyString("hwdec") ?: "no")
+      prop("hwdec", mainHwdec)
       if (decoderPreferences.useYUV420P.get()) prop("vf", "format=yuv420p")
       prop("vd-lavc-film-grain", "cpu")
       // speed over quality, the preview is tiny

@@ -85,6 +85,13 @@ class PlayerActivity : AppCompatActivity() {
   val isPipSupported by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
   private var pipReceiver: BroadcastReceiver? = null
 
+  private var cachedMediaTitle: String? = null
+  private var cachedVideoOutWidth: Int? = null
+  private var cachedVideoOutHeight: Int? = null
+  private var cachedVideoHeight: Int? = null
+  private var cachedVideoRotate: Int = 0
+  private var cachedVideoAspect: Double? = null
+
   private val serviceConnection = object : ServiceConnection {
     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
       val service = (binder as MediaPlaybackService.MediaPlaybackBinder).service
@@ -175,18 +182,26 @@ class PlayerActivity : AppCompatActivity() {
     val effectiveHdrPassthrough = hdrPassthrough && isHdrContent && !isDolbyVision
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      LaunchedEffect(effectiveHdrPassthrough, targetPeak) {
+      LaunchedEffect(effectiveHdrPassthrough) {
         val desiredMode = if (effectiveHdrPassthrough) {
           ActivityInfo.COLOR_MODE_HDR
         } else {
           ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
         }
-        runCatching {
-          window.colorMode = desiredMode
-        }.onFailure {
-          runCatching { window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
+        if (window.colorMode != desiredMode) {
+          runCatching {
+            window.colorMode = desiredMode
+          }.onFailure {
+            runCatching {
+              if (window.colorMode != ActivityInfo.COLOR_MODE_DEFAULT) {
+                window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+              }
+            }
+          }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        LaunchedEffect(effectiveHdrPassthrough, targetPeak) {
           runCatching {
             val headroom = if (effectiveHdrPassthrough) {
               val peakNits = if (targetPeak > 0) targetPeak.toFloat() else 1200f
@@ -283,10 +298,34 @@ class PlayerActivity : AppCompatActivity() {
           .onEach { finishAndRemoveTask() }
           .launchIn(this)
 
+        mpv.propFlow<String>("media-title")
+          .onEach { cachedMediaTitle = it }
+          .launchIn(this)
+
+        mpv.propFlow<Int>("video-out-params/dw")
+          .onEach { cachedVideoOutWidth = it }
+          .launchIn(this)
+
+        mpv.propFlow<Int>("video-out-params/dh")
+          .onEach { cachedVideoOutHeight = it }
+          .launchIn(this)
+
+        mpv.propFlow<Int>("video-params/h")
+          .onEach { cachedVideoHeight = it }
+          .launchIn(this)
+
+        mpv.propFlow<Int>("video-params/rotate")
+          .onEach { cachedVideoRotate = it ?: 0 }
+          .launchIn(this)
+
         mpv.propFlow<Double>("video-params/aspect")
           .filterNotNull()
-          .filter { isPipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O }
-          .onEach { setPictureInPictureParams(createPipParams()) }
+          .onEach { aspect ->
+            cachedVideoAspect = aspect
+            if (isPipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              setPictureInPictureParams(createPipParams())
+            }
+          }
           .launchIn(this)
 
         mpv.propFlow<Double>("container-fps")
@@ -491,7 +530,10 @@ class PlayerActivity : AppCompatActivity() {
   fun createPipParams(): PictureInPictureParams {
     val builder = PictureInPictureParams.Builder()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      builder.setTitle(mpv.getPropertyString("media-title") ?: service?.fileName)
+      val title = cachedMediaTitle?.takeIf { it.isNotBlank() }
+        ?: service?.playerManager?.playback?.mediaTitle?.value?.takeIf { it.isNotBlank() }
+        ?: service?.fileName
+      builder.setTitle(title)
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val autoEnter = playerPreferences.automaticallyEnterPip.get()
@@ -500,14 +542,15 @@ class PlayerActivity : AppCompatActivity() {
       builder.setSeamlessResizeEnabled(playing && autoEnter)
     }
     builder.setActions(createPipActions(this, playerManager.playback.paused.value))
-    val videoWidth = mpv.getPropertyInt("video-out-params/dw")?.takeIf { it > 0 }
-    val videoHeight = mpv.getPropertyInt("video-out-params/dh")?.takeIf { it > 0 }
+    val videoWidth = cachedVideoOutWidth?.takeIf { it > 0 }
+    val videoHeight = cachedVideoOutHeight?.takeIf { it > 0 }
     val pipAspect: Pair<Int, Int>? = if (videoWidth != null && videoHeight != null) {
-      val rot = mpv.getPropertyInt("video-params/rotate") ?: 0
-      if (rot % 180 == 90) videoHeight to videoWidth else videoWidth to videoHeight
+      if (cachedVideoRotate % 180 == 90) videoHeight to videoWidth else videoWidth to videoHeight
     } else {
-      mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }?.let { height ->
-        val aspect = player.getVideoOutAspect() ?: return@let null
+      cachedVideoHeight?.takeIf { it > 0 }?.let { height ->
+        val rawAspect = cachedVideoAspect ?: return@let null
+        if (rawAspect < 0.001) return@let null
+        val aspect = if (cachedVideoRotate % 180 == 90) 1.0 / rawAspect else rawAspect
         if (aspect <= 0.0) return@let null
         (height * aspect).toInt().takeIf { it > 0 }?.let { it to height }
       }

@@ -31,11 +31,9 @@ class PlayerManager(private val mpv: MPV, context: Context, graph: AppGraph, sco
     asyncWriter.submitCommand("script-message", "call_button_${button.id}" + if (longPress) "_long" else "")
   }
 
-  fun getVideoTransform(): Triple<Double, Double, Double> = Triple(
-    mpv.getPropertyDouble("video-zoom") ?: 0.0,
-    mpv.getPropertyDouble("video-pan-x") ?: 0.0,
-    mpv.getPropertyDouble("video-pan-y") ?: 0.0,
-  )
+  fun getVideoTransform(): Triple<Double, Double, Double> = asyncWriter.getVideoTransform().let {
+    Triple(it.zoom, it.panX, it.panY)
+  }
 
   fun setVideoZoomAndPan(zoom: Double, panX: Double, panY: Double) {
     asyncWriter.submitVideoTransform(zoom, panX, panY)

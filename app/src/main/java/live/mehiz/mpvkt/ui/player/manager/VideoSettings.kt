@@ -149,7 +149,10 @@ class VideoSettings(
 
   fun setHdrContrastRecovery(value: Float, persist: Boolean = true) {
     val clamped = value.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
-    asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clamped))
+    asyncWriter.setString(
+      "hdr-contrast-recovery",
+      if (hdrPassthrough.value) "0.00" else formatMpvFloat(clamped),
+    )
     if (persist) {
       asyncWriter.runOffMain {
         decoderPreferences.hdrContrastRecovery.set(clamped)
@@ -164,18 +167,38 @@ class VideoSettings(
   }
 
   fun applyPreset(preset: VideoPreset) {
-    applyHdrPassthrough(preset.hdrPassthrough, syncDependentHdrProps = false)
-    applyTargetPeak(preset.targetPeak)
+    asyncWriter.invalidate(
+      "target-colorspace-hint",
+      "target-peak",
+      "tone-mapping",
+      "tone-mapping-param",
+      "hdr-contrast-recovery",
+      "hdr-contrast-smoothness",
+      "hdr-compute-peak",
+    )
+    val normalizedPeak = if (preset.targetPeak <= 0) 0 else preset.targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
+    val clampedParam = preset.toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
+    val clampedRecovery = preset.contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
     applyToneMapping(preset.toneMapping)
-    applyToneMappingParam(preset.toneMappingParam)
-    applyHdrContrastRecovery(preset.contrastRecovery)
+    applyToneMappingParam(clampedParam)
     applyFilter(VideoFilters.BRIGHTNESS, preset.brightness)
     applyFilter(VideoFilters.CONTRAST, preset.contrast)
     applyFilter(VideoFilters.GAMMA, preset.gamma)
     applyFilter(VideoFilters.SATURATION, preset.saturation)
     applyFilter(VideoFilters.HUE, preset.hue)
     applyDebanding(preset.debanding)
-    asyncWriter.runOffMain { decoderPreferences.activeVideoPreset.set(preset.name) }
+    asyncWriter.runOffMain {
+      decoderPreferences.hdrPassthrough.set(preset.hdrPassthrough)
+      decoderPreferences.hdrTargetPeak.set(normalizedPeak)
+      decoderPreferences.hdrContrastRecovery.set(clampedRecovery)
+      applyEffectiveHdrPipeline(
+        passthrough = preset.hdrPassthrough,
+        targetPeak = normalizedPeak,
+        contrastRecovery = clampedRecovery,
+        computePeak = decoderPreferences.hdrComputePeak.get(),
+      )
+      decoderPreferences.activeVideoPreset.set(preset.name)
+    }
   }
 
   fun saveCustomPreset(name: String) {
@@ -205,12 +228,33 @@ class VideoSettings(
   fun applyCustomPreset() {
     asyncWriter.runOffMain {
       val preset = decodeCustomPreset(decoderPreferences.customHdrPresetJson.get()) ?: return@runOffMain
-      applyHdrPassthrough(preset.hdrPassthrough, syncDependentHdrProps = false)
-      applyTargetPeak(preset.targetPeak)
-      applyToneMapping(ToneMappingAlgorithm.fromMpvValue(preset.toneMapping))
-      applyToneMappingParam(preset.toneMappingParam)
-      applyHdrContrastRecovery(preset.contrastRecovery)
-      applyHdrComputePeak(preset.hdrComputePeak)
+      asyncWriter.invalidate(
+        "target-colorspace-hint",
+        "target-peak",
+        "tone-mapping",
+        "tone-mapping-param",
+        "hdr-contrast-recovery",
+        "hdr-contrast-smoothness",
+        "hdr-compute-peak",
+      )
+      val normalizedPeak = if (preset.targetPeak <= 0) 0 else preset.targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
+      val clampedRecovery = preset.contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
+      val clampedParam = preset.toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
+      val toneMappingAlgo = ToneMappingAlgorithm.fromMpvValue(preset.toneMapping)
+      decoderPreferences.hdrPassthrough.set(preset.hdrPassthrough)
+      decoderPreferences.hdrTargetPeak.set(normalizedPeak)
+      decoderPreferences.toneMapping.set(toneMappingAlgo)
+      decoderPreferences.toneMappingParam.set(clampedParam)
+      decoderPreferences.hdrContrastRecovery.set(clampedRecovery)
+      decoderPreferences.hdrComputePeak.set(preset.hdrComputePeak)
+      asyncWriter.setString("tone-mapping", toneMappingAlgo.mpvValue)
+      asyncWriter.setString("tone-mapping-param", if (clampedParam <= 0f) "default" else formatMpvFloat(clampedParam))
+      applyEffectiveHdrPipeline(
+        passthrough = preset.hdrPassthrough,
+        targetPeak = normalizedPeak,
+        contrastRecovery = clampedRecovery,
+        computePeak = preset.hdrComputePeak,
+      )
       applyFilter(VideoFilters.BRIGHTNESS, preset.brightness)
       applyFilter(VideoFilters.CONTRAST, preset.contrast)
       applyFilter(VideoFilters.GAMMA, preset.gamma)
@@ -284,17 +328,18 @@ class VideoSettings(
       "tone-mapping",
       "tone-mapping-param",
       "hdr-contrast-recovery",
+      "hdr-contrast-smoothness",
       "hdr-compute-peak",
     )
-    asyncWriter.setString("target-colorspace-hint", if (hdrPassthrough) "yes" else "no")
-    val normalizedPeak = if (targetPeak <= 0) 0 else targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
-    asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
     asyncWriter.setString("tone-mapping", toneMapping.mpvValue)
     val clampedParam = toneMappingParam.coerceIn(TONE_MAPPING_PARAM_MIN, TONE_MAPPING_PARAM_MAX)
     asyncWriter.setString("tone-mapping-param", if (clampedParam <= 0f) "default" else formatMpvFloat(clampedParam))
-    val clampedRecovery = contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
-    asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clampedRecovery))
-    asyncWriter.setString("hdr-compute-peak", if (computePeak) "yes" else "no")
+    applyEffectiveHdrPipeline(
+      passthrough = hdrPassthrough,
+      targetPeak = targetPeak,
+      contrastRecovery = contrastRecovery,
+      computePeak = computePeak,
+    )
   }
 
   private fun resetFiltersSync() {
@@ -332,30 +377,50 @@ class VideoSettings(
     asyncWriter.runOffMain { playerPreferences.videoAspect.set(aspect) }
   }
 
+  /**
+   * Applies effective HDR pipeline properties while enforcing the Mali-G615 SSBO-stall guard:
+   * - passthrough=true: disables compute-peak and forces contrast-recovery to 0.00.
+   * - passthrough=false: maps compute-peak to "auto"/"no" (never "yes") and applies contrast recovery.
+   */
+  private fun applyEffectiveHdrPipeline(
+    passthrough: Boolean,
+    targetPeak: Int,
+    contrastRecovery: Float,
+    computePeak: Boolean,
+  ) {
+    val normalizedPeak = if (targetPeak <= 0) 0 else targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
+    val clampedRecovery = contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
+    asyncWriter.setString("target-colorspace-hint", if (passthrough) "yes" else "no")
+    asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
+    asyncWriter.setString("hdr-contrast-smoothness", "3.5")
+    if (passthrough) {
+      asyncWriter.setString("hdr-contrast-recovery", "0.00")
+      asyncWriter.setString("hdr-compute-peak", "no")
+    } else {
+      asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clampedRecovery))
+      asyncWriter.setString("hdr-compute-peak", if (computePeak) "auto" else "no")
+    }
+  }
+
   private fun applyHdrPassthrough(enabled: Boolean, syncDependentHdrProps: Boolean = true) {
     asyncWriter.invalidate(
       "target-colorspace-hint",
       "target-peak",
       "tone-mapping",
       "hdr-contrast-recovery",
+      "hdr-contrast-smoothness",
       "hdr-compute-peak",
     )
     asyncWriter.setString("target-colorspace-hint", if (enabled) "yes" else "no")
     asyncWriter.runOffMain {
       decoderPreferences.hdrPassthrough.set(enabled)
       if (syncDependentHdrProps) {
-        val peak = decoderPreferences.hdrTargetPeak.get()
-        val normalizedPeak = if (peak <= 0) 0 else peak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
-        asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
         asyncWriter.setString("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
-        asyncWriter.setString(
-          "hdr-contrast-recovery",
-          if (enabled) "0.00" else formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
-        )
-        asyncWriter.setString("hdr-contrast-smoothness", "3.5")
-        asyncWriter.setString(
-          "hdr-compute-peak",
-          if (enabled) "no" else if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
+        applyEffectiveHdrPipeline(
+          passthrough = enabled,
+          targetPeak = decoderPreferences.hdrTargetPeak.get(),
+          contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
+          computePeak = decoderPreferences.hdrComputePeak.get(),
         )
       }
     }
@@ -380,13 +445,27 @@ class VideoSettings(
 
   private fun applyHdrContrastRecovery(value: Float) {
     val clamped = value.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
-    asyncWriter.setString("hdr-contrast-recovery", formatMpvFloat(clamped))
-    asyncWriter.runOffMain { decoderPreferences.hdrContrastRecovery.set(clamped) }
+    asyncWriter.runOffMain {
+      decoderPreferences.hdrContrastRecovery.set(clamped)
+      applyEffectiveHdrPipeline(
+        passthrough = decoderPreferences.hdrPassthrough.get(),
+        targetPeak = decoderPreferences.hdrTargetPeak.get(),
+        contrastRecovery = clamped,
+        computePeak = decoderPreferences.hdrComputePeak.get(),
+      )
+    }
   }
 
   private fun applyHdrComputePeak(enabled: Boolean) {
-    asyncWriter.setString("hdr-compute-peak", if (enabled) "yes" else "no")
-    asyncWriter.runOffMain { decoderPreferences.hdrComputePeak.set(enabled) }
+    asyncWriter.runOffMain {
+      decoderPreferences.hdrComputePeak.set(enabled)
+      applyEffectiveHdrPipeline(
+        passthrough = decoderPreferences.hdrPassthrough.get(),
+        targetPeak = decoderPreferences.hdrTargetPeak.get(),
+        contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
+        computePeak = enabled,
+      )
+    }
   }
 
   private fun applyFilter(filter: VideoFilters, value: Int) {

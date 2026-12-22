@@ -39,13 +39,17 @@ import `is`.xyz.mpv.prop
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
@@ -54,12 +58,23 @@ import live.mehiz.mpvkt.database.entities.PlaybackStateEntity
 import live.mehiz.mpvkt.ui.player.controls.components.panels.toColorHexString
 import live.mehiz.mpvkt.ui.player.manager.PlayerManager
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 
 @Suppress("TooManyFunctions", "LargeClass")
 class MediaPlaybackService : MediaBrowserServiceCompat() {
   companion object {
     private const val NOTIFICATION_ID = 69420
     private const val NOTIFICATION_CHANNEL_ID = "mpvkt_playback_channel"
+
+    private const val HWDEC_MODE_COPY = "mediacodec-copy"
+    private const val HWDEC_MODE_DIRECT = "mediacodec"
+    private const val HWDEC_MODE_SW = "no"
+    private const val HWDEC_FLAG_COPY = 1 shl 0
+    private const val HWDEC_FLAG_DIRECT = 1 shl 1
+    private const val HWDEC_FLAG_SW = 1 shl 2
+    private const val HWDEC_FALLBACK_DEBOUNCE_MS = 400L
+    private const val HWDEC_MAX_TRANSITIONS_PER_FILE = 2
 
     const val ACTION_PLAY = "live.mehiz.mpvkt.action.PLAY"
     const val ACTION_PAUSE = "live.mehiz.mpvkt.action.PAUSE"
@@ -98,40 +113,68 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   /** Emits when playback was stopped from outside the activity (notification, media session). */
   val closeRequests = _closeRequests.asSharedFlow()
 
+  @Volatile
   var fileName = ""
     private set
   private var playIntent: Intent? = null
   private var pendingFile: String? = null
-  private var hasSurface = false
+  @Volatile private var hasSurface = false
   private var voNeedsRestore = false
   private var voInUse = "gpu-next"
-  private var isForeground = false
-  private var isStopping = false
+  @Volatile private var isForeground = false
+  @Volatile private var isStopping = false
+  @Volatile private var cachedMediaArtist: String? = null
+  @Volatile private var cachedHwdecOption: String = Decoder.SW.value
+
+  private val fileLoadEpoch = AtomicLong(0L)
+  private var hwdecAttemptedMask = 0
+  private var hwdecTransitionsForEpoch = 0
+  private var hwdecAttemptEpoch = -1L
+  private var hwdecActiveMode: String? = null
+  private var hwdecFallbackJob: Job? = null
+
+  private val _isFileLoaded = MutableStateFlow(false)
+  private val _surfaceAttached = MutableStateFlow(false)
+  private val _hwdecCurrent = MutableStateFlow("")
 
   private var paused: Boolean
-    get() = mpv.prop["pause"] ?: true
+    get() = if (::playerManager.isInitialized) playerManager.playback.paused.value else true
     set(value) {
-      mpv.prop("pause", value)
+      if (::playerManager.isInitialized) {
+        playerManager.playback.setPaused(value)
+      } else if (::mpv.isInitialized && mpv.isInitialized) {
+        runCatching { mpv.prop("pause", value) }
+      }
     }
 
-  private val mediaTitle: String? get() = mpv.prop["media-title"]
-  private val mediaArtist: String? get() = mpv.prop["metadata/artist"]
-  private val durationMs: Long get() = (mpv.getPropertyLong("duration") ?: 0L) * 1000L
+  private val mediaTitle: String?
+    get() = if (::playerManager.isInitialized) {
+      playerManager.playback.mediaTitle.value.ifBlank { null }
+    } else {
+      null
+    }
+  private val mediaArtist: String? get() = cachedMediaArtist
+  private val durationMs: Long
+    get() = if (::playerManager.isInitialized) playerManager.playback.duration.value * 1000L else 0L
   private var positionMs: Long
-    get() = (mpv.prop["time-pos"] ?: 0L) * 1000L
+    get() = if (::playerManager.isInitialized) playerManager.playback.position.value * 1000L else 0L
     set(value) {
-      mpv.command("seek", (value / 1000f).toString(), "absolute")
+      if (::playerManager.isInitialized) {
+        playerManager.asyncWriter.submitCommand("seek", (value / 1000f).toString(), "absolute")
+      } else if (::mpv.isInitialized && mpv.isInitialized) {
+        runCatching { mpv.command("seek", (value / 1000f).toString(), "absolute") }
+      }
     }
 
   private lateinit var mediaSession: MediaSessionCompat
-  private var mediaThumbnail: Bitmap? = null
+  @Volatile private var mediaThumbnail: Bitmap? = null
 
   private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
   private var audioFocusRequest: AudioFocusRequestCompat? = null
   private var hasAudioFocus = false
   private var resumeOnFocusGain = false
   private var isDucked = false
-  private var preDuckVolume: Double? = null
+  private var preDuckVolume: Int? = null
   private var noisyRegistered = false
 
   private val noisyReceiver = object : BroadcastReceiver() {
@@ -175,9 +218,17 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         }
         updatePlaybackState()
         updateNotification()
+        scheduleHwdecFallbackCheck()
       }
       .launchIn(scope)
-    merge(mpv.propFlow<String>("media-title"), mpv.propFlow<String>("metadata/artist"))
+    mpv.propFlow<String>("metadata/artist")
+      .onEach { artist ->
+        cachedMediaArtist = artist
+        updateMediaSessionMetadata()
+        updateNotification()
+      }
+      .launchIn(scope)
+    mpv.propFlow<String>("media-title")
       .onEach {
         updateMediaSessionMetadata()
         updateNotification()
@@ -189,6 +240,27 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     mpv.propFlow<String>("vo")
       .onEach { vo ->
         if (hasSurface && (vo == "gpu-next" || vo == "gpu")) voInUse = vo
+      }
+      .launchIn(scope)
+    mpv.propFlow<String>("hwdec")
+      .onEach { raw ->
+        if (raw != null) {
+          cachedHwdecOption = raw
+          val resolved = resolveRequestedHwdecMode(raw)
+          if (hwdecTransitionsForEpoch == 0 || (hwdecAttemptedMask and hwdecFlag(resolved)) == 0) {
+            hwdecActiveMode = resolved
+            if (hwdecTransitionsForEpoch == 0) {
+              hwdecAttemptedMask = hwdecFlag(resolved)
+            }
+          }
+          scheduleHwdecFallbackCheck()
+        }
+      }
+      .launchIn(scope)
+    mpv.propFlow<String>("hwdec-current")
+      .onEach { current ->
+        _hwdecCurrent.value = current.orEmpty()
+        scheduleHwdecFallbackCheck()
       }
       .launchIn(scope)
     mpv.eventFlow
@@ -225,6 +297,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   override fun onDestroy() {
+    hwdecFallbackJob?.cancel()
+    hwdecFallbackJob = null
     scope.cancel()
     setNoisyReceiverRegistered(false)
     mediaSession.release()
@@ -238,6 +312,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   fun play(intent: Intent) {
     val path = getPlayableUri(intent) ?: return
     if (fileName.isNotBlank()) saveState()
+    resetHwdecFallback(fileLoadEpoch.incrementAndGet(), fileLoaded = false)
+    mediaThumbnail = null
     playIntent = intent
     playerManager.thumbnailer.sourceUri = intent.data ?: intent.getParcelableExtra(Intent.EXTRA_STREAM)
     if (hasSurface) mpv.command("loadfile", path) else pendingFile = path
@@ -248,7 +324,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   fun stopPlayback(fromOutside: Boolean = false) {
     if (isStopping) return
     isStopping = true
+    hwdecFallbackJob?.cancel()
+    hwdecFallbackJob = null
     saveState()
+    setNoisyReceiverRegistered(false)
+    abandonAudioFocus()
     mediaSession.isActive = false
     if (fromOutside) _closeRequests.tryEmit(Unit)
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -257,7 +337,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun enterBackground() {
     if (isForeground || isStopping) return
-    mediaThumbnail = mpv.grabThumbnail(1080)
     ServiceCompat.startForeground(
       this,
       NOTIFICATION_ID,
@@ -265,6 +344,20 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
     )
     isForeground = true
+    val grabEpoch = fileLoadEpoch.get()
+    ioScope.launch {
+      val thumb = if (::mpv.isInitialized && mpv.isInitialized) {
+        runCatching { mpv.grabThumbnail(1080) }.getOrNull()
+      } else {
+        null
+      } ?: return@launch
+      scope.launch {
+        if (!isForeground || isStopping || fileLoadEpoch.get() != grabEpoch) return@launch
+        mediaThumbnail = thumb
+        updateMediaSessionMetadata()
+        updateNotification()
+      }
+    }
   }
 
   fun exitBackground() {
@@ -279,8 +372,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun attachSurface(surface: Surface) {
     hasSurface = true
+    _surfaceAttached.value = true
     mpv.attachSurface(surface)
-    mpv.setOptionString("force-window", "yes")
+    mpv.setPropertyString("force-window", "yes")
     val pending = pendingFile
     pendingFile = null
     if (voNeedsRestore || pending == null) {
@@ -290,6 +384,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     if (pending != null) {
       mpv.command("loadfile", pending)
     }
+    scheduleHwdecFallbackCheck()
   }
 
   fun resizeSurface(width: Int, height: Int) {
@@ -298,7 +393,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun detachSurface() {
     hasSurface = false
+    _surfaceAttached.value = false
     voNeedsRestore = true
+    scheduleHwdecFallbackCheck()
     mpv.setPropertyString("vo", "null")
     mpv.setPropertyString("force-window", "no")
     mpv.detachSurface()
@@ -360,6 +457,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     } else {
       Decoder.SW.value
     }
+    cachedHwdecOption = hwdec
     mpv.setOptionString("hwdec", hwdec)
     setOptionalMpvOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
 
@@ -640,6 +738,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun onFileLoaded() {
+    val loadEpoch = fileLoadEpoch.incrementAndGet()
+    resetHwdecFallback(loadEpoch, fileLoaded = true)
     if (::playerManager.isInitialized) playerManager.asyncWriter.resetDeduplication()
     val intent = playIntent ?: return
     fileName = getFileName(intent)
@@ -647,7 +747,97 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     val title = mpv.getPropertyString("media-title")
     if (title.isNullOrBlank() || title.isDigitsOnly()) mpv.setPropertyString("media-title", fileName)
     val name = fileName
-    ioScope.launch { loadVideoPlaybackState(name) }
+    ioScope.launch { loadVideoPlaybackState(name, loadEpoch) }
+    scheduleHwdecFallbackCheck()
+  }
+
+  private fun resolveRequestedHwdecMode(raw: String?): String {
+    val primary = raw?.substringBefore(',')?.trim().orEmpty()
+    return when (primary) {
+      HWDEC_MODE_COPY, "auto-copy", "auto" -> HWDEC_MODE_COPY
+      HWDEC_MODE_DIRECT -> HWDEC_MODE_DIRECT
+      else -> HWDEC_MODE_SW
+    }
+  }
+
+  private fun hwdecFlag(mode: String): Int = when (mode) {
+    HWDEC_MODE_COPY -> HWDEC_FLAG_COPY
+    HWDEC_MODE_DIRECT -> HWDEC_FLAG_DIRECT
+    HWDEC_MODE_SW -> HWDEC_FLAG_SW
+    else -> 0
+  }
+
+  private fun nextHwdecFallbackMode(currentMode: String): String? = when (currentMode) {
+    HWDEC_MODE_COPY -> {
+      if ((hwdecAttemptedMask and HWDEC_FLAG_DIRECT) == 0) HWDEC_MODE_DIRECT
+      else if ((hwdecAttemptedMask and HWDEC_FLAG_SW) == 0) HWDEC_MODE_SW
+      else null
+    }
+
+    HWDEC_MODE_DIRECT -> {
+      if ((hwdecAttemptedMask and HWDEC_FLAG_SW) == 0) HWDEC_MODE_SW
+      else null
+    }
+
+    else -> null
+  }
+
+  private fun resetHwdecFallback(epoch: Long, fileLoaded: Boolean) {
+    hwdecFallbackJob?.cancel()
+    hwdecFallbackJob = null
+    hwdecAttemptEpoch = epoch
+    hwdecTransitionsForEpoch = 0
+    val initialMode = resolveRequestedHwdecMode(cachedHwdecOption)
+    hwdecActiveMode = initialMode
+    hwdecAttemptedMask = hwdecFlag(initialMode)
+    _isFileLoaded.value = fileLoaded
+  }
+
+  private fun scheduleHwdecFallbackCheck() {
+    val epoch = fileLoadEpoch.get()
+    val currentMode = hwdecActiveMode ?: resolveRequestedHwdecMode(cachedHwdecOption)
+    val hwdecCurrent = _hwdecCurrent.value
+    val isHwMode = currentMode == HWDEC_MODE_COPY || currentMode == HWDEC_MODE_DIRECT
+    val isHwFailed = hwdecCurrent.isEmpty() || hwdecCurrent == HWDEC_MODE_SW
+    val shouldCheck = _isFileLoaded.value &&
+      _surfaceAttached.value &&
+      !paused &&
+      isHwMode &&
+      isHwFailed &&
+      hwdecTransitionsForEpoch < HWDEC_MAX_TRANSITIONS_PER_FILE
+
+    if (!shouldCheck) {
+      hwdecFallbackJob?.cancel()
+      hwdecFallbackJob = null
+      return
+    }
+    if (hwdecFallbackJob?.isActive == true) return
+
+    hwdecFallbackJob = scope.launch {
+      delay(HWDEC_FALLBACK_DEBOUNCE_MS)
+      if (epoch != fileLoadEpoch.get() || epoch != hwdecAttemptEpoch) return@launch
+      if (!_isFileLoaded.value || !_surfaceAttached.value || paused) return@launch
+      val latestCurrent = _hwdecCurrent.value
+      if (latestCurrent.isNotEmpty() && latestCurrent != HWDEC_MODE_SW) return@launch
+      if (hwdecTransitionsForEpoch >= HWDEC_MAX_TRANSITIONS_PER_FILE) return@launch
+
+      val fromMode = hwdecActiveMode ?: return@launch
+      if (fromMode != HWDEC_MODE_COPY && fromMode != HWDEC_MODE_DIRECT) return@launch
+      val nextMode = nextHwdecFallbackMode(fromMode) ?: return@launch
+
+      hwdecAttemptedMask = hwdecAttemptedMask or hwdecFlag(fromMode) or hwdecFlag(nextMode)
+      hwdecActiveMode = nextMode
+      hwdecTransitionsForEpoch += 1
+      val reason = "hwdec-current=${latestCurrent.ifEmpty { "<empty>" }}"
+      Log.i(TAG, "hwdec fallback: from=$fromMode, to=$nextMode, reason=$reason")
+      if (::playerManager.isInitialized) {
+        playerManager.asyncWriter.setString("hwdec", nextMode)
+      }
+      hwdecFallbackJob = null
+      if (nextMode != HWDEC_MODE_SW && hwdecTransitionsForEpoch < HWDEC_MAX_TRANSITIONS_PER_FILE) {
+        scheduleHwdecFallbackCheck()
+      }
+    }
   }
 
   private fun setIntentExtras(extras: android.os.Bundle?) {
@@ -678,26 +868,21 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun saveState() {
     val name = fileName
-    if (name.isBlank() || !::mpv.isInitialized || !mpv.isInitialized) return
-    val snapshot = runCatching {
-      val pos = mpv.prop["time-pos"] ?: 0
-      val duration = mpv.prop["duration"] ?: 0
-      PlaybackStateEntity(
-        mediaTitle = name,
-        lastPosition = if (pos < duration - 1) pos else 0,
-        playbackSpeed = mpv.prop["speed"] ?: 1.0,
-        sid = mpv.prop["sid"] ?: 0,
-        subDelay = delayMs("sub-delay"),
-        subSpeed = mpv.prop["sub-speed"] ?: 1.0,
-        secondarySid = mpv.prop["secondary-sid"] ?: 0,
-        secondarySubDelay = delayMs("secondary-sub-delay"),
-        aid = mpv.prop["aid"] ?: 0,
-        audioDelay = delayMs("audio-delay"),
-      )
-    }.getOrElse { error ->
-      Log.w(TAG, "Skipped playback state snapshot: ${error.message}")
-      return
-    }
+    if (name.isBlank() || !::playerManager.isInitialized) return
+    val pos = playerManager.playback.position.value
+    val duration = playerManager.playback.duration.value
+    val snapshot = PlaybackStateEntity(
+      mediaTitle = name,
+      lastPosition = if (pos < duration - 1) pos else 0,
+      playbackSpeed = playerManager.playback.speed.value.toDouble(),
+      sid = playerManager.tracks.primarySubId.value ?: 0,
+      subDelay = playerManager.subtitles.delayMs.value,
+      subSpeed = playerManager.subtitles.speed.value,
+      secondarySid = playerManager.tracks.secondarySubId.value ?: 0,
+      secondarySubDelay = playerManager.subtitles.secondaryDelayMs.value,
+      aid = playerManager.tracks.activeAudioId.value ?: 0,
+      audioDelay = playerManager.audio.delayMs.value,
+    )
     ioScope.launch {
       runCatching {
         val keepOld = !playerPreferences.savePositionOnQuit.get()
@@ -714,30 +899,46 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
   }
 
-  private fun delayMs(property: String): Int = ((mpv.prop[property] ?: 0.0) * 1000).toInt()
-
-  private suspend fun loadVideoPlaybackState(mediaTitle: String) {
+  private suspend fun loadVideoPlaybackState(mediaTitle: String, epoch: Long) {
     if (mediaTitle.isBlank()) return
     val state = playbackStateRepository.getVideoDataByTitle(mediaTitle)
+    if (epoch != fileLoadEpoch.get() || fileName != mediaTitle) return
     val getDelay: (Int, Int?) -> Double = { preferenceDelay, stateDelay ->
       (stateDelay ?: preferenceDelay) / 1000.0
     }
     val subDelay = getDelay(subtitlesPreferences.defaultSubDelay.get(), state?.subDelay)
     val secondarySubDelay = getDelay(subtitlesPreferences.defaultSecondarySubDelay.get(), state?.secondarySubDelay)
     val audioDelay = getDelay(audioPreferences.defaultAudioDelay.get(), state?.audioDelay)
+    val savePositionOnQuit = playerPreferences.savePositionOnQuit.get()
+    val subSpeed = state?.subSpeed ?: subtitlesPreferences.defaultSubSpeed.get().toDouble()
+    if (epoch != fileLoadEpoch.get() || fileName != mediaTitle || !::playerManager.isInitialized) return
+    val writer = playerManager.asyncWriter
     state?.let {
-      mpv.prop("sid", it.sid)
-      mpv.prop("secondary-sid", it.secondarySid)
-      mpv.prop("aid", it.aid)
-      mpv.prop("sub-delay", subDelay)
-      mpv.prop("secondary-sub-delay", secondarySubDelay)
-      mpv.prop("speed", it.playbackSpeed)
-      mpv.prop("audio-delay", audioDelay)
+      writer.setInt("sid", it.sid)
+      writer.setInt("secondary-sid", it.secondarySid)
+      writer.setInt("aid", it.aid)
+      writer.setDouble("sub-delay", subDelay)
+      writer.setDouble("secondary-sub-delay", secondarySubDelay)
+      writer.setFloat("speed", it.playbackSpeed.toFloat())
+      writer.setDouble("audio-delay", audioDelay)
     }
-    if (playerPreferences.savePositionOnQuit.get()) {
-      state?.lastPosition?.let { if (it != 0) mpv.prop("time-pos", it) }
+    if (savePositionOnQuit) {
+      state?.lastPosition?.let { if (it != 0) writer.setInt("time-pos", it) }
     }
-    mpv.prop("sub-speed", state?.subSpeed ?: subtitlesPreferences.defaultSubSpeed.get().toDouble())
+    writer.setDouble("sub-speed", subSpeed)
+  }
+
+  private fun restoreDuckIfNeeded() {
+    if (!isDucked) return
+    val volumeToRestore = preDuckVolume
+    isDucked = false
+    preDuckVolume = null
+    if (volumeToRestore == null) return
+    if (::playerManager.isInitialized && scope.isActive) {
+      playerManager.asyncWriter.setInt("volume", volumeToRestore)
+    } else if (::mpv.isInitialized && mpv.isInitialized) {
+      runCatching { mpv.setPropertyInt("volume", volumeToRestore) }
+    }
   }
 
   private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
@@ -746,6 +947,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       AudioManager.AUDIOFOCUS_LOSS -> {
         hasAudioFocus = false
         resumeOnFocusGain = false
+        setNoisyReceiverRegistered(false)
+        restoreDuckIfNeeded()
         paused = true
         abandonAudioFocus()
       }
@@ -753,25 +956,31 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
         hasAudioFocus = false
         resumeOnFocusGain = !paused
+        setNoisyReceiverRegistered(false)
         paused = true
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
         if (!isDucked) {
-          val currentVolume = mpv.getPropertyDouble("volume") ?: 100.0
+          val currentVolume = if (::playerManager.isInitialized) {
+            playerManager.audio.mpvVolume.value
+          } else {
+            100
+          }
           preDuckVolume = currentVolume
           isDucked = true
-          mpv.setPropertyDouble("volume", (currentVolume * 0.5).coerceAtLeast(0.0))
+          val duckedVolume = (currentVolume * 0.5).roundToInt().coerceAtLeast(0)
+          if (::playerManager.isInitialized) {
+            playerManager.asyncWriter.setInt("volume", duckedVolume)
+          } else {
+            runCatching { mpv.setPropertyInt("volume", duckedVolume) }
+          }
         }
       }
 
       AudioManager.AUDIOFOCUS_GAIN -> {
         hasAudioFocus = true
-        if (isDucked) {
-          preDuckVolume?.let { mpv.setPropertyDouble("volume", it) }
-          preDuckVolume = null
-          isDucked = false
-        }
+        restoreDuckIfNeeded()
         if (resumeOnFocusGain) {
           resumeOnFocusGain = false
           paused = false
@@ -796,6 +1005,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     return when (AudioManagerCompat.requestAudioFocus(audioManager, request)) {
       AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
         hasAudioFocus = true
+        restoreDuckIfNeeded()
         true
       }
 
@@ -824,15 +1034,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     audioFocusRequest = null
     hasAudioFocus = false
     resumeOnFocusGain = false
-    if (isDucked) {
-      preDuckVolume?.let { volume ->
-        if (::mpv.isInitialized && mpv.isInitialized) {
-          runCatching { mpv.setPropertyDouble("volume", volume) }
-        }
-      }
-      preDuckVolume = null
-      isDucked = false
-    }
+    restoreDuckIfNeeded()
   }
 
   private fun setPausedWithFocus(pause: Boolean) {
