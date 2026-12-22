@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.presentation.components.SliderItem
@@ -48,7 +49,7 @@ fun PlaybackSpeedSheet(
   speed: Float,
   pitchCorrection: Boolean,
   onPitchCorrectionChange: (Boolean) -> Unit,
-  speedPresets: List<Float>,
+  speedPresets: ImmutableList<Float>,
   onSpeedChange: (Float) -> Unit,
   onAddSpeedPreset: (Float) -> Unit,
   onRemoveSpeedPreset: (Float) -> Unit,

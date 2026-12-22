@@ -266,7 +266,9 @@
     <string name="value_percentage_float" translatable="false">%.2f\%%</string>
 
     <string name="github_repo_url" translatable="false">https://github.com/comicboyharry/fog</string>
-    <string name="privacy_policy_url" translatable="false">https://abdallahmehiz.github.io/mpvKt/privacy_policy.html</string>
+    <string name="privacy_policy_url" translatable="false">https://github.com/comicboyharry/fog</string>
+    <string name="hdr_sdr_content_note">SDR content uses standard output; tone-mapping applies to HDR streams.</string>
+    <string name="toast_open_link_failed">No app available to open this link</string>
     <string name="swap_the_volume_and_brightness_slider">Swap volume and brightness slider</string>
     <string name="pref_player_display_reduce_player_animation">Reduce player animation</string>
     <string name="pref_player_display_hide_player_control_time">Hide player control time</string>

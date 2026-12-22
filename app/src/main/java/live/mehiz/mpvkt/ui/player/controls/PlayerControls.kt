@@ -1042,6 +1042,11 @@ private fun SeekbarHost(
   var lastLiveSeekPos by remember { mutableFloatStateOf(-1f) }
   var dragging by remember { mutableStateOf(false) }
 
+  // Drop any stale settle hold when a gesture seek starts/ends or the media timeline changes.
+  LaunchedEffect(duration, chapters, gestureSeekPosition != null) {
+    pendingSettleTarget = null
+  }
+
   // Hold the thumb on the committed target until libmpv catches up (~120ms settle, 1.5s cap)
   // so the thumb never snaps backward before a keyframe seek finishes.
   LaunchedEffect(pendingSettleTarget) {
@@ -1224,7 +1229,7 @@ private fun PlayerSheetsHost(
         pitchCorrection = pitchCorrection,
         onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
         onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
-        speedPresets = speedPresets.map { it.toFloat() }.sorted(),
+        speedPresets = speedPresets.map { it.toFloat() }.sorted().toImmutableList(),
         onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
         onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
         onResetPresets = playerPreferences.speedPresets::delete,

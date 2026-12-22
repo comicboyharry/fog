@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -106,7 +107,7 @@ fun MoreSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(MaterialTheme.spacing.medium)
+        .padding(horizontal = MaterialTheme.spacing.medium, vertical = MaterialTheme.spacing.small)
         .verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
     ) {
@@ -121,7 +122,8 @@ fun MoreSheet(
         ) {
           Text(
             text = stringResource(id = R.string.player_sheets_more_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
           )
           IconToggleButton(
             checked = backgroundPlayback,
@@ -129,7 +131,7 @@ fun MoreSheet(
           ) {
             Icon(
               if (backgroundPlayback) Icons.Default.Headset else Icons.Default.HeadsetOff,
-              null,
+              contentDescription = stringResource(R.string.pref_enable_background_playback),
             )
           }
         }
@@ -427,7 +429,13 @@ fun TimePickerDialog(
           IconButton(onClick = { currentLayoutType = if (currentLayoutType == 0) 1 else 0 }) {
             Icon(
               imageVector = if (currentLayoutType == 0) Icons.Outlined.Schedule else Icons.Default.KeyboardAlt,
-              contentDescription = null,
+              contentDescription = stringResource(
+                if (currentLayoutType == 0) {
+                  R.string.timer_picker_pick_time
+                } else {
+                  R.string.timer_picker_enter_timer
+                },
+              ),
             )
           }
           Row(verticalAlignment = Alignment.CenterVertically) {

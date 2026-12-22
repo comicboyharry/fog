@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -109,12 +110,7 @@ object AboutScreen : Screen {
           Preference(
             title = { Text(text = stringResource(id = R.string.pref_about_privacy_policy)) },
             onClick = {
-              context.startActivity(
-                Intent(
-                  Intent.ACTION_VIEW,
-                  context.getString(R.string.privacy_policy_url).toUri(),
-                ),
-              )
+              context.openUrlSafely(context.getString(R.string.privacy_policy_url))
             },
           )
         }
@@ -125,9 +121,7 @@ object AboutScreen : Screen {
         ) {
           IconButton(
             onClick = {
-              context.startActivity(
-                Intent(Intent.ACTION_VIEW, context.getString(R.string.github_repo_url).toUri()),
-              )
+              context.openUrlSafely(context.getString(R.string.github_repo_url))
             },
           ) {
             Icon(imageVector = SimpleIcons.Github, contentDescription = null)
@@ -135,6 +129,14 @@ object AboutScreen : Screen {
         }
       }
     }
+  }
+}
+
+private fun Context.openUrlSafely(url: String) {
+  runCatching {
+    startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+  }.onFailure {
+    Toast.makeText(this, R.string.toast_open_link_failed, Toast.LENGTH_SHORT).show()
   }
 }
 
