@@ -122,11 +122,16 @@ object GesturePreferencesScreen : Screen {
               }
 
               doubleTapKeyCodes.forEach { keyCode ->
-                annotatedString = buildAnnotatedString {
-                  val startIndex = annotatedString.indexOf(keyCode)
-                  val endIndex = startIndex + keyCode.length
-                  append(annotatedString)
-                  addStyle(style = SpanStyle(fontWeight = FontWeight.Bold), start = startIndex, end = endIndex)
+                val startIndex = annotatedString.indexOf(keyCode)
+                if (startIndex >= 0) {
+                  annotatedString = buildAnnotatedString {
+                    append(annotatedString)
+                    addStyle(
+                      style = SpanStyle(fontWeight = FontWeight.Bold),
+                      start = startIndex,
+                      end = startIndex + keyCode.length,
+                    )
+                  }
                 }
               }
 
@@ -182,11 +187,16 @@ object GesturePreferencesScreen : Screen {
               }
 
               mediaKeyCodes.forEach { keyCode ->
-                annotatedString = buildAnnotatedString {
-                  val startIndex = annotatedString.indexOf(keyCode)
-                  val endIndex = startIndex + keyCode.length
-                  append(annotatedString)
-                  addStyle(style = SpanStyle(fontWeight = FontWeight.Bold), start = startIndex, end = endIndex)
+                val startIndex = annotatedString.indexOf(keyCode)
+                if (startIndex >= 0) {
+                  annotatedString = buildAnnotatedString {
+                    append(annotatedString)
+                    addStyle(
+                      style = SpanStyle(fontWeight = FontWeight.Bold),
+                      start = startIndex,
+                      end = startIndex + keyCode.length,
+                    )
+                  }
                 }
               }
 

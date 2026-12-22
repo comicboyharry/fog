@@ -63,7 +63,7 @@ object SubtitlesPreferencesScreen : Screen {
           if (uri == null) return@rememberLauncherForActivityResult
 
           val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-          context.contentResolver.takePersistableUriPermission(uri, flags)
+          runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
           preferences.fontsFolder.set(uri.toString())
         }
         val fontsFolder by preferences.fontsFolder.collectAsState()
@@ -93,7 +93,7 @@ object SubtitlesPreferencesScreen : Screen {
           )
           TwoTargetIconButtonPreference(
             title = { Text(stringResource(R.string.pref_subtitles_fonts_dir)) },
-            onClick = { locationPicker.launch(null) },
+            onClick = { runCatching { locationPicker.launch(null) } },
             summary = {
               if (fontsFolder.isBlank()) return@TwoTargetIconButtonPreference
               Text(getSimplifiedPathFromUri(fontsFolder))

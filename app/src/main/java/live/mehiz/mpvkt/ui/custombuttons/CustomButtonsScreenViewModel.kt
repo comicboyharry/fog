@@ -69,18 +69,19 @@ class CustomButtonsScreenViewModel(
   fun removeButton(customButton: CustomButtonEntity) {
     viewModelScope.launch(Dispatchers.IO) {
       customButtonsRepository.deleteAndReindex(customButton)
-    }
-
-    if (customButton.id == playerPreferences.primaryCustomButtonId.get()) {
-      playerPreferences.primaryCustomButtonId.set(0)
+      if (customButton.id == playerPreferences.primaryCustomButtonId.get()) {
+        playerPreferences.primaryCustomButtonId.set(0)
+      }
     }
   }
 
   fun togglePrimary(customButton: CustomButtonEntity) {
-    if (customButton.id == playerPreferences.primaryCustomButtonId.get()) {
-      playerPreferences.primaryCustomButtonId.set(0)
-    } else {
-      playerPreferences.primaryCustomButtonId.set(customButton.id)
+    viewModelScope.launch(Dispatchers.IO) {
+      if (customButton.id == playerPreferences.primaryCustomButtonId.get()) {
+        playerPreferences.primaryCustomButtonId.set(0)
+      } else {
+        playerPreferences.primaryCustomButtonId.set(customButton.id)
+      }
     }
   }
 

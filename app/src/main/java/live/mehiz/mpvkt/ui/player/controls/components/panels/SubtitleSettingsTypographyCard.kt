@@ -41,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.yubyf.truetypeparser.TTFFile
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,7 +61,6 @@ import me.zhanghai.compose.preference.ListPreferenceType
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.preferenceTheme
 
-@SuppressLint("MutableCollectionMutableState")
 @Composable
 fun SubtitleSettingsTypographyCard(
   isBold: Boolean,
@@ -86,7 +86,7 @@ fun SubtitleSettingsTypographyCard(
   val preferences = App.graph.subtitlesPreferences
   val fileManager = App.graph.fileManager
   var isExpanded by remember { mutableStateOf(true) }
-  val fonts by remember { mutableStateOf(mutableListOf(preferences.font.defaultValue())) }
+  var fonts by remember { mutableStateOf(persistentListOf(preferences.font.defaultValue())) }
   var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
     val indicator: (@Composable () -> Unit) = {
       CircularProgressIndicator(Modifier.size(32.dp))
@@ -98,18 +98,23 @@ fun SubtitleSettingsTypographyCard(
       fontsLoadingIndicator = null
       return@LaunchedEffect
     }
-    withContext(Dispatchers.IO) {
-      fonts.addAll(
-        fileManager.listFiles(
-          fileManager.fromUri(preferences.fontsFolder.get().toUri()) ?: return@withContext,
-        ).filter {
+    val loadedFonts = withContext(Dispatchers.IO) {
+      val folder = fileManager.fromUri(preferences.fontsFolder.get().toUri()) ?: return@withContext emptyList()
+      fileManager.listFiles(folder)
+        .filter {
           fileManager.isFile(it) && fileManager.getName(it).lowercase().matches(".*\\.[ot]tf$".toRegex())
-        }.mapNotNull {
-          runCatching { TTFFile.open(fileManager.getInputStream(it)!!).families.values.first() }.getOrNull()
-        }.distinct(),
-      )
-      fontsLoadingIndicator = null
+        }
+        .mapNotNull {
+          runCatching {
+            fileManager.getInputStream(it)?.use { stream ->
+              TTFFile.open(stream).families.values.firstOrNull()
+            }
+          }.getOrNull()
+        }
+        .distinct()
     }
+    fonts = (listOf(preferences.font.defaultValue()) + loadedFonts).distinct().toImmutableList()
+    fontsLoadingIndicator = null
   }
 
   ExpandableCard(
@@ -201,7 +206,7 @@ fun SubtitleSettingsTypographyCard(
         )
         ExposedTextDropDownMenu(
           selectedValue = font,
-          options = fonts.toImmutableList(),
+          options = fonts,
           label = stringResource(R.string.player_sheets_sub_typography_font),
           onValueChangedEvent = onFontChange,
           leadingIcon = fontsLoadingIndicator,

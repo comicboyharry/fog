@@ -1,5 +1,8 @@
 package live.mehiz.mpvkt.ui.preferences
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
@@ -30,10 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.util.fastJoinToString
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -88,7 +89,7 @@ object AdvancedPreferencesScreen : Screen {
           if (uri == null) return@rememberLauncherForActivityResult
 
           val flags = Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION
-          context.contentResolver.takePersistableUriPermission(uri, flags)
+          runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
           preferences.mpvConfStorageUri.set(uri.toString())
         }
         val mpvConfStorageLocation by preferences.mpvConfStorageUri.collectAsState()
@@ -105,7 +106,7 @@ object AdvancedPreferencesScreen : Screen {
                 Text(getSimplifiedPathFromUri(mpvConfStorageLocation))
               }
             },
-            onClick = { locationPicker.launch(null) },
+            onClick = { runCatching { locationPicker.launch(null) } },
             iconButtonIcon = { Icon(Icons.Default.Clear, null) },
             onIconButtonClick = { preferences.mpvConfStorageUri.delete() },
             iconButtonEnabled = mpvConfStorageLocation.isNotBlank(),
@@ -139,21 +140,23 @@ object AdvancedPreferencesScreen : Screen {
               )
             },
             textToValue = {
-              preferences.mpvConf.set(it)
-              File(context.filesDir.path, "mpv.conf").writeText(it)
-              if (mpvConfStorageLocation.isNotBlank()) {
-                val tree = DocumentFile.fromTreeUri(context, mpvConfStorageLocation.toUri())!!
-                val uri = if (tree.findFile("mpv.conf") == null) {
-                  val conf = tree.createFile("text/plain", "mpv.conf")!!
-                  conf.renameTo("mpv.conf")
-                  conf.uri
-                } else {
-                  tree.findFile("mpv.conf")!!.uri
+              scope.launch(Dispatchers.IO) {
+                preferences.mpvConf.set(it)
+                runCatching { File(context.filesDir.path, "mpv.conf").writeText(it) }
+                if (mpvConfStorageLocation.isNotBlank()) {
+                  runCatching {
+                    val tree = DocumentFile.fromTreeUri(context, mpvConfStorageLocation.toUri()) ?: return@runCatching
+                    val uri = tree.findFile("mpv.conf")?.uri
+                      ?: tree.createFile("text/plain", "mpv.conf")?.also { conf ->
+                        conf.renameTo("mpv.conf")
+                      }?.uri
+                      ?: return@runCatching
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                      out.write(it.toByteArray())
+                      out.flush()
+                    }
+                  }
                 }
-                val out = context.contentResolver.openOutputStream(uri)
-                out!!.write(it.toByteArray())
-                out.flush()
-                out.close()
               }
               it
             },
@@ -188,28 +191,29 @@ object AdvancedPreferencesScreen : Screen {
               )
             },
             textToValue = {
-              preferences.inputConf.set(it)
-              File(context.filesDir.path, "input.conf").writeText(it)
-              if (mpvConfStorageLocation.isNotBlank()) {
-                val tree = DocumentFile.fromTreeUri(context, mpvConfStorageLocation.toUri())!!
-                val uri = if (tree.findFile("input.conf") == null) {
-                  val conf = tree.createFile("text/plain", "input.conf")!!
-                  conf.renameTo("input.conf")
-                  conf.uri
-                } else {
-                  tree.findFile("input.conf")!!.uri
+              scope.launch(Dispatchers.IO) {
+                preferences.inputConf.set(it)
+                runCatching { File(context.filesDir.path, "input.conf").writeText(it) }
+                if (mpvConfStorageLocation.isNotBlank()) {
+                  runCatching {
+                    val tree = DocumentFile.fromTreeUri(context, mpvConfStorageLocation.toUri()) ?: return@runCatching
+                    val uri = tree.findFile("input.conf")?.uri
+                      ?: tree.createFile("text/plain", "input.conf")?.also { conf ->
+                        conf.renameTo("input.conf")
+                      }?.uri
+                      ?: return@runCatching
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                      out.write(it.toByteArray())
+                      out.flush()
+                    }
+                  }
                 }
-                val out = context.contentResolver.openOutputStream(uri)
-                out!!.write(it.toByteArray())
-                out.flush()
-                out.close()
               }
               it
             },
             summary = { if (inputConf.isNotBlank()) Text(inputConf.lines()[0]) },
           )
-          val activity = LocalActivity.current!!
-          val clipboard = LocalClipboardManager.current
+          val activity = LocalActivity.current
           Preference(
             title = { Text(stringResource(R.string.pref_advanced_dump_logs_title)) },
             summary = { Text(stringResource(R.string.pref_advanced_dump_logs_summary)) },
@@ -217,9 +221,10 @@ object AdvancedPreferencesScreen : Screen {
               scope.launch(Dispatchers.IO) {
                 val deviceInfo = CrashActivity.collectDeviceInfo()
                 val logcat = CrashActivity.collectLogcat()
-
-                clipboard.setText(AnnotatedString(CrashActivity.concatLogs(deviceInfo, null, logcat)))
-                CrashActivity.shareLogs(deviceInfo, null, logcat, activity)
+                val combined = CrashActivity.concatLogs(deviceInfo, null, logcat)
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("FOG logs", combined))
+                activity?.let { CrashActivity.shareLogs(deviceInfo, null, logcat, it) }
               }
             },
           )
@@ -241,7 +246,9 @@ object AdvancedPreferencesScreen : Screen {
               stringResource(R.string.pref_advanced_clear_playback_history_confirm_title),
               stringResource(R.string.pref_advanced_clear_playback_history_confirm_subtitle),
               onConfirm = {
-                scope.launch(Dispatchers.IO) { mpvKtDatabase.videoDataDao() }
+                scope.launch(Dispatchers.IO) {
+                  mpvKtDatabase.videoDataDao().clearAllPlaybackStates()
+                }
                 isConfirmDialogShown = false
                 Toast.makeText(
                   context,
@@ -255,7 +262,9 @@ object AdvancedPreferencesScreen : Screen {
           Preference(
             title = { Text(text = stringResource(id = R.string.pref_advanced_clear_mpv_conf_cache)) },
             onClick = {
-              fileManager.deleteContent(fileManager.fromPath(context.filesDir.path))
+              scope.launch(Dispatchers.IO) {
+                fileManager.deleteContent(fileManager.fromPath(context.filesDir.path))
+              }
               Toast.makeText(
                 context,
                 context.getString(R.string.pref_advanced_cleared_mpv_conf_cache),
@@ -266,7 +275,9 @@ object AdvancedPreferencesScreen : Screen {
           Preference(
             title = { Text(text = stringResource(id = R.string.pref_advanced_clear_fonts_cache)) },
             onClick = {
-              fileManager.deleteContent(fileManager.fromPath(context.cacheDir.path + "/fonts"))
+              scope.launch(Dispatchers.IO) {
+                fileManager.deleteContent(fileManager.fromPath(context.cacheDir.path + "/fonts"))
+              }
               Toast.makeText(
                 context,
                 context.getString(R.string.pref_advanced_cleared_fonts_cache),
