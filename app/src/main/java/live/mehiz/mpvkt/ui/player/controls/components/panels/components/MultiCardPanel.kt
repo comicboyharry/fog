@@ -216,11 +216,8 @@ fun MultiCardPanel(
                   }
                   Box(
                     modifier = Modifier
-                      .minimumInteractiveComponentSize()
+                      .size(width = stepWidth, height = FogDimensions.MinTouchTarget)
                       .fogExpressivePressScale(stepInteraction, pressedScale = 0.92f)
-                      .size(width = stepWidth, height = FogSpacing.XXLarge)
-                      .clip(stepShape)
-                      .background(stepBg)
                       .clickable(
                         interactionSource = stepInteraction,
                         indication = null,
@@ -228,12 +225,20 @@ fun MultiCardPanel(
                       ),
                     contentAlignment = Alignment.Center,
                   ) {
-                    Text(
-                      text = (index + 1).toString(),
-                      color = stepFg,
-                      style = MaterialTheme.typography.labelMedium.tabularSemiBold(),
-                      maxLines = 1,
-                    )
+                    Box(
+                      modifier = Modifier
+                        .size(width = stepWidth, height = FogSpacing.XXLarge)
+                        .clip(stepShape)
+                        .background(stepBg),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = (index + 1).toString(),
+                        color = stepFg,
+                        style = MaterialTheme.typography.labelMedium.tabularSemiBold(),
+                        maxLines = 1,
+                      )
+                    }
                   }
                 }
               }

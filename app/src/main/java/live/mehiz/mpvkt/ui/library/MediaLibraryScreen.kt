@@ -75,6 +75,7 @@ import androidx.compose.material3.HorizontalDivider
 import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
 import live.mehiz.mpvkt.presentation.components.ExpressiveTone
 import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
 import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import androidx.compose.material3.Icon
@@ -1210,19 +1211,18 @@ private fun PartialAccessBanner(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
       )
-      TextButton(
+      ExpressiveTonalPillButton(
+        label = stringResource(R.string.library_partial_access_select_more),
         onClick = onSelectMore,
-        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-      ) {
-        Text(text = stringResource(R.string.library_partial_access_select_more))
-      }
-      IconButton(onClick = onDismiss) {
-        Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = stringResource(R.string.library_partial_access_dismiss),
-          modifier = Modifier.size(FogDimensions.IconMedium),
-        )
-      }
+        tone = ExpressiveTone.Secondary,
+        selected = true,
+      )
+      ExpressiveTonalIconButton(
+        icon = Icons.Rounded.Close,
+        contentDescription = stringResource(R.string.library_partial_access_dismiss),
+        onClick = onDismiss,
+        tone = ExpressiveTone.Neutral,
+      )
     }
   }
 }
@@ -1279,20 +1279,19 @@ private fun PermissionRationaleView(
           textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Button(
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.library_permission_grant),
           onClick = onRequestPermission,
-          modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-        ) {
-          Text(text = stringResource(R.string.library_permission_grant))
-        }
-        TextButton(
+          tone = ExpressiveTone.Primary,
+          selected = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.library_permission_open_settings),
           onClick = onOpenSettings,
-          modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-        ) {
-          Text(text = stringResource(R.string.library_permission_open_settings))
-        }
+          tone = ExpressiveTone.Neutral,
+          modifier = Modifier.fillMaxWidth(),
+        )
         FallbackActionRow(
           onPickFileClick = onPickFileClick,
           onOpenFolderPickerClick = onOpenFolderPickerClick,
@@ -1414,34 +1413,31 @@ private fun FallbackActionRow(
     modifier = Modifier.padding(top = 8.dp),
   ) {
     if (onPickFileClick != null) {
-      OutlinedButton(
+      ExpressiveTonalPillButton(
+        label = stringResource(R.string.library_fallback_pick_file),
+        icon = Icons.Rounded.FileOpen,
         onClick = onPickFileClick,
-        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-      ) {
-        Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
-        Spacer(modifier = Modifier.width(FogSpacing.Small))
-        Text(text = stringResource(R.string.library_fallback_pick_file))
-      }
+        tone = ExpressiveTone.Secondary,
+        selected = false,
+      )
     }
     if (onOpenFolderPickerClick != null) {
-      OutlinedButton(
+      ExpressiveTonalPillButton(
+        label = stringResource(R.string.library_fallback_open_folder),
+        icon = Icons.Rounded.FolderOpen,
         onClick = onOpenFolderPickerClick,
-        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-      ) {
-        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
-        Spacer(modifier = Modifier.width(FogSpacing.Small))
-        Text(text = stringResource(R.string.library_fallback_open_folder))
-      }
+        tone = ExpressiveTone.Secondary,
+        selected = false,
+      )
     }
     if (onStreamUrlClick != null) {
-      OutlinedButton(
+      ExpressiveTonalPillButton(
+        label = stringResource(R.string.library_fallback_stream_url),
+        icon = Icons.Rounded.Link,
         onClick = onStreamUrlClick,
-        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-      ) {
-        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium))
-        Spacer(modifier = Modifier.width(FogSpacing.Small))
-        Text(text = stringResource(R.string.library_fallback_stream_url))
-      }
+        tone = ExpressiveTone.Secondary,
+        selected = false,
+      )
     }
   }
 }

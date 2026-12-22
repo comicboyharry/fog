@@ -977,7 +977,7 @@ private fun BottomControlsHost(
   ) {
     BottomLeftPlayerControls(
       playbackSpeed = playbackSpeed,
-      showChapterIndicator = showChapterPill && showChapterIndicator,
+      showChapterIndicator = showChapterPill && showChapterIndicator && abLoopLabel == null && customButton == null,
       currentChapter = chapters.getOrNull(currentChapter),
       onLockControls = onLockControls,
       onCycleRotation = viewModel::cycleScreenRotations,

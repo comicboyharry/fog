@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -44,6 +45,7 @@ class Thumbnailer(
   var sourceUri: Uri? = null
 
   private val requested = MutableStateFlow<Int?>(null)
+  private val surfaceReady = MutableStateFlow(false)
   private val _aspect = MutableStateFlow<Float?>(null)
 
   @Volatile private var mainPath: String? = null
@@ -71,7 +73,9 @@ class Thumbnailer(
       .onEach { onMainFileLoaded() }
       .launchIn(this.scope)
     // Lazy-creates the lightweight SW OpenGL thumbnailer only on active scrub with an attached surface.
-    requested
+    combine(requested, surfaceReady) { seconds, ready ->
+      if (ready && seconds != null) seconds else null
+    }
       .filterNotNull()
       .onEach(::seek)
       .launchIn(this.scope)
@@ -86,6 +90,7 @@ class Thumbnailer(
     this.surface = surface
     surfaceSize = "${width}x$height"
     mpv?.attach()
+    surfaceReady.value = true
     Unit
   }
 
@@ -99,6 +104,7 @@ class Thumbnailer(
   }
 
   fun detachSurface() = synchronized(lock) {
+    surfaceReady.value = false
     surface = null
     mpv?.run {
       prop("vo", "null")
@@ -110,6 +116,7 @@ class Thumbnailer(
 
   fun close() {
     closed = true
+    surfaceReady.value = false
     synchronized(lock) { surface = null }
     CoroutineScope(dispatcher).launch {
       synchronized(lock) {

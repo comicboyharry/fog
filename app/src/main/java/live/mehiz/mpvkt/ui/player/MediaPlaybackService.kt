@@ -561,8 +561,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
 
     mpv.setOptionString("speed", playerPreferences.defaultSpeed.get().toString())
-    // Allow GPU shader film-grain synthesis under gpu-next instead of forcing CPU readback on 4K zero-copy frames
-    setOptionalMpvOption("vd-lavc-film-grain", "auto")
+    // Keep CPU film-grain synthesis as crash workaround for <https://github.com/mpv-player/mpv/issues/14651> on Mali-G615
+    setOptionalMpvOption("vd-lavc-film-grain", "cpu")
 
     setupHdrOptions()
     setupSubtitlesOptions()
@@ -845,7 +845,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     fileName = getFileName(intent)
     setIntentExtras(intent.extras)
     val mpvTitle = mpv.getPropertyString("media-title")
-    val rawLastSegment = intent.data?.lastPathSegment
+    val rawLastSegment = (intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.lastPathSegment
     val isRawContentId = !rawLastSegment.isNullOrBlank() &&
       mpvTitle == rawLastSegment &&
       fileName != rawLastSegment

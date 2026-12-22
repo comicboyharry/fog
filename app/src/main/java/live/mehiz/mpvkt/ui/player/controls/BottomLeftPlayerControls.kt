@@ -92,10 +92,17 @@ fun BottomLeftPlayerControls(
       )
     }
     if (abLoopLabel != null) {
+      // Keep the HUD chip compact ("A-B" / "A" on landscape, icon-only on portrait) so it never
+      // overflows or clips Lock; full timestamps remain inside MoreSheet.
+      val compactAbLabel = if (compact) {
+        null
+      } else {
+        abLoopLabel.substringBefore(' ').removeSuffix(":").takeIf { it.isNotBlank() }
+      }
       add(
         BottomLeftSegmentItem(
           icon = Icons.Rounded.Repeat,
-          label = abLoopLabel,
+          label = compactAbLabel,
           description = abLoopDescription,
           selected = true,
           containerColor = abContainer,

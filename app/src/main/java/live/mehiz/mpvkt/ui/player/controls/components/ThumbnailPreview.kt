@@ -80,7 +80,9 @@ fun ThumbnailPreview(
           .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.XSmall),
       )
 
-      if (visible && aspect != null) {
+      // Mount TextureView as soon as scrubbing starts (regardless of aspect) so attachSurface() fires
+      // and breaks the lazy Thumbnailer initialization deadlock; keep alpha at 0 until first frame is ready.
+      if (visible) {
         AndroidView(
           factory = { context ->
             TextureView(context).apply {
@@ -107,7 +109,7 @@ fun ThumbnailPreview(
           },
           modifier = Modifier
             .width(FogDimensions.PreviewThumbWidth)
-            .aspectRatio(aspect)
+            .aspectRatio(aspect ?: (16f / 9f))
             .graphicsLayer { this.alpha = thumbAlphaState.value }
             .clip(shape)
             .border(FogDimensions.HairlineBorder, borderColor, shape),

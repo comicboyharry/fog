@@ -37,7 +37,7 @@
 
     <string name="hdr_passthrough_title">Native HDR passthrough</string>
     <string name="hdr_passthrough_on_summary">Sending colorspace hints directly to display</string>
-    <string name="hdr_passthrough_off_summary">Calibrated Vulkan tone-mapping active</string>
+    <string name="hdr_passthrough_off_summary">Calibrated tone-mapping active</string>
     <string name="hdr_passthrough_note">Native passthrough is enabled. Tone-mapping controls apply when passthrough is off or unsupported.</string>
 
     <string name="hdr_presets_label">Calibration presets</string>

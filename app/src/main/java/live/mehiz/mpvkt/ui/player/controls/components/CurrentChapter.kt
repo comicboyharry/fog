@@ -86,7 +86,7 @@ fun CurrentChapter(chapter: Segment, modifier: Modifier = Modifier, onClick: () 
             style = MaterialTheme.typography.labelLarge.tabularSemiBold(),
             maxLines = 1,
             overflow = TextOverflow.Clip,
-            color = MaterialTheme.colorScheme.tertiary,
+            color = MaterialTheme.colorScheme.primary,
           )
           Text(
             text = Typography.bullet.toString(),

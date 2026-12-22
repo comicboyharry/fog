@@ -146,7 +146,7 @@ fun SeekbarWithTimers(
           progressColor = MaterialTheme.colorScheme.primary,
           thumbColor = MaterialTheme.colorScheme.primary,
           trackColor = FogColors.PlayerInactiveTrack,
-          readAheadColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.56f),
+          readAheadColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.56f),
         ),
       )
     }
@@ -282,7 +282,7 @@ private fun ExpressiveWavySeekbar(
       waveSpeed = WAVE_SPEED,
     )
 
-    // Thickening track (6->10dp on drag), read-ahead bar, track-contained chapter dots, and pill thumb
+    // Thickening track (8->12dp on drag), read-ahead bar, track-contained chapter dots, and pill thumb
     Canvas(
       modifier = Modifier
         .fillMaxWidth()
