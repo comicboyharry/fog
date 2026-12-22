@@ -57,9 +57,11 @@ import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
-import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
 import live.mehiz.mpvkt.ui.theme.tabularSemiBold
+import live.mehiz.mpvkt.utils.media.BadgeCategory
+import live.mehiz.mpvkt.utils.media.CodecBadge
+import live.mehiz.mpvkt.utils.media.CodecBadgeParser
 import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import live.mehiz.mpvkt.utils.media.MediaMetadataEngine
 import live.mehiz.mpvkt.utils.media.MediaVideoItem
@@ -133,47 +135,41 @@ fun VideoCard(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(16f / 9f),
+        badges = video.badges,
+        width = video.width,
+        height = video.height,
+        videoCodec = video.videoCodec,
+        hdrFormat = video.hdrFormat,
       )
 
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .padding(
-            start = MaterialTheme.spacing.medium,
-            end = MaterialTheme.spacing.extraSmall,
-            top = MaterialTheme.spacing.small,
-            bottom = MaterialTheme.spacing.small,
+            start = FogSpacing.Medium,
+            end = FogSpacing.XSmall,
+            top = FogSpacing.Small,
+            bottom = FogSpacing.Small,
           ),
         verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
         ) {
-          Column(
+          Text(
+            text = video.title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+          )
+          IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.size(FogDimensions.MinTouchTarget),
           ) {
-            Text(
-              text = video.title,
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-            val secondaryTag = listOfNotNull(video.year, video.seasonEpisodeTag).joinToString(" · ")
-            if (secondaryTag.isNotEmpty()) {
-              Text(
-                text = secondaryTag,
-                style = MaterialTheme.typography.labelMedium.tabularNums(),
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-          IconButton(onClick = onInfoClick) {
             Icon(
               imageVector = Icons.Rounded.Info,
               contentDescription = stringResource(R.string.library_video_info),
@@ -183,8 +179,8 @@ fun VideoCard(
         }
 
         val statsText = remember(
-          video.width,
-          video.height,
+          video.year,
+          video.seasonEpisodeTag,
           video.frameRate,
           video.videoBitrateBps,
           video.totalBitrateBps,
@@ -198,17 +194,9 @@ fun VideoCard(
             text = statsText,
             style = MaterialTheme.typography.bodySmall.tabularNums(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(end = MaterialTheme.spacing.small),
-          )
-        }
-
-        if (video.badges.isNotEmpty()) {
-          Spacer(modifier = Modifier.height(FogSpacing.XSmall))
-          CodecBadgeRow(
-            badges = video.badges,
-            modifier = Modifier.padding(end = MaterialTheme.spacing.small),
+            modifier = Modifier.padding(end = FogSpacing.Small),
           )
         }
       }
@@ -290,8 +278,13 @@ fun VideoCardCompact(
           .width(FogDimensions.CompactThumbWidth)
           .aspectRatio(16f / 10f)
           .clip(FogShapes.Thumbnail),
+        badges = video.badges,
+        width = video.width,
+        height = video.height,
+        videoCodec = video.videoCodec,
+        hdrFormat = video.hdrFormat,
       )
-      Spacer(modifier = Modifier.width(FogSpacing.Medium))
+      Spacer(modifier = Modifier.width(FogSpacing.Small))
       Column(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
@@ -300,12 +293,10 @@ fun VideoCardCompact(
           text = video.title,
           style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
           color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 2,
+          maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         val statsText = remember(
-          video.width,
-          video.height,
           video.frameRate,
           video.videoBitrateBps,
           video.totalBitrateBps,
@@ -324,11 +315,11 @@ fun VideoCardCompact(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        if (video.badges.isNotEmpty()) {
-          CodecBadgeRow(badges = video.badges, maxBadges = 4)
-        }
       }
-      IconButton(onClick = onInfoClick) {
+      IconButton(
+        onClick = onInfoClick,
+        modifier = Modifier.size(FogDimensions.MinTouchTarget),
+      ) {
         Icon(
           imageVector = Icons.Rounded.Info,
           contentDescription = stringResource(R.string.library_video_info),
@@ -351,7 +342,39 @@ internal fun VideoThumbnailBox(
   isPartiallyWatched: Boolean,
   modifier: Modifier = Modifier,
   compact: Boolean = false,
+  badges: List<CodecBadge> = emptyList(),
+  width: Int = 0,
+  height: Int = 0,
+  videoCodec: String? = null,
+  hdrFormat: String? = null,
 ) {
+  val resolutionLabel = remember(width, height) {
+    MediaFormatUtils.formatResolutionShort(width, height)
+  }
+  val hdrLabel = remember(badges, hdrFormat) {
+    badges.firstOrNull { it.category == BadgeCategory.HDR }?.label
+      ?: hdrCornerLabel(hdrFormat)
+  }
+  val topLeftLabels = if (compact) {
+    listOfNotNull(hdrLabel)
+  } else {
+    listOfNotNull(
+      resolutionLabel.takeIf { it.isNotEmpty() },
+      hdrLabel,
+    )
+  }
+  val topRightLabel = if (compact) {
+    null
+  } else {
+    topAudioCornerLabel(badges)
+      ?: extension.takeIf { it.isNotBlank() }?.let { ".${it.uppercase(Locale.US)}" }
+  }
+  val bottomLeftCodecLabel = if (compact || isPartiallyWatched) {
+    null
+  } else {
+    badges.firstOrNull { it.category == BadgeCategory.VIDEO }?.label
+      ?: CodecBadgeParser.normalizeVideoCodec(videoCodec)
+  }
   Box(
     modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
   ) {
@@ -389,17 +412,29 @@ internal fun VideoThumbnailBox(
       }
     }
 
-    // File extension pill (top-left)
-    if (extension.isNotBlank()) {
-      OverlayPill(
-        text = ".${extension.uppercase(Locale.US)}",
+    // Top corners: resolution + HDR (left), top audio/container (right) micro-badges.
+    if (topLeftLabels.isNotEmpty() || topRightLabel != null) {
+      Row(
         modifier = Modifier
-          .align(Alignment.TopStart)
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
           .padding(if (compact) FogSpacing.XSmall else FogSpacing.Small),
-      )
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+      ) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+          verticalAlignment = Alignment.Top,
+        ) {
+          topLeftLabels.forEach { label -> OverlayPill(text = label) }
+        }
+        if (topRightLabel != null) {
+          OverlayPill(text = topRightLabel)
+        }
+      }
     }
 
-    // Played progress text pill (bottom-left, only for rich card when partially watched)
+    // Bottom-left: watched progress (rich, partially watched) or video codec micro-badge.
     if (!compact && isPartiallyWatched) {
       val playedText = MediaFormatUtils.formatPlayedProgress(playedPositionMs, durationMs)
       if (playedText.isNotEmpty()) {
@@ -415,6 +450,16 @@ internal fun VideoThumbnailBox(
             ),
         )
       }
+    } else if (bottomLeftCodecLabel != null) {
+      OverlayPill(
+        text = bottomLeftCodecLabel,
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .padding(
+            start = FogSpacing.Small,
+            bottom = if (progressFraction > 0f) FogSpacing.Medium else FogSpacing.Small,
+          ),
+      )
     }
 
     // Duration pill (bottom-right)
@@ -508,10 +553,29 @@ private fun OverlayPill(
   }
 }
 
+private fun hdrCornerLabel(hdrFormat: String?): String? {
+  val value = hdrFormat.orEmpty().uppercase(Locale.US)
+  if (value.isBlank()) return null
+  return when {
+    value.contains("DOLBY") || value.contains("DV") -> "DV"
+    value.contains("HDR10+") || value.contains("HDR10PLUS") -> "HDR10+"
+    value.contains("HDR10") || value.contains("ST 2084") || value.contains("PQ") -> "HDR10"
+    value.contains("HLG") -> "HLG"
+    value.contains("HDR") -> "HDR"
+    else -> null
+  }
+}
+
+private fun topAudioCornerLabel(badges: List<CodecBadge>): String? {
+  val audioLabels = badges.filter { it.category == BadgeCategory.AUDIO }.map { it.label }
+  if (audioLabels.isEmpty()) return null
+  val priority = listOf("Atmos", "TrueHD", "DTS-HD", "EAC3", "DTS", "FLAC", "Opus", "AAC", "AC3", "PCM", "Vorbis", "MP3")
+  return priority.firstOrNull { it in audioLabels } ?: audioLabels.firstOrNull()
+}
+
 private fun buildStatsLine(video: MediaVideoItem): String {
   val parts = mutableListOf<String>()
-  val res = MediaFormatUtils.formatResolutionShort(video.width, video.height)
-  if (res.isNotEmpty()) parts += res
+  listOfNotNull(video.year, video.seasonEpisodeTag).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { parts += it }
   val fps = MediaFormatUtils.formatFrameRate(video.frameRate)
   if (fps.isNotEmpty()) parts += fps
   val bitrate = MediaFormatUtils.formatBitrate(
@@ -526,8 +590,6 @@ private fun buildStatsLine(video: MediaVideoItem): String {
 
 private fun buildCompactStatsLine(video: MediaVideoItem): String {
   val parts = mutableListOf<String>()
-  val res = MediaFormatUtils.formatResolutionShort(video.width, video.height)
-  if (res.isNotEmpty()) parts += res
   val fps = MediaFormatUtils.formatFrameRate(video.frameRate)
   if (fps.isNotEmpty()) parts += fps
   if (video.sizeBytes > 0L) parts += MediaFormatUtils.formatFileSize(video.sizeBytes)

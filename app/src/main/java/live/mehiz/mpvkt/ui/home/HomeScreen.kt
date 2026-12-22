@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.ui.home
 
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -107,8 +108,30 @@ object HomeScreen : Screen {
       ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
       if (uri == null) return@rememberLauncherForActivityResult
+      // Persist read access (mpv-android MIT audit) so the tree stays readable after reboot.
+      runCatching {
+        context.contentResolver.takePersistableUriPermission(
+          uri,
+          Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+      }
       val fullPath = fileManager.fromUri(uri)?.getFullPath() ?: return@rememberLauncherForActivityResult
       backstack.add(FilePickerScreen(fullPath))
+    }
+
+    fun launchDocumentPicker() {
+      runCatching { documentPicker.launch(arrayOf("*/*")) }
+        .exceptionOrNull()?.let { error ->
+          // No document picker activity on device: nothing to show, avoid crashing.
+          if (error is ActivityNotFoundException) return
+        }
+    }
+
+    fun launchDirectoryPicker() {
+      runCatching { directoryPicker.launch(null) }
+        .exceptionOrNull()?.let { error ->
+          if (error is ActivityNotFoundException) return
+        }
     }
 
     Scaffold(
@@ -117,7 +140,7 @@ object HomeScreen : Screen {
           title = {
             Text(
               text = stringResource(id = R.string.app_name),
-              style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             )
           },
           navigationIcon = {
@@ -172,8 +195,8 @@ object HomeScreen : Screen {
       when (selectedTab) {
         HomeTab.Library -> {
           MediaLibraryContent(
-            onPickFileClick = { documentPicker.launch(arrayOf("*/*")) },
-            onOpenFolderPickerClick = { directoryPicker.launch(null) },
+            onPickFileClick = { launchDocumentPicker() },
+            onOpenFolderPickerClick = { launchDirectoryPicker() },
             onStreamUrlClick = { selectedTab = HomeTab.Stream },
             modifier = Modifier
               .fillMaxSize()
@@ -183,8 +206,8 @@ object HomeScreen : Screen {
 
         HomeTab.Browse -> {
           BrowseTabContent(
-            onPickFile = { documentPicker.launch(arrayOf("*/*")) },
-            onOpenFolder = { directoryPicker.launch(null) },
+            onPickFile = { launchDocumentPicker() },
+            onOpenFolder = { launchDirectoryPicker() },
             modifier = Modifier
               .fillMaxSize()
               .padding(padding),

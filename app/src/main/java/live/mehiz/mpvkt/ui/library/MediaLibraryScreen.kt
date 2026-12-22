@@ -105,6 +105,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.Screen
@@ -170,26 +172,31 @@ fun MediaLibraryContent(
       Manifest.permission.READ_EXTERNAL_STORAGE
     }
   }
+  // API 34+ partial photo/video access: READ_MEDIA_VISUAL_USER_SELECTED grants the
+  // user-selected subset alongside full READ_MEDIA_VIDEO. Referenced by literal so
+  // older compile-time checks stay safe; only queried on API 34+.
+  val partialAccessPermission = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
 
-  var hasPermission by remember {
-    mutableStateOf(
-      ContextCompat.checkSelfPermission(context, requiredPermission) == PackageManager.PERMISSION_GRANTED,
-    )
+  fun checkMediaPermission(): Boolean {
+    if (ContextCompat.checkSelfPermission(context, requiredPermission) == PackageManager.PERMISSION_GRANTED) {
+      return true
+    }
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+      ContextCompat.checkSelfPermission(context, partialAccessPermission) == PackageManager.PERMISSION_GRANTED
   }
+
+  var hasPermission by remember { mutableStateOf(checkMediaPermission()) }
 
   val permissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
-  ) { granted ->
-    hasPermission = granted
+  ) { _ ->
+    hasPermission = checkMediaPermission()
   }
 
   DisposableEffect(lifecycleOwner, requiredPermission) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
-        hasPermission = ContextCompat.checkSelfPermission(
-          context,
-          requiredPermission,
-        ) == PackageManager.PERMISSION_GRANTED
+        hasPermission = checkMediaPermission()
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -201,26 +208,28 @@ fun MediaLibraryContent(
   var infoSheetVideoId by remember { mutableStateOf<Long?>(null) }
   val expandedTreePaths = remember { mutableStateMapOf<String, Boolean>() }
 
+  // Enriched metadata overrides keyed by id: individual cards read their own entry,
+  // so enriching 200 videos during initial scroll never copies uiState.allVideos.
+  val enrichedOverrides = remember { mutableStateMapOf<Long, MediaVideoItem>() }
+
   LaunchedEffect(hasPermission, refreshTrigger) {
     if (!hasPermission) return@LaunchedEffect
     uiState = uiState.copy(isLoading = true, hasError = false)
     val result = runCatching { MediaLibraryRepository.loadLibrary(context) }
     result.onSuccess { videos ->
-      val folders = MediaLibraryRepository.buildFolders(videos)
-      val treeRoots = MediaLibraryRepository.buildTree(videos)
-      // Auto-expand top-level tree folders on first load so the hierarchy is immediately discoverable.
-      if (expandedTreePaths.isEmpty()) {
-        treeRoots.forEach { expandedTreePaths[it.fullPath] = true }
-      }
+      // Folders are only needed for the Folders tab / selected-folder fallback; tree
+      // roots are built lazily by the filtered effect below when the Tree tab is active.
+      val folders = withContext(Dispatchers.Default) { MediaLibraryRepository.buildFolders(videos) }
       val validSelectedFolder = uiState.selectedFolderPath?.takeIf { selected ->
         folders.any { it.path == selected }
       }
+      enrichedOverrides.clear()
       uiState = uiState.copy(
         isLoading = false,
         hasError = false,
         allVideos = videos,
         folders = folders,
-        treeRoots = treeRoots,
+        treeRoots = emptyList(),
         selectedFolderPath = validSelectedFolder,
       )
     }.onFailure {
@@ -234,28 +243,64 @@ fun MediaLibraryContent(
     uiState = uiState.copy(selectedFolderPath = null)
   }
 
-  val filteredVideos = remember(uiState.allVideos, uiState.searchQuery, uiState.sortMode, uiState.sortAscending) {
-    uiState.filteredVideos
-  }
-  val filteredFolders = remember(uiState.allVideos, uiState.searchQuery, uiState.sortMode, uiState.sortAscending) {
-    uiState.filteredFolders
-  }
-  val filteredTreeRoots = remember(uiState.allVideos, uiState.searchQuery, uiState.sortMode, uiState.sortAscending) {
-    uiState.filteredTreeRoots
+  var filteredVideos by remember { mutableStateOf<List<MediaVideoItem>>(emptyList()) }
+  var filteredFolders by remember { mutableStateOf<List<MediaFolder>>(emptyList()) }
+  var filteredTreeRoots by remember { mutableStateOf<List<MediaTreeNode>>(emptyList()) }
+
+  LaunchedEffect(
+    uiState.allVideos,
+    uiState.searchQuery,
+    uiState.sortMode,
+    uiState.sortAscending,
+    uiState.viewMode,
+  ) {
+    val allVideos = uiState.allVideos
+    val query = uiState.searchQuery
+    val sortMode = uiState.sortMode
+    val ascending = uiState.sortAscending
+    val viewMode = uiState.viewMode
+    val computedVideos = withContext(Dispatchers.Default) {
+      val videos = filterAndSortVideos(allVideos, query, sortMode, ascending)
+      // Build folders only for the Folders tab and tree only for the Tree tab.
+      val folders = if (viewMode == LibraryViewMode.Folders) {
+        MediaLibraryUiState(
+          allVideos = videos,
+          sortMode = sortMode,
+          sortAscending = ascending,
+        ).filteredFolders
+      } else {
+        emptyList()
+      }
+      val treeRoots = if (viewMode == LibraryViewMode.Tree) {
+        MediaLibraryUiState(
+          allVideos = videos,
+          sortMode = sortMode,
+          sortAscending = ascending,
+        ).filteredTreeRoots
+      } else {
+        emptyList()
+      }
+      Triple(videos, folders, treeRoots)
+    }
+    filteredVideos = computedVideos.first
+    filteredFolders = computedVideos.second
+    filteredTreeRoots = computedVideos.third
+    if (viewMode == LibraryViewMode.Tree && expandedTreePaths.isEmpty()) {
+      // Auto-expand top-level tree folders on first load so the hierarchy is discoverable.
+      filteredTreeRoots.forEach { expandedTreePaths[it.fullPath] = true }
+    }
   }
 
   val onVideoEnriched: (MediaVideoItem) -> Unit = { enriched ->
-    val currentList = uiState.allVideos
-    val index = currentList.indexOfFirst { it.id == enriched.id }
-    if (index >= 0 && !currentList[index].isMetadataEnriched) {
-      val updated = currentList.toMutableList()
-      updated[index] = enriched
-      uiState = uiState.copy(allVideos = updated)
+    val existing = enrichedOverrides[enriched.id]
+      ?: uiState.allVideos.firstOrNull { it.id == enriched.id }
+    if (existing != null && !existing.isMetadataEnriched) {
+      enrichedOverrides[enriched.id] = enriched
     }
   }
 
   val infoVideo = infoSheetVideoId?.let { targetId ->
-    uiState.allVideos.firstOrNull { it.id == targetId }
+    enrichedOverrides[targetId] ?: uiState.allVideos.firstOrNull { it.id == targetId }
   }
   if (infoVideo != null) {
     MediaInfoSheet(
@@ -356,22 +401,12 @@ fun MediaLibraryContent(
                 null
               }
               if (activeFolder != null) {
-                val folderVideos = remember(
-                  activeFolder.videos,
-                  uiState.searchQuery,
-                  uiState.sortMode,
-                  uiState.sortAscending,
-                ) {
-                  filterAndSortVideos(
-                    videos = activeFolder.videos,
-                    query = uiState.searchQuery,
-                    sortMode = uiState.sortMode,
-                    ascending = uiState.sortAscending,
-                  )
-                }
+                // activeFolder comes from filteredFolders, so its videos are already
+                // filtered + sorted by the LaunchedEffect above; no recomposition work here.
                 FolderDetailList(
                   folder = activeFolder,
-                  videos = folderVideos,
+                  videos = activeFolder.videos,
+                  enrichedOverrides = enrichedOverrides,
                   onBack = { uiState = uiState.copy(selectedFolderPath = null) },
                   onVideoClick = { MediaLibraryRepository.playVideo(context, it) },
                   onVideoInfoClick = { infoSheetVideoId = it.id },
@@ -389,6 +424,7 @@ fun MediaLibraryContent(
               TreeList(
                 roots = filteredTreeRoots,
                 expandedPaths = expandedTreePaths,
+                enrichedOverrides = enrichedOverrides,
                 forceExpand = uiState.searchQuery.isNotBlank(),
                 onToggleExpand = { path ->
                   val currentlyExpanded = expandedTreePaths[path] ?: false
@@ -403,6 +439,7 @@ fun MediaLibraryContent(
             LibraryViewMode.List -> {
               FlatVideoList(
                 videos = filteredVideos,
+                enrichedOverrides = enrichedOverrides,
                 onVideoClick = { MediaLibraryRepository.playVideo(context, it) },
                 onVideoInfoClick = { infoSheetVideoId = it.id },
                 onVideoEnriched = onVideoEnriched,
@@ -437,21 +474,50 @@ private fun LibraryToolbar(
       .animateContentSize(),
     verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
   ) {
+    // Single slim row: segmented view control shares the row with search/sort/refresh.
+    // HomeScreen already shows the FOG TopAppBar, so no second "Library" title row.
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
     ) {
-      Text(
-        text = stringResource(R.string.library_title),
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-          .weight(1f)
-          .padding(start = FogSpacing.XSmall),
-      )
+      val modes = LibraryViewMode.entries
+      SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+        modes.forEachIndexed { index, mode ->
+          SegmentedButton(
+            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+            onClick = { onViewModeChange(mode) },
+            selected = viewMode == mode,
+            icon = {
+              SegmentedButtonDefaults.Icon(active = viewMode == mode) {
+                Icon(
+                  imageVector = when (mode) {
+                    LibraryViewMode.Folders -> Icons.Rounded.Folder
+                    LibraryViewMode.Tree -> Icons.Rounded.AccountTree
+                    LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
+                  },
+                  contentDescription = null,
+                  modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                )
+              }
+            },
+            label = {
+              Text(
+                text = stringResource(
+                  when (mode) {
+                    LibraryViewMode.Folders -> R.string.library_view_folders
+                    LibraryViewMode.Tree -> R.string.library_view_tree
+                    LibraryViewMode.List -> R.string.library_view_list
+                  },
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium,
+              )
+            },
+          )
+        }
+      }
 
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onToggleSearch) {
@@ -524,44 +590,6 @@ private fun LibraryToolbar(
       }
     }
 
-    val modes = LibraryViewMode.entries
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-      modes.forEachIndexed { index, mode ->
-        SegmentedButton(
-          shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-          onClick = { onViewModeChange(mode) },
-          selected = viewMode == mode,
-          icon = {
-            SegmentedButtonDefaults.Icon(active = viewMode == mode) {
-              Icon(
-                imageVector = when (mode) {
-                  LibraryViewMode.Folders -> Icons.Rounded.Folder
-                  LibraryViewMode.Tree -> Icons.Rounded.AccountTree
-                  LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
-                },
-                contentDescription = null,
-                modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-              )
-            }
-          },
-          label = {
-            Text(
-              text = stringResource(
-                when (mode) {
-                  LibraryViewMode.Folders -> R.string.library_view_folders
-                  LibraryViewMode.Tree -> R.string.library_view_tree
-                  LibraryViewMode.List -> R.string.library_view_list
-                },
-              ),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = MaterialTheme.typography.labelMedium,
-            )
-          },
-        )
-      }
-    }
-
     AnimatedVisibility(
       visible = isSearchVisible,
       enter = expandVertically() + fadeIn(),
@@ -605,7 +633,7 @@ private fun FoldersList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(FogSpacing.Medium),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     item(key = "folders_header", contentType = "header") {
       Text(
@@ -665,7 +693,7 @@ private fun FolderCard(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(FogSpacing.Medium),
+        .padding(FogSpacing.Small),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
@@ -691,6 +719,33 @@ private fun FolderCard(
             tint = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.size(FogDimensions.IconLarge),
           )
+        }
+        val topFolderBadge = remember(folder.videos) {
+          val topVideo = folder.videos.maxByOrNull { it.resolutionPixels }
+          val resLabel = topVideo?.let { MediaFormatUtils.formatResolutionShort(it.width, it.height) }
+            ?.takeIf { it.isNotEmpty() }
+          val hdrLabel = folder.videos.firstNotNullOfOrNull { video ->
+            video.badges.firstOrNull { it.category == live.mehiz.mpvkt.utils.media.BadgeCategory.HDR }?.label
+          }
+          listOfNotNull(resLabel, hdrLabel).joinToString(" · ")
+        }
+        if (topFolderBadge.isNotEmpty()) {
+          Surface(
+            shape = FogShapes.ThumbnailOverlay,
+            color = FogColors.OverlayBadgeContainer,
+            contentColor = FogColors.OverlayBadgeContent,
+            modifier = Modifier
+              .align(Alignment.TopStart)
+              .padding(FogSpacing.XSmall),
+          ) {
+            Text(
+              text = topFolderBadge,
+              style = MaterialTheme.typography.labelSmall.tabularSemiBold(),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
+            )
+          }
         }
         Surface(
           shape = FogShapes.ThumbnailOverlay,
@@ -757,6 +812,7 @@ private fun FolderCard(
 private fun FolderDetailList(
   folder: MediaFolder,
   videos: List<MediaVideoItem>,
+  enrichedOverrides: Map<Long, MediaVideoItem>,
   onBack: () -> Unit,
   onVideoClick: (MediaVideoItem) -> Unit,
   onVideoInfoClick: (MediaVideoItem) -> Unit,
@@ -768,7 +824,7 @@ private fun FolderDetailList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     item(key = "folder_breadcrumb", contentType = "breadcrumb") {
       Surface(
@@ -820,10 +876,11 @@ private fun FolderDetailList(
       key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
       contentType = { "video_card" },
     ) { video ->
+      val effectiveVideo = enrichedOverrides[video.id] ?: video
       VideoCard(
-        video = video,
-        onClick = { onVideoClick(video) },
-        onInfoClick = { onVideoInfoClick(video) },
+        video = effectiveVideo,
+        onClick = { onVideoClick(effectiveVideo) },
+        onInfoClick = { onVideoInfoClick(effectiveVideo) },
         onMetadataEnriched = onVideoEnriched,
       )
     }
@@ -834,6 +891,7 @@ private fun FolderDetailList(
 private fun TreeList(
   roots: List<MediaTreeNode>,
   expandedPaths: Map<String, Boolean>,
+  enrichedOverrides: Map<Long, MediaVideoItem>,
   forceExpand: Boolean,
   onToggleExpand: (String) -> Unit,
   onVideoClick: (MediaVideoItem) -> Unit,
@@ -846,12 +904,13 @@ private fun TreeList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     renderTreeNodes(
       nodes = roots,
       depth = 0,
       expandedPaths = expandedPaths,
+      enrichedOverrides = enrichedOverrides,
       forceExpand = forceExpand,
       onToggleExpand = onToggleExpand,
       onVideoClick = onVideoClick,
@@ -865,6 +924,7 @@ private fun LazyListScope.renderTreeNodes(
   nodes: List<MediaTreeNode>,
   depth: Int,
   expandedPaths: Map<String, Boolean>,
+  enrichedOverrides: Map<Long, MediaVideoItem>,
   forceExpand: Boolean,
   onToggleExpand: (String) -> Unit,
   onVideoClick: (MediaVideoItem) -> Unit,
@@ -938,6 +998,7 @@ private fun LazyListScope.renderTreeNodes(
           nodes = node.children,
           depth = depth + 1,
           expandedPaths = expandedPaths,
+          enrichedOverrides = enrichedOverrides,
           forceExpand = forceExpand,
           onToggleExpand = onToggleExpand,
           onVideoClick = onVideoClick,
@@ -952,10 +1013,11 @@ private fun LazyListScope.renderTreeNodes(
           key = { "tree_vid_${node.fullPath}_${it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri}" },
           contentType = { "video_card_compact" },
         ) { video ->
+          val effectiveVideo = enrichedOverrides[video.id] ?: video
           VideoCardCompact(
-            video = video,
-            onClick = { onVideoClick(video) },
-            onInfoClick = { onVideoInfoClick(video) },
+            video = effectiveVideo,
+            onClick = { onVideoClick(effectiveVideo) },
+            onInfoClick = { onVideoInfoClick(effectiveVideo) },
             onMetadataEnriched = onVideoEnriched,
             modifier = Modifier.padding(start = childPadding),
           )
@@ -968,6 +1030,7 @@ private fun LazyListScope.renderTreeNodes(
 @Composable
 private fun FlatVideoList(
   videos: List<MediaVideoItem>,
+  enrichedOverrides: Map<Long, MediaVideoItem>,
   onVideoClick: (MediaVideoItem) -> Unit,
   onVideoInfoClick: (MediaVideoItem) -> Unit,
   onVideoEnriched: (MediaVideoItem) -> Unit,
@@ -978,7 +1041,7 @@ private fun FlatVideoList(
       horizontal = MaterialTheme.spacing.medium,
       vertical = MaterialTheme.spacing.smaller,
     ),
-    verticalArrangement = Arrangement.spacedBy(FogSpacing.Medium),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     item(key = "list_header", contentType = "header") {
       Text(
@@ -993,10 +1056,11 @@ private fun FlatVideoList(
       key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
       contentType = { "video_card" },
     ) { video ->
+      val effectiveVideo = enrichedOverrides[video.id] ?: video
       VideoCard(
-        video = video,
-        onClick = { onVideoClick(video) },
-        onInfoClick = { onVideoInfoClick(video) },
+        video = effectiveVideo,
+        onClick = { onVideoClick(effectiveVideo) },
+        onInfoClick = { onVideoInfoClick(effectiveVideo) },
         onMetadataEnriched = onVideoEnriched,
       )
     }
