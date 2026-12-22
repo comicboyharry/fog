@@ -128,8 +128,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   @Volatile private var cachedMediaArtist: String? = null
   @Volatile private var userConfiguredHwdecOption: String = Decoder.SW.value
   @Volatile private var cachedHwdecOption: String = Decoder.SW.value
-  @Volatile private var hwdecLastFallbackTarget: String? = null
+  @Volatile private var hwdecFallbackEchoes: Set<String> = emptySet()
   @Volatile private var lastDisplayRefreshRate: Float = 0f
+  @Volatile var cachedVideoAspect: Double? = null
+    private set
+  @Volatile var cachedVideoRotate: Int = 0
+    private set
 
   private val fileLoadEpoch = AtomicLong(0L)
   private var hwdecAttemptedMask = 0
@@ -247,11 +251,17 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         if (hasSurface && (vo == "gpu-next" || vo == "gpu")) voInUse = vo
       }
       .launchIn(scope)
+    mpv.propFlow<Double>("video-params/aspect")
+      .onEach { cachedVideoAspect = it }
+      .launchIn(scope)
+    mpv.propFlow<Int>("video-params/rotate")
+      .onEach { cachedVideoRotate = it ?: 0 }
+      .launchIn(scope)
     mpv.propFlow<String>("hwdec")
       .onEach { raw ->
         if (raw != null) {
           cachedHwdecOption = raw
-          if (raw != hwdecLastFallbackTarget) {
+          if (raw !in hwdecFallbackEchoes) {
             userConfiguredHwdecOption = raw
           }
           val resolved = resolveRequestedHwdecMode(raw)
@@ -328,8 +338,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   fun play(intent: Intent) {
     val path = getPlayableUri(intent) ?: return
     if (fileName.isNotBlank()) saveState()
-    val restoreHwdec = hwdecLastFallbackTarget != null
-    hwdecLastFallbackTarget = null
+    val restoreHwdec = hwdecFallbackEchoes.isNotEmpty()
+    hwdecFallbackEchoes = emptySet()
     cachedHwdecOption = userConfiguredHwdecOption
     resetHwdecFallback(fileLoadEpoch.incrementAndGet(), fileLoaded = false)
     if (restoreHwdec && ::playerManager.isInitialized) {
@@ -495,7 +505,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
     userConfiguredHwdecOption = hwdec
     cachedHwdecOption = hwdec
-    hwdecLastFallbackTarget = null
+    hwdecFallbackEchoes = emptySet()
     mpv.setOptionString("hwdec", hwdec)
     setOptionalMpvOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
 
@@ -872,7 +882,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
       hwdecAttemptedMask = hwdecAttemptedMask or hwdecFlag(fromMode) or hwdecFlag(nextMode)
       hwdecActiveMode = nextMode
-      hwdecLastFallbackTarget = nextMode
+      hwdecFallbackEchoes = hwdecFallbackEchoes + nextMode
       hwdecTransitionsForEpoch += 1
       val reason = "hwdec-current=${latestCurrent.ifEmpty { "<empty>" }}"
       Log.i(TAG, "hwdec fallback: from=$fromMode, to=$nextMode, reason=$reason")

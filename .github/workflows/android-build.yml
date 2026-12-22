@@ -67,7 +67,7 @@ jobs:
           grep -q "Verified using v3 scheme.*: true" /tmp/apksig.txt
           "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK" && echo "zipalign 16KB OK"
           echo "=== Largest APK entries ==="
-          unzip -l "$APK" | sort -k1 -n -r | head -n 15
+          unzip -l "$APK" | sort -k1 -n -r | awk 'NR<=15'
           sha256sum "$APK" | tee "${APK}.sha256"
 
       - name: Upload arm64-v8a debug APK

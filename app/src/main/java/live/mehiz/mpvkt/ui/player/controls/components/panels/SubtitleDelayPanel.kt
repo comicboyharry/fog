@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -321,6 +322,7 @@ fun SubtitleDelayTitle(
     Row(
       modifier = Modifier
         .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
+        .alpha(if (typeSwitchEnabled) 1f else 0.38f)
         .clickable(enabled = typeSwitchEnabled) { showDropDownMenu = true },
       verticalAlignment = Alignment.CenterVertically,
     ) {
