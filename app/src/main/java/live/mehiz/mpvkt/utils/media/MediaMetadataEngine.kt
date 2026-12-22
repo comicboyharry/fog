@@ -8,11 +8,20 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.LruCache
+import android.util.Size
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -22,6 +31,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 @Immutable
@@ -45,6 +55,9 @@ data class MediaMetadataInfo(
   val subtitleCount: Int = 0,
   val durationMs: Long = 0L,
   val rotation: Int = 0,
+  val maxCll: Int? = null,
+  val maxFall: Int? = null,
+  val subtitleCodecs: String? = null,
 )
 
 @Immutable
@@ -85,6 +98,9 @@ data class MediaVideoItem(
   val badges: List<CodecBadge> = emptyList(),
   val fullPath: String? = null,
   val isMetadataEnriched: Boolean = false,
+  val maxCll: Int? = null,
+  val maxFall: Int? = null,
+  val subtitleCodecs: String? = null,
 ) {
   val cacheKey: String get() = uri.toString()
 
@@ -111,6 +127,14 @@ object MediaMetadataEngine {
   private const val DISK_META_DIR = "fog_meta"
   private const val DEFAULT_THUMBNAIL_WIDTH_PX = 480
   private const val MIN_FRAME_TIME_MS = 1_000L
+  private const val MAX_FRAME_SEEK_MS = 30_000L
+  private const val MAX_CONCURRENT_EXTRACTIONS = 4
+  private const val PRUNE_EVERY_N_WRITES = 32
+
+  private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val extractionSemaphore = Semaphore(MAX_CONCURRENT_EXTRACTIONS)
+  private val metaWriteCount = AtomicInteger(0)
+  private val thumbWriteCount = AtomicInteger(0)
 
   private val cacheJson = Json {
     ignoreUnknownKeys = true
@@ -135,9 +159,19 @@ object MediaMetadataEngine {
   )
 
   private val metadataCache = ConcurrentHashMap<String, CachedEntry>()
+  private val latestThumbKeyByUri = ConcurrentHashMap<String, String>()
+  private val ongoingThumbOps = ConcurrentHashMap<String, Deferred<Bitmap?>>()
+  private val ongoingMetaOps = ConcurrentHashMap<String, Deferred<MediaMetadataSnapshot>>()
+  private val useMediaStoreForVideo = ConcurrentHashMap<String, Boolean>()
 
   private val thumbnailCache = object : LruCache<String, Bitmap>(MAX_THUMBNAIL_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
+
+    override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
+      if (newValue == null) {
+        latestThumbKeyByUri.remove(key.substringBefore('|'), key)
+      }
+    }
   }
 
   private val bit12NameRegex = Regex("""(?:^|[\s._\-\[\(])12[\s._-]?bit(?=$|[\s._\-\]\)])""", RegexOption.IGNORE_CASE)
@@ -169,14 +203,56 @@ object MediaMetadataEngine {
     }
   }
 
-  fun getCachedThumbnail(uri: Uri): Bitmap? = thumbnailCache.get(uri.toString())
+  fun getCachedThumbnail(uri: Uri): Bitmap? {
+    val uriStr = uri.toString()
+    val lastKey = latestThumbKeyByUri[uriStr]
+    if (lastKey != null) {
+      thumbnailCache.get(lastKey)?.let { return it }
+    }
+    return thumbnailCache.get(uriStr)
+  }
+
+  fun getCachedThumbnail(
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    targetWidthPx: Int = DEFAULT_THUMBNAIL_WIDTH_PX,
+  ): Bitmap? = thumbnailCache.get(thumbMemoryKey(uri, sizeBytes, dateModifiedMs, targetWidthPx))
 
   fun clearCaches(context: Context? = null) {
     metadataCache.clear()
     thumbnailCache.evictAll()
+    latestThumbKeyByUri.clear()
+    useMediaStoreForVideo.clear()
+    metaWriteCount.set(0)
+    thumbWriteCount.set(0)
     if (context != null) {
       runCatching { File(context.cacheDir, DISK_THUMB_DIR).deleteRecursively() }
       runCatching { File(context.cacheDir, DISK_META_DIR).deleteRecursively() }
+    }
+  }
+
+  suspend fun warmMemoryMetadataFromDisk(
+    context: Context,
+    items: List<MediaVideoItem>,
+  ): List<MediaVideoItem> = withContext(Dispatchers.IO) {
+    val appContext = context.applicationContext
+    items.map { item ->
+      if (item.isMetadataEnriched) return@map item
+      getCachedMetadata(item.uri, item.sizeBytes, item.dateModifiedMs)?.let { memSnapshot ->
+        return@map mergeSnapshot(item, memSnapshot)
+      }
+      val diskSnapshot = readDiskMetadata(appContext, item.uri, item.sizeBytes, item.dateModifiedMs)
+      if (diskSnapshot != null) {
+        metadataCache[item.uri.toString()] = CachedEntry(
+          sizeBytes = item.sizeBytes,
+          dateModifiedMs = item.dateModifiedMs,
+          snapshot = diskSnapshot,
+        )
+        mergeSnapshot(item, diskSnapshot)
+      } else {
+        item
+      }
     }
   }
 
@@ -199,6 +275,9 @@ object MediaMetadataEngine {
       subtitleCount = maxOf(info.subtitleCount, item.subtitleCount),
       badges = if (snapshot.badges.isNotEmpty()) snapshot.badges else item.badges,
       isMetadataEnriched = true,
+      maxCll = info.maxCll ?: item.maxCll,
+      maxFall = info.maxFall ?: item.maxFall,
+      subtitleCodecs = info.subtitleCodecs ?: item.subtitleCodecs,
     )
   }
 
@@ -215,13 +294,57 @@ object MediaMetadataEngine {
     fullPath: String? = null,
   ): MediaMetadataSnapshot = withContext(Dispatchers.IO) {
     getCachedMetadata(uri, sizeBytes, dateModifiedMs)?.let { return@withContext it }
+
+    val appContext = context.applicationContext
+    val opKey = "$uri|$sizeBytes|$dateModifiedMs"
+    val deferred = ongoingMetaOps[opKey] ?: run {
+      val created = engineScope.async(start = CoroutineStart.LAZY) {
+        extractMetadataInternal(
+          context = appContext,
+          uri = uri,
+          displayName = displayName,
+          extension = extension,
+          fallbackWidth = fallbackWidth,
+          fallbackHeight = fallbackHeight,
+          fallbackDurationMs = fallbackDurationMs,
+          sizeBytes = sizeBytes,
+          dateModifiedMs = dateModifiedMs,
+          fullPath = fullPath,
+        )
+      }
+      val existing = ongoingMetaOps.putIfAbsent(opKey, created)
+      if (existing != null) {
+        created.cancel()
+        existing
+      } else {
+        created.invokeOnCompletion { ongoingMetaOps.remove(opKey, created) }
+        created.start()
+        created
+      }
+    }
+    deferred.await()
+  }
+
+  private suspend fun extractMetadataInternal(
+    context: Context,
+    uri: Uri,
+    displayName: String,
+    extension: String,
+    fallbackWidth: Int,
+    fallbackHeight: Int,
+    fallbackDurationMs: Long,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    fullPath: String?,
+  ): MediaMetadataSnapshot {
+    getCachedMetadata(uri, sizeBytes, dateModifiedMs)?.let { return it }
     readDiskMetadata(context, uri, sizeBytes, dateModifiedMs)?.let { diskSnapshot ->
       metadataCache[uri.toString()] = CachedEntry(
         sizeBytes = sizeBytes,
         dateModifiedMs = dateModifiedMs,
         snapshot = diskSnapshot,
       )
-      return@withContext diskSnapshot
+      return diskSnapshot
     }
 
     val isLocalUri = isLocalScheme(uri)
@@ -241,95 +364,108 @@ object MediaMetadataEngine {
     var bitDepth = 0
     var hdrFormat: String? = null
     var subtitleCount = 0
+    var maxCll: Int? = null
+    var maxFall: Int? = null
+    var subtitleCodecs: String? = null
+    val extractorSubtitleCodecs = linkedSetOf<String>()
 
     if (isLocalUri) {
-      // 1. MediaMetadataRetriever pass
-      val retriever = MediaMetadataRetriever()
-      try {
-        retriever.setDataSource(context, uri)
-        if (width <= 0) {
-          width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+      extractionSemaphore.withPermit {
+        // 1. MediaMetadataRetriever pass
+        val retriever = MediaMetadataRetriever()
+        try {
+          retriever.setDataSource(context, uri)
+          if (width <= 0) {
+            width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+          }
+          if (height <= 0) {
+            height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+          }
+          rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+          if (durationMs <= 0L) {
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+          }
+          totalBitrateBps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
+          val captureFps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+            ?.toFloatOrNull() ?: 0f
+          if (captureFps > 0f) frameRate = captureFps
+        } catch (_: Exception) {
+          // Ignore unreadable formats; fall back to MediaExtractor / MediaInfo / filename tags
+        } finally {
+          runCatching { retriever.release() }
         }
-        if (height <= 0) {
-          height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-        }
-        rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        if (durationMs <= 0L) {
-          durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        }
-        totalBitrateBps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
-        val captureFps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
-          ?.toFloatOrNull() ?: 0f
-        if (captureFps > 0f) frameRate = captureFps
-      } catch (_: Exception) {
-        // Ignore unreadable formats; fall back to MediaExtractor / MediaInfo / filename tags
-      } finally {
-        runCatching { retriever.release() }
-      }
 
-      // 2. MediaExtractor pass for exact codec, frame rate, HDR transfer/profile, audio, and subtitle tracks
-      val extractor = MediaExtractor()
-      try {
-        extractor.setDataSource(context, uri, null)
-        var foundVideo = false
-        var foundAudio = false
-        for (i in 0 until extractor.trackCount) {
-          val format = extractor.getTrackFormat(i)
-          val mime = format.safeString(MediaFormat.KEY_MIME)?.lowercase(Locale.US) ?: continue
-          when {
-            mime.startsWith("video/") && !foundVideo -> {
-              foundVideo = true
-              videoCodec = CodecBadgeParser.normalizeVideoCodec(mime) ?: mime.removePrefix("video/").uppercase(Locale.US)
-              val fmtWidth = format.safeInt(MediaFormat.KEY_WIDTH)
-              val fmtHeight = format.safeInt(MediaFormat.KEY_HEIGHT)
-              if (fmtWidth > 0) width = fmtWidth
-              if (fmtHeight > 0) height = fmtHeight
+        // 2. MediaExtractor pass for exact codec, frame rate, HDR transfer/profile, audio, and subtitle tracks
+        val extractor = MediaExtractor()
+        try {
+          extractor.setDataSource(context, uri, null)
+          var foundVideo = false
+          var foundAudio = false
+          for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.safeString(MediaFormat.KEY_MIME)?.lowercase(Locale.US) ?: continue
+            when {
+              mime.startsWith("video/") && !foundVideo -> {
+                foundVideo = true
+                videoCodec = CodecBadgeParser.normalizeVideoCodec(mime) ?: mime.removePrefix("video/").uppercase(Locale.US)
+                val fmtWidth = format.safeInt(MediaFormat.KEY_WIDTH)
+                val fmtHeight = format.safeInt(MediaFormat.KEY_HEIGHT)
+                if (fmtWidth > 0) width = fmtWidth
+                if (fmtHeight > 0) height = fmtHeight
 
-              val fmtFps = format.safeFrameRate()
-              if (fmtFps > 0f) frameRate = fmtFps
+                val fmtFps = format.safeFrameRate()
+                if (fmtFps > 0f) frameRate = fmtFps
 
-              val fmtBitrate = format.safeLong(MediaFormat.KEY_BIT_RATE)
-              if (fmtBitrate > 0L) videoBitrateBps = fmtBitrate
+                val fmtBitrate = format.safeLong(MediaFormat.KEY_BIT_RATE)
+                if (fmtBitrate > 0L) videoBitrateBps = fmtBitrate
 
-              if (durationMs <= 0L) {
-                val durUs = format.safeLong(MediaFormat.KEY_DURATION)
-                if (durUs > 0L) durationMs = durUs / 1_000L
+                if (durationMs <= 0L) {
+                  val durUs = format.safeLong(MediaFormat.KEY_DURATION)
+                  if (durUs > 0L) durationMs = durUs / 1_000L
+                }
+
+                val detectedHdrAndDepth = detectHdrAndBitDepth(mime, format)
+                if (detectedHdrAndDepth.first != null) hdrFormat = detectedHdrAndDepth.first
+                if (detectedHdrAndDepth.second > 0) bitDepth = detectedHdrAndDepth.second
               }
 
-              val detectedHdrAndDepth = detectHdrAndBitDepth(mime, format)
-              if (detectedHdrAndDepth.first != null) hdrFormat = detectedHdrAndDepth.first
-              if (detectedHdrAndDepth.second > 0) bitDepth = detectedHdrAndDepth.second
-            }
+              mime.startsWith("audio/") && !foundAudio -> {
+                foundAudio = true
+                audioCodec = CodecBadgeParser.normalizeAudioCodec(mime) ?: mime.removePrefix("audio/").uppercase(Locale.US)
+                audioFormatHint = mime
+                audioChannels = format.safeInt(MediaFormat.KEY_CHANNEL_COUNT)
+                audioSampleRateHz = format.safeInt(MediaFormat.KEY_SAMPLE_RATE)
+                audioBitrateBps = format.safeLong(MediaFormat.KEY_BIT_RATE)
+              }
 
-            mime.startsWith("audio/") && !foundAudio -> {
-              foundAudio = true
-              audioCodec = CodecBadgeParser.normalizeAudioCodec(mime) ?: mime.removePrefix("audio/").uppercase(Locale.US)
-              audioFormatHint = mime
-              audioChannels = format.safeInt(MediaFormat.KEY_CHANNEL_COUNT)
-              audioSampleRateHz = format.safeInt(MediaFormat.KEY_SAMPLE_RATE)
-              audioBitrateBps = format.safeLong(MediaFormat.KEY_BIT_RATE)
-            }
-
-            isSubtitleMime(mime) -> {
-              subtitleCount += 1
+              isSubtitleMime(mime) -> {
+                subtitleCount += 1
+                extractorSubtitleCodecs += shortSubtitleCodec(mime)
+              }
             }
           }
+        } catch (_: Exception) {
+          // Containers like certain MKV/AVI/FLV variants may fail in MediaExtractor; handled below.
+        } finally {
+          runCatching { extractor.release() }
         }
-      } catch (_: Exception) {
-        // Containers like certain MKV/AVI/FLV variants may fail in MediaExtractor; handled below.
-      } finally {
-        runCatching { extractor.release() }
-      }
 
-      // 3. Optional MediaInfoLib reflective pass for MKV/BluRay/Dolby Vision/TrueHD/Atmos/bit depth accuracy
-      val readablePath = fullPath?.takeIf { path -> runCatching { File(path).canRead() }.getOrDefault(false) }
-        ?: uri.takeIf { it.scheme == "file" }?.path?.takeIf { path ->
-          runCatching { File(path).canRead() }.getOrDefault(false)
+        // 3. Direct MediaInfoLib pass for MKV/BluRay/Dolby Vision/TrueHD/Atmos/MaxCLL/bit depth accuracy
+        val readablePath = fullPath?.takeIf { path -> runCatching { File(path).canRead() }.getOrDefault(false) }
+          ?: uri.takeIf { it.scheme == "file" }?.path?.takeIf { path ->
+            runCatching { File(path).canRead() }.getOrDefault(false)
+          }
+        val mediaInfoResult = if (readablePath != null) {
+          MediaInfoReader.readPath(readablePath)
+        } else if (uri.scheme == "content") {
+          MediaInfoReader.readContentUri(context, uri, displayName)
+        } else {
+          null
         }
-      if (readablePath != null) {
-        MediaInfoReflectiveReader.read(readablePath)?.let { mi ->
+        mediaInfoResult?.let { mi ->
           if (mi.width > 0) width = mi.width
           if (mi.height > 0) height = mi.height
+          if (mi.rotation != 0) rotation = mi.rotation
           if (mi.durationMs > 0L) durationMs = mi.durationMs
           if (mi.frameRate > 0f) frameRate = mi.frameRate
           if (mi.videoBitrateBps > 0L) videoBitrateBps = mi.videoBitrateBps
@@ -347,8 +483,15 @@ object MediaMetadataEngine {
           if (mi.bitDepth > 0) bitDepth = mi.bitDepth
           if (!mi.hdrFormat.isNullOrBlank()) hdrFormat = mi.hdrFormat
           if (mi.subtitleCount > subtitleCount) subtitleCount = mi.subtitleCount
+          if (mi.maxCll != null) maxCll = mi.maxCll
+          if (mi.maxFall != null) maxFall = mi.maxFall
+          if (!mi.subtitleCodecs.isNullOrBlank()) subtitleCodecs = mi.subtitleCodecs
         }
       }
+    }
+
+    if (subtitleCodecs.isNullOrBlank() && extractorSubtitleCodecs.isNotEmpty()) {
+      subtitleCodecs = extractorSubtitleCodecs.joinToString(", ")
     }
 
     // Apply rotation swap if portrait-rotated video reports landscape raw dimensions
@@ -398,6 +541,9 @@ object MediaMetadataEngine {
       subtitleCount = subtitleCount,
       durationMs = durationMs,
       rotation = rotation,
+      maxCll = maxCll,
+      maxFall = maxFall,
+      subtitleCodecs = subtitleCodecs,
     )
     val snapshot = MediaMetadataSnapshot(
       info = info,
@@ -409,7 +555,7 @@ object MediaMetadataEngine {
       snapshot = snapshot,
     )
     writeDiskMetadata(context, uri, sizeBytes, dateModifiedMs, snapshot)
-    snapshot
+    return snapshot
   }
 
   suspend fun extractThumbnail(
@@ -420,54 +566,134 @@ object MediaMetadataEngine {
     sizeBytes: Long = 0L,
     dateModifiedMs: Long = 0L,
   ): Bitmap? = withContext(Dispatchers.IO) {
-    val key = uri.toString()
-    thumbnailCache.get(key)?.let { return@withContext it }
+    val memKey = thumbMemoryKey(uri, sizeBytes, dateModifiedMs, targetWidthPx)
+    thumbnailCache.get(memKey)?.let { return@withContext it }
     if (!isLocalScheme(uri)) return@withContext null
 
+    val appContext = context.applicationContext
+    val deferred = ongoingThumbOps[memKey] ?: run {
+      val created = engineScope.async(start = CoroutineStart.LAZY) {
+        extractThumbnailInternal(
+          context = appContext,
+          uri = uri,
+          memKey = memKey,
+          durationMs = durationMs,
+          targetWidthPx = targetWidthPx,
+          sizeBytes = sizeBytes,
+          dateModifiedMs = dateModifiedMs,
+        )
+      }
+      val existing = ongoingThumbOps.putIfAbsent(memKey, created)
+      if (existing != null) {
+        created.cancel()
+        existing
+      } else {
+        created.invokeOnCompletion { ongoingThumbOps.remove(memKey, created) }
+        created.start()
+        created
+      }
+    }
+    deferred.await()
+  }
+
+  private suspend fun extractThumbnailInternal(
+    context: Context,
+    uri: Uri,
+    memKey: String,
+    durationMs: Long,
+    targetWidthPx: Int,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+  ): Bitmap? {
+    thumbnailCache.get(memKey)?.let { return it }
+
     readDiskThumbnail(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)?.let { diskBmp ->
-      thumbnailCache.put(key, diskBmp)
-      return@withContext diskBmp
+      cacheThumbnail(uri, memKey, diskBmp)
+      return diskBmp
     }
 
-    val retriever = MediaMetadataRetriever()
-    val bitmap = try {
-      retriever.setDataSource(context, uri)
-      val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-      val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-      val effectiveDur = durationMs.takeIf { it > 0L }
-        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        ?: 0L
+    val uriStr = uri.toString()
+    val dstW = targetWidthPx.coerceAtLeast(160)
+    val defaultDstH = (dstW * 9f / 16f).roundToInt().coerceAtLeast(90)
 
-      // Grab ~15% into the video to avoid black intro frames.
-      val frameMs = if (effectiveDur > MIN_FRAME_TIME_MS * 2) {
-        (effectiveDur * 0.15).toLong().coerceIn(MIN_FRAME_TIME_MS, effectiveDur - MIN_FRAME_TIME_MS)
-      } else {
-        0L
-      }
-      val timeUs = frameMs * 1_000L
+    val bitmap = extractionSemaphore.withPermit {
+      var result: Bitmap? = null
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && rawW > 0 && rawH > 0) {
-        val scale = targetWidthPx.toFloat() / rawW.toFloat()
-        val dstW = targetWidthPx.coerceAtLeast(160)
-        val dstH = (rawH * scale).roundToInt().coerceAtLeast(90)
-        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, dstW, dstH)
-          ?: retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, dstW, dstH)
-      } else {
-        val full = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-          ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        full?.let { scaleBitmap(it, targetWidthPx) }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        uri.scheme == "content" &&
+        useMediaStoreForVideo[uriStr] == true
+      ) {
+        result = runCatching {
+          context.contentResolver.loadThumbnail(uri, Size(dstW, defaultDstH), null)
+        }.getOrNull()
       }
-    } catch (_: Exception) {
-      null
-    } finally {
-      runCatching { retriever.release() }
+
+      if (result == null) {
+        var resolvedDstH = defaultDstH
+        val retriever = MediaMetadataRetriever()
+        result = try {
+          retriever.setDataSource(context, uri)
+          val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+          val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+          val effectiveDur = durationMs.takeIf { it > 0L }
+            ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            ?: 0L
+
+          // Grab up to 30s / ~15% into the video to avoid black intro frames while staying fast on long remuxes.
+          val frameMs = if (effectiveDur > MIN_FRAME_TIME_MS * 2) {
+            minOf(MAX_FRAME_SEEK_MS, (effectiveDur * 0.15).toLong())
+              .coerceIn(MIN_FRAME_TIME_MS, effectiveDur - MIN_FRAME_TIME_MS)
+          } else {
+            0L
+          }
+          val timeUs = frameMs * 1_000L
+
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && rawW > 0 && rawH > 0) {
+            val scale = dstW.toFloat() / rawW.toFloat()
+            resolvedDstH = (rawH * scale).roundToInt().coerceAtLeast(90)
+            retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, dstW, resolvedDstH)
+              ?: retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, dstW, resolvedDstH)
+          } else {
+            val full = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+              ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            full?.let { scaleBitmap(it, dstW) }
+          }
+        } catch (_: Exception) {
+          null
+        } finally {
+          runCatching { retriever.release() }
+        }
+
+        if (result == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
+          result = runCatching {
+            context.contentResolver.loadThumbnail(uri, Size(dstW, resolvedDstH), null)
+          }.getOrNull()
+          if (result != null) {
+            useMediaStoreForVideo[uriStr] = true
+          }
+        }
+      }
+
+      result
     }
 
     if (bitmap != null) {
-      thumbnailCache.put(key, bitmap)
+      cacheThumbnail(uri, memKey, bitmap)
       writeDiskThumbnail(context, uri, sizeBytes, dateModifiedMs, targetWidthPx, bitmap)
     }
-    bitmap
+    return bitmap
+  }
+
+  private fun thumbMemoryKey(
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    targetWidthPx: Int,
+  ): String = "$uri|$sizeBytes|$dateModifiedMs|$targetWidthPx"
+
+  private fun cacheThumbnail(uri: Uri, memKey: String, bitmap: Bitmap) {
+    latestThumbKeyByUri[uri.toString()] = memKey
+    thumbnailCache.put(memKey, bitmap)
   }
 
   private fun cacheHash(raw: String): String = runCatching {
@@ -481,9 +707,15 @@ object MediaMetadataEngine {
     }.take(32)
   }.getOrElse { raw.hashCode().toUInt().toString(16) }
 
-  private fun metaCacheFile(context: Context, uri: Uri, sizeBytes: Long, dateModifiedMs: Long): File {
+  private fun metaCacheFile(
+    context: Context,
+    uri: Uri,
+    sizeBytes: Long,
+    dateModifiedMs: Long,
+    createDir: Boolean,
+  ): File {
     val dir = File(context.cacheDir, DISK_META_DIR)
-    if (!dir.exists()) dir.mkdirs()
+    if (createDir && !dir.exists()) dir.mkdirs()
     val name = cacheHash("meta|$uri|$sizeBytes|$dateModifiedMs") + ".json"
     return File(dir, name)
   }
@@ -494,9 +726,10 @@ object MediaMetadataEngine {
     sizeBytes: Long,
     dateModifiedMs: Long,
     targetWidthPx: Int,
+    createDir: Boolean,
   ): File {
     val dir = File(context.cacheDir, DISK_THUMB_DIR)
-    if (!dir.exists()) dir.mkdirs()
+    if (createDir && !dir.exists()) dir.mkdirs()
     val name = cacheHash("thumb|$uri|$sizeBytes|$dateModifiedMs|$targetWidthPx") + ".jpg"
     return File(dir, name)
   }
@@ -507,7 +740,7 @@ object MediaMetadataEngine {
     sizeBytes: Long,
     dateModifiedMs: Long,
   ): MediaMetadataSnapshot? = runCatching {
-    val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs)
+    val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs, createDir = false)
     if (!file.exists() || !file.canRead()) return@runCatching null
     cacheJson.decodeFromString(MediaMetadataSnapshot.serializer(), file.readText())
   }.getOrNull()
@@ -520,9 +753,23 @@ object MediaMetadataEngine {
     snapshot: MediaMetadataSnapshot,
   ) {
     runCatching {
-      val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs)
-      file.writeText(cacheJson.encodeToString(MediaMetadataSnapshot.serializer(), snapshot))
-      pruneDirIfNeeded(file.parentFile, MAX_DISK_META_FILES)
+      val file = metaCacheFile(context, uri, sizeBytes, dateModifiedMs, createDir = true)
+      val tmpFile = File(file.parentFile, "${file.name}.tmp")
+      try {
+        tmpFile.writeText(cacheJson.encodeToString(MediaMetadataSnapshot.serializer(), snapshot))
+        if (!tmpFile.renameTo(file)) {
+          file.delete()
+          if (!tmpFile.renameTo(file)) {
+            tmpFile.delete()
+          }
+        }
+      } catch (t: Throwable) {
+        runCatching { tmpFile.delete() }
+        throw t
+      }
+      if (metaWriteCount.incrementAndGet() % PRUNE_EVERY_N_WRITES == 0) {
+        pruneDirIfNeeded(file.parentFile, MAX_DISK_META_FILES)
+      }
     }
   }
 
@@ -533,9 +780,23 @@ object MediaMetadataEngine {
     dateModifiedMs: Long,
     targetWidthPx: Int,
   ): Bitmap? = runCatching {
-    val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)
+    val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx, createDir = false)
     if (!file.exists() || !file.canRead()) return@runCatching null
-    BitmapFactory.decodeFile(file.absolutePath)
+    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+    val srcW = boundsOpts.outWidth
+    val srcH = boundsOpts.outHeight
+    if (srcW <= 0 || srcH <= 0) return@runCatching null
+    var sampleSize = 1
+    val reqW = targetWidthPx.coerceAtLeast(160)
+    while (srcW / (sampleSize * 2) >= reqW) {
+      sampleSize *= 2
+    }
+    val decodeOpts = BitmapFactory.Options().apply {
+      inPreferredConfig = Bitmap.Config.RGB_565
+      inSampleSize = sampleSize
+    }
+    BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
   }.getOrNull()
 
   private fun writeDiskThumbnail(
@@ -547,17 +808,31 @@ object MediaMetadataEngine {
     bitmap: Bitmap,
   ) {
     runCatching {
-      val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx)
-      FileOutputStream(file).use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+      val file = thumbCacheFile(context, uri, sizeBytes, dateModifiedMs, targetWidthPx, createDir = true)
+      val tmpFile = File(file.parentFile, "${file.name}.tmp")
+      try {
+        FileOutputStream(tmpFile).use { out ->
+          bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        }
+        if (!tmpFile.renameTo(file)) {
+          file.delete()
+          if (!tmpFile.renameTo(file)) {
+            tmpFile.delete()
+          }
+        }
+      } catch (t: Throwable) {
+        runCatching { tmpFile.delete() }
+        throw t
       }
-      pruneDirIfNeeded(file.parentFile, MAX_DISK_THUMB_FILES)
+      if (thumbWriteCount.incrementAndGet() % PRUNE_EVERY_N_WRITES == 0) {
+        pruneDirIfNeeded(file.parentFile, MAX_DISK_THUMB_FILES)
+      }
     }
   }
 
   private fun pruneDirIfNeeded(dir: File?, maxFiles: Int) {
     if (dir == null || !dir.isDirectory) return
-    val files = dir.listFiles() ?: return
+    val files = dir.listFiles { candidate -> candidate.isFile && !candidate.name.endsWith(".tmp") } ?: return
     if (files.size <= maxFiles) return
     files.sortedBy { it.lastModified() }
       .take(files.size - maxFiles)
@@ -776,6 +1051,18 @@ object MediaMetadataEngine {
     mime.contains("vobsub") ||
     mime.contains("cea-")
 
+  private fun shortSubtitleCodec(mime: String): String = when {
+    mime == "application/x-subrip" || mime.contains("subrip") -> "SRT"
+    mime.contains("ssa") || mime.contains("ass") -> "ASS"
+    mime.contains("vtt") -> "VTT"
+    mime.contains("pgs") -> "PGS"
+    mime.contains("vobsub") -> "VobSub"
+    mime.contains("ttml") -> "TTML"
+    mime.contains("cea-608") -> "CEA-608"
+    mime.contains("cea-708") -> "CEA-708"
+    else -> mime.substringAfter('/').uppercase(Locale.US)
+  }
+
   private fun MediaFormat.safeString(key: String): String? =
     if (containsKey(key)) runCatching { getString(key) }.getOrNull() else null
 
@@ -803,83 +1090,121 @@ object MediaMetadataEngine {
  * Direct reader over `io.github.marlboro-advance:mediainfo-android:1.0.2`
  * (`net.mediaarea.mediainfo.lib.MediaInfo` and nested `MediaInfo.Stream`).
  */
-private object MediaInfoReflectiveReader {
+private object MediaInfoReader {
 
-  fun read(path: String): MediaMetadataInfo? {
+  private val leadingDigitsRegex = Regex("""(\d+)""")
+
+  fun readPath(path: String): MediaMetadataInfo? {
     val mi = runCatching { MediaInfo() }.getOrNull() ?: return null
-    return try {
-      mi.Open(path)
+    return readFromInstance(mi) { mi.Open(path) }
+  }
 
-      fun getStr(kind: MediaInfo.Stream, param: String): String =
-        runCatching { mi.Get(kind, 0, param).trim() }.getOrDefault("")
-
-      fun getCount(kind: MediaInfo.Stream): Int =
-        runCatching { mi.Count_Get(kind) }.getOrDefault(0)
-
-      fun parseIntLoose(raw: String): Int =
-        raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toInt() ?: 0
-
-      fun parseLongLoose(raw: String): Long =
-        raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toLong() ?: 0L
-
-      val width = parseIntLoose(getStr(MediaInfo.Stream.Video, "Width"))
-      val height = parseIntLoose(getStr(MediaInfo.Stream.Video, "Height"))
-      val frameRate = getStr(MediaInfo.Stream.Video, "FrameRate")
-        .substringBefore('/')
-        .replace(" ", "")
-        .toFloatOrNull() ?: 0f
-      val videoBitrate = parseLongLoose(getStr(MediaInfo.Stream.Video, "BitRate"))
-      val bitDepth = parseIntLoose(getStr(MediaInfo.Stream.Video, "BitDepth"))
-      val videoFormat = getStr(MediaInfo.Stream.Video, "Format")
-        .ifBlank { getStr(MediaInfo.Stream.Video, "CodecID") }
-      val hdrCommercial = getStr(MediaInfo.Stream.Video, "HDR_Format_Commercial")
-        .ifBlank { getStr(MediaInfo.Stream.Video, "HDR_Format") }
-      val transferCharacteristics = getStr(MediaInfo.Stream.Video, "transfer_characteristics")
-      val hdr = hdrCommercial.ifBlank {
-        when {
-          transferCharacteristics.contains("PQ", ignoreCase = true) ||
-            transferCharacteristics.contains("2084") -> "HDR10"
-          transferCharacteristics.contains("HLG", ignoreCase = true) -> "HLG"
-          else -> ""
-        }
-      }.ifBlank { null }
-
-      val audioFormat = getStr(MediaInfo.Stream.Audio, "Format")
-      val audioCommercial = getStr(MediaInfo.Stream.Audio, "Format_Commercial_IfAny")
-      val audioAdditional = getStr(MediaInfo.Stream.Audio, "Format_AdditionalFeatures")
-      val audioHint = listOf(audioFormat, audioCommercial, audioAdditional)
-        .filter { it.isNotBlank() }
-        .joinToString(" ")
-      val audioChannels = parseIntLoose(getStr(MediaInfo.Stream.Audio, "Channel(s)"))
-      val audioBitrate = parseLongLoose(getStr(MediaInfo.Stream.Audio, "BitRate"))
-      val audioSampleRate = parseIntLoose(getStr(MediaInfo.Stream.Audio, "SamplingRate"))
-
-      val overallBitrate = parseLongLoose(getStr(MediaInfo.Stream.General, "OverallBitRate"))
-      val durationMs = parseLongLoose(getStr(MediaInfo.Stream.General, "Duration"))
-      val textCount = getCount(MediaInfo.Stream.Text)
-
-      MediaMetadataInfo(
-        width = width,
-        height = height,
-        frameRate = frameRate,
-        videoBitrateBps = videoBitrate,
-        audioBitrateBps = audioBitrate,
-        totalBitrateBps = overallBitrate,
-        videoCodec = audioVideoFallback(videoFormat),
-        audioCodec = audioVideoFallback(audioCommercial.ifBlank { audioFormat }),
-        audioChannels = audioChannels,
-        audioSampleRateHz = audioSampleRate,
-        audioFormatHint = audioHint,
-        bitDepth = bitDepth,
-        hdrFormat = hdr,
-        subtitleCount = textCount,
-        durationMs = durationMs,
-      )
-    } catch (_: Throwable) {
-      null
-    } finally {
-      runCatching { mi.Close() }
+  fun readContentUri(context: Context, uri: Uri, displayName: String): MediaMetadataInfo? {
+    val fd = runCatching {
+      context.contentResolver.openFileDescriptor(uri, "r")?.detachFd()
+    }.getOrNull() ?: return null
+    val mi = runCatching { MediaInfo() }.getOrNull()
+    if (mi == null) {
+      runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+      return null
     }
+    return readFromInstance(mi) {
+      mi.Open(fd, displayName.ifBlank { uri.lastPathSegment ?: "video" })
+    }
+  }
+
+  private fun readFromInstance(
+    mi: MediaInfo,
+    openBlock: () -> Unit,
+  ): MediaMetadataInfo? = try {
+    openBlock()
+
+    fun getStr(kind: MediaInfo.Stream, param: String, index: Int = 0): String =
+      runCatching { mi.Get(kind, index, param).trim() }.getOrDefault("")
+
+    fun getCount(kind: MediaInfo.Stream): Int =
+      runCatching { mi.Count_Get(kind) }.getOrDefault(0)
+
+    fun parseIntLoose(raw: String): Int =
+      raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toInt() ?: 0
+
+    fun parseLongLoose(raw: String): Long =
+      raw.substringBefore('/').replace(" ", "").toDoubleOrNull()?.toLong() ?: 0L
+
+    fun parseLeadingPositiveInt(raw: String): Int? =
+      leadingDigitsRegex.find(raw)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+
+    val width = parseIntLoose(getStr(MediaInfo.Stream.Video, "Width"))
+    val height = parseIntLoose(getStr(MediaInfo.Stream.Video, "Height"))
+    val rotation = parseIntLoose(getStr(MediaInfo.Stream.Video, "Rotation"))
+    val frameRate = getStr(MediaInfo.Stream.Video, "FrameRate")
+      .substringBefore('/')
+      .replace(" ", "")
+      .toFloatOrNull() ?: 0f
+    val videoBitrate = parseLongLoose(getStr(MediaInfo.Stream.Video, "BitRate"))
+    val bitDepth = parseIntLoose(getStr(MediaInfo.Stream.Video, "BitDepth"))
+    val videoFormat = getStr(MediaInfo.Stream.Video, "Format")
+      .ifBlank { getStr(MediaInfo.Stream.Video, "CodecID") }
+    val hdrCommercial = getStr(MediaInfo.Stream.Video, "HDR_Format_Commercial")
+      .ifBlank { getStr(MediaInfo.Stream.Video, "HDR_Format") }
+    val transferCharacteristics = getStr(MediaInfo.Stream.Video, "transfer_characteristics")
+    val hdr = hdrCommercial.ifBlank {
+      when {
+        transferCharacteristics.contains("PQ", ignoreCase = true) ||
+          transferCharacteristics.contains("2084") -> "HDR10"
+        transferCharacteristics.contains("HLG", ignoreCase = true) -> "HLG"
+        else -> ""
+      }
+    }.ifBlank { null }
+    val maxCll = parseLeadingPositiveInt(getStr(MediaInfo.Stream.Video, "MaxCLL"))
+    val maxFall = parseLeadingPositiveInt(getStr(MediaInfo.Stream.Video, "MaxFALL"))
+
+    val audioFormat = getStr(MediaInfo.Stream.Audio, "Format")
+    val audioCommercial = getStr(MediaInfo.Stream.Audio, "Format_Commercial_IfAny")
+    val audioAdditional = getStr(MediaInfo.Stream.Audio, "Format_AdditionalFeatures")
+    val audioHint = listOf(audioFormat, audioCommercial, audioAdditional)
+      .filter { it.isNotBlank() }
+      .joinToString(" ")
+    val audioChannels = parseIntLoose(getStr(MediaInfo.Stream.Audio, "Channel(s)"))
+    val audioBitrate = parseLongLoose(getStr(MediaInfo.Stream.Audio, "BitRate"))
+    val audioSampleRate = parseIntLoose(getStr(MediaInfo.Stream.Audio, "SamplingRate"))
+
+    val overallBitrate = parseLongLoose(getStr(MediaInfo.Stream.General, "OverallBitRate"))
+    val durationMs = parseLongLoose(getStr(MediaInfo.Stream.General, "Duration"))
+    val textCount = getCount(MediaInfo.Stream.Text)
+    val textCodecs = buildList {
+      for (i in 0 until textCount) {
+        val codec = getStr(MediaInfo.Stream.Text, "Format", i)
+          .ifBlank { getStr(MediaInfo.Stream.Text, "CodecID", i) }
+        if (codec.isNotBlank() && codec !in this) add(codec)
+      }
+    }.joinToString(", ").ifBlank { null }
+
+    MediaMetadataInfo(
+      width = width,
+      height = height,
+      frameRate = frameRate,
+      videoBitrateBps = videoBitrate,
+      audioBitrateBps = audioBitrate,
+      totalBitrateBps = overallBitrate,
+      videoCodec = audioVideoFallback(videoFormat),
+      audioCodec = audioVideoFallback(audioCommercial.ifBlank { audioFormat }),
+      audioChannels = audioChannels,
+      audioSampleRateHz = audioSampleRate,
+      audioFormatHint = audioHint,
+      bitDepth = bitDepth,
+      hdrFormat = hdr,
+      subtitleCount = textCount,
+      durationMs = durationMs,
+      rotation = rotation,
+      maxCll = maxCll,
+      maxFall = maxFall,
+      subtitleCodecs = textCodecs,
+    )
+  } catch (_: Throwable) {
+    null
+  } finally {
+    runCatching { mi.Close() }
   }
 
   private fun audioVideoFallback(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }

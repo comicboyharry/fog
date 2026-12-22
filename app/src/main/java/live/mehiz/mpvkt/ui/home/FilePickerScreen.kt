@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,7 @@ import androidx.core.net.toUri
 import com.github.k1rakishou.fsaf.file.AbstractFile
 import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import live.mehiz.mpvkt.App
@@ -68,12 +71,20 @@ import kotlin.math.abs
 @Serializable
 data class FilePickerScreen(val uri: String) : Screen {
 
+  private sealed interface NavigationResult {
+    data class Play(val path: String) : NavigationResult
+    data class PlayWithSubs(val path: String, val subtitlePaths: List<String>) : NavigationResult
+    data class OpenDir(val path: String) : NavigationResult
+  }
+
   @Composable
   override fun Content() {
     val backstack = LocalBackStack.current
     val fileManager = App.graph.fileManager
     val context = LocalContext.current
     val subtitlesPreferences = App.graph.subtitlesPreferences
+    val coroutineScope = rememberCoroutineScope()
+    val directory = remember(uri) { fileManager.fromUri(uri.toUri()) }
     Scaffold(
       topBar = {
         TopAppBar(
@@ -90,33 +101,56 @@ data class FilePickerScreen(val uri: String) : Screen {
         )
       },
     ) { paddingValues ->
+      if (directory == null) {
+        LaunchedEffect(uri) {
+          backstack.removeLastOrNull()
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues),
+        )
+        return@Scaffold
+      }
       FilePicker(
-        directory = fileManager.fromUri(uri.toUri())!!,
+        directory = directory,
         onNavigate = { newFile ->
-          if (fileManager.isFile(newFile)) {
-            if (subtitlesPreferences.autoLoadExternal.get()) {
-              val videoNameWithoutExt = fileManager.getName(newFile).substringBeforeLast(".")
-              val parentDir = fileManager.fromUri(uri.toUri())!!
-              val subtitleExtensions = setOf("srt", "ass", "ssa", "vtt", "sub")
-              val subtitlePaths = fileManager.listFiles(parentDir).filter { potentialSubFile ->
-                if (fileManager.isDirectory(potentialSubFile)) {
-                  false
+          coroutineScope.launch {
+            val result = withContext(Dispatchers.IO) {
+              if (fileManager.isFile(newFile)) {
+                if (subtitlesPreferences.autoLoadExternal.get()) {
+                  val videoNameWithoutExt = fileManager.getName(newFile).substringBeforeLast(".")
+                  val parentDir = fileManager.fromUri(uri.toUri())
+                  val subtitleExtensions = setOf("srt", "ass", "ssa", "vtt", "sub")
+                  val subtitlePaths = if (parentDir != null) {
+                    fileManager.listFiles(parentDir).filter { potentialSubFile ->
+                      if (fileManager.isDirectory(potentialSubFile)) {
+                        false
+                      } else {
+                        val subFileName = fileManager.getName(potentialSubFile)
+                        val subFileNameWithoutExt = subFileName.substringBeforeLast('.')
+                        val subFileExt = subFileName.substringAfterLast('.').lowercase()
+                        // Matching rule: File names have the same prefix and the extension is a subtitle format
+                        subFileNameWithoutExt.startsWith(videoNameWithoutExt) && subFileExt in subtitleExtensions
+                      }
+                    }.map { it.getFullPath() }
+                  } else {
+                    emptyList()
+                  }
+                  NavigationResult.PlayWithSubs(newFile.getFullPath(), subtitlePaths)
                 } else {
-                  val subFileName = fileManager.getName(potentialSubFile)
-                  val subFileNameWithoutExt = subFileName.substringBeforeLast('.')
-                  val subFileExt = subFileName.substringAfterLast('.').lowercase()
-                  // Matching rule: File names have the same prefix and the extension is a subtitle format
-                  subFileNameWithoutExt.startsWith(videoNameWithoutExt) && subFileExt in subtitleExtensions
+                  NavigationResult.Play(newFile.getFullPath())
                 }
-              }.map { it.getFullPath() }
-
-              playFileWithSubtitles(newFile.getFullPath(), subtitlePaths, context)
-            } else {
-              HomeScreen.playFile(newFile.getFullPath(), context)
+              } else {
+                NavigationResult.OpenDir(newFile.getFullPath())
+              }
             }
-            return@FilePicker
+            when (result) {
+              is NavigationResult.PlayWithSubs -> playFileWithSubtitles(result.path, result.subtitlePaths, context)
+              is NavigationResult.Play -> HomeScreen.playFile(result.path, context)
+              is NavigationResult.OpenDir -> backstack.add(FilePickerScreen(result.path))
+            }
           }
-          backstack.add(FilePickerScreen(newFile.getFullPath()))
         },
         modifier = Modifier
           .fillMaxSize()
@@ -211,15 +245,16 @@ data class FilePickerScreen(val uri: String) : Screen {
   ) {
     var size: String? by remember { mutableStateOf(null) }
     var time: String? by remember { mutableStateOf(null) }
-    LaunchedEffect(Unit) {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    LaunchedEffect(lastModified, length, isDirectory) {
+      time = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         lastModified?.let {
-          time = Instant.ofEpochMilli(lastModified).atZone(ZoneId.systemDefault())
+          Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm:ss"))
         }
+      } else {
+        null
       }
-      if (isDirectory) return@LaunchedEffect
-      length?.let { size = it.asHumanReadableByteCountBin() }
+      size = if (isDirectory) null else length?.asHumanReadableByteCountBin()
     }
     Row(
       modifier = modifier

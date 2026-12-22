@@ -20,7 +20,19 @@ data class CodecBadge(
   val category: BadgeCategory,
 )
 
+@Immutable
+data class CornerBadges(
+  val resolution: String? = null,
+  val hdr: String? = null,
+  val audio: String? = null,
+  val video: String? = null,
+)
+
 object CodecBadgeParser {
+
+  private val cornerHdrPriority = listOf("DV", "HDR10+", "HDR10", "HLG")
+  private val cornerAudioPriority = listOf("Atmos", "TrueHD", "DTS-HD", "DTS", "EAC3", "AC3", "FLAC", "Opus", "AAC")
+  private val cornerVideoPriority = listOf("HEVC", "AV1", "VP9", "H.264")
 
   private val dvRegex = Regex(
     """(?:^|[\s._\-\[\(])(dovi|dv|dolby[\s._-]?vision)(?=$|[\s._\-\]\)])""",
@@ -152,6 +164,23 @@ object CodecBadgeParser {
     }
 
     return badges
+  }
+
+  fun selectCornerMicroBadges(
+    width: Int,
+    height: Int,
+    badges: List<CodecBadge>,
+  ): CornerBadges {
+    val resolution = MediaFormatUtils.formatResolutionShort(width, height).takeIf {
+      it == "8K" || it == "4K" || it == "1440p" || it == "1080p" || it == "720p"
+    }
+    val labels = badges.mapTo(HashSet(badges.size)) { it.label }
+    return CornerBadges(
+      resolution = resolution,
+      hdr = cornerHdrPriority.firstOrNull { it in labels },
+      audio = cornerAudioPriority.firstOrNull { it in labels },
+      video = cornerVideoPriority.firstOrNull { it in labels },
+    )
   }
 
   fun normalizeVideoCodec(raw: String?): String? {

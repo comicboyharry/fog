@@ -24,6 +24,23 @@ object MediaLibraryRepository {
 
   private val subtitleExtensions = setOf("srt", "ass", "ssa", "vtt", "sub", "idx")
   private val storagePrefixRegex = Regex("""^/storage/(?:emulated/\d+|[^/]+)/?""")
+  private val skippedFolderSegments = setOf(".thumbnails", ".trash", ".nomedia")
+
+  fun shouldSkipFolder(path: String): Boolean {
+    if (path.isBlank()) return false
+    val normalized = path.replace('\\', '/').trim('/').lowercase(Locale.US)
+    if (normalized.isEmpty()) return false
+    if (normalized == "android/data" ||
+      normalized.startsWith("android/data/") ||
+      normalized.contains("/android/data/") ||
+      normalized == "android/obb" ||
+      normalized.startsWith("android/obb/") ||
+      normalized.contains("/android/obb/")
+    ) {
+      return true
+    }
+    return normalized.split('/').any { it in skippedFolderSegments }
+  }
 
   suspend fun loadLibrary(context: Context): List<MediaVideoItem> = withContext(Dispatchers.IO) {
     val resolver = context.contentResolver
@@ -52,6 +69,10 @@ object MediaLibraryRepository {
     }.toTypedArray()
 
     val sortOrder = "${MediaStore.Video.Media.DATE_MODIFIED} DESC"
+    val playbackStatesByTitle = runCatching {
+      playbackRepo.getAllPlaybackStates().associateBy { it.mediaTitle }
+    }.getOrDefault(emptyMap())
+    val skipFolderCache = HashMap<String, Boolean>()
     val items = mutableListOf<MediaVideoItem>()
 
     resolver.query(collection, projection, null, null, sortOrder)?.use { cursor ->
@@ -97,6 +118,12 @@ object MediaLibraryRepository {
           fullDataPath = rawData,
           bucketName = bucketName,
         )
+        val shouldSkip = skipFolderCache.getOrPut(normalizedFolderPath) {
+          shouldSkipFolder(normalizedFolderPath) ||
+            (rawData != null && shouldSkipFolder(rawData.substringBeforeLast('/', "")))
+        }
+        if (shouldSkip) continue
+
         val folderName = bucketName?.takeIf { it.isNotBlank() }
           ?: normalizedFolderPath.substringAfterLast('/').ifBlank { "Internal storage" }
 
@@ -104,12 +131,10 @@ object MediaLibraryRepository {
         val parsed = MediaFilenameParser.parse(displayName)
 
         // Merge saved playback progress (PlaybackStateEntity.lastPosition is in seconds).
-        val savedState = runCatching {
-          playbackRepo.getVideoDataByTitle(displayName)
-            ?: uri.lastPathSegment?.substringAfterLast('/')?.let { segment ->
-              if (segment != displayName) playbackRepo.getVideoDataByTitle(segment) else null
-            }
-        }.getOrNull()
+        val savedState = playbackStatesByTitle[displayName]
+          ?: uri.lastPathSegment?.substringAfterLast('/')?.let { segment ->
+            if (segment != displayName) playbackStatesByTitle[segment] else null
+          }
         val playedPositionMs = (savedState?.lastPosition ?: 0).toLong().coerceAtLeast(0L) * 1_000L
 
         val baseInfo = MediaMetadataInfo(
@@ -140,16 +165,11 @@ object MediaLibraryRepository {
           isMetadataEnriched = false,
         )
 
-        val cachedSnapshot = MediaMetadataEngine.getCachedMetadata(uri, sizeBytes, dateModifiedMs)
-        items += if (cachedSnapshot != null) {
-          MediaMetadataEngine.mergeSnapshot(baseItem, cachedSnapshot)
-        } else {
-          baseItem
-        }
+        items += baseItem
       }
     }
 
-    items
+    MediaMetadataEngine.warmMemoryMetadataFromDisk(context, items)
   }
 
   fun buildFolders(videos: List<MediaVideoItem>): List<MediaFolder> = videos
