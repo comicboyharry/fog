@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,9 +163,10 @@ data class FilePickerScreen(val uri: String) : Screen {
     val name: String,
     val path: String,
     val isDirectory: Boolean,
-    val lastModified: Long,
-    val length: Long?,
-    val childCount: Int?,
+    // Date/size labels are formatted once on Dispatchers.IO while building the entry,
+    // so rows never run their own LaunchedEffect formatting work.
+    val formattedTime: String?,
+    val formattedSize: String?,
   )
 
   @Composable
@@ -177,6 +177,13 @@ data class FilePickerScreen(val uri: String) : Screen {
 
     LaunchedEffect(directory) {
       entries = withContext(Dispatchers.IO) {
+        // SAF child counts require a full listFiles() per directory; skip them entirely
+        // instead of paying O(dirs) provider round-trips just to render the listing.
+        val dateFormatter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm:ss")
+        } else {
+          null
+        }
         fileManager.listFiles(directory)
           .filterNot {
             (!Utils.MEDIA_EXTENSIONS.contains(fileManager.getName(it).substringAfterLast('.')) &&
@@ -185,14 +192,21 @@ data class FilePickerScreen(val uri: String) : Screen {
           .sortedWith(FilesComparator(fileManager))
           .map { file ->
             val isDir = fileManager.isDirectory(file)
+            val lastModified = fileManager.lastModified(file)
+            val length = if (isDir) null else fileManager.getLength(file)
             FileEntry(
               file = file,
               name = fileManager.getName(file),
               path = file.getFullPath(),
               isDirectory = isDir,
-              lastModified = fileManager.lastModified(file),
-              length = if (!isDir) fileManager.getLength(file) else null,
-              childCount = if (isDir) fileManager.listFiles(file).size else null,
+              formattedTime = if (dateFormatter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Instant.ofEpochMilli(lastModified)
+                  .atZone(ZoneId.systemDefault())
+                  .format(dateFormatter)
+              } else {
+                null
+              },
+              formattedSize = length?.asHumanReadableByteCountBin(),
             )
           }
       }
@@ -203,8 +217,8 @@ data class FilePickerScreen(val uri: String) : Screen {
         FileListing(
           name = "..",
           isDirectory = true,
-          lastModified = null,
-          length = 0L,
+          formattedTime = null,
+          formattedSize = null,
           onClick = { navigator.removeLastOrNull() },
           modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
         )
@@ -217,8 +231,8 @@ data class FilePickerScreen(val uri: String) : Screen {
         FileListing(
           name = entry.name,
           isDirectory = entry.isDirectory,
-          lastModified = entry.lastModified,
-          length = entry.length,
+          formattedTime = entry.formattedTime,
+          formattedSize = entry.formattedSize,
           modifier = Modifier.background(
             if (index % 2 == 1) {
               MaterialTheme.colorScheme.surfaceContainerLow
@@ -226,7 +240,6 @@ data class FilePickerScreen(val uri: String) : Screen {
               MaterialTheme.colorScheme.surfaceContainerHigh
             },
           ),
-          items = entry.childCount,
           onClick = { onNavigate(entry.file) },
         )
       }
@@ -237,25 +250,11 @@ data class FilePickerScreen(val uri: String) : Screen {
   fun FileListing(
     name: String,
     isDirectory: Boolean,
-    lastModified: Long?,
-    length: Long?,
+    formattedTime: String?,
+    formattedSize: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    items: Int? = null,
   ) {
-    var size: String? by remember { mutableStateOf(null) }
-    var time: String? by remember { mutableStateOf(null) }
-    LaunchedEffect(lastModified, length, isDirectory) {
-      time = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        lastModified?.let {
-          Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm:ss"))
-        }
-      } else {
-        null
-      }
-      size = if (isDirectory) null else length?.asHumanReadableByteCountBin()
-    }
     Row(
       modifier = modifier
         .clickable(onClick = onClick)
@@ -277,30 +276,22 @@ data class FilePickerScreen(val uri: String) : Screen {
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
-        if (isDirectory && lastModified == null) return@Column
+        if (isDirectory && formattedTime == null) return@Column
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = time ?: "",
+            text = formattedTime ?: "",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall.tabularNums(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
-          if (size != null || items != null) {
+          if (formattedSize != null) {
             Text(
-              text = if (isDirectory) {
-                pluralStringResource(
-                  id = R.plurals.plural_items,
-                  count = items!!,
-                  items,
-                )
-              } else {
-                size!!
-              },
+              text = formattedSize,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               style = MaterialTheme.typography.bodySmall.tabularNums(),
               maxLines = 1,

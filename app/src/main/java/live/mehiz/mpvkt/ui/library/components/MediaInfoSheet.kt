@@ -17,18 +17,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -72,14 +78,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
-import live.mehiz.mpvkt.ui.theme.FogRadii
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
+import live.mehiz.mpvkt.ui.theme.computeAdaptiveSideSheetWidth
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
 import live.mehiz.mpvkt.utils.media.CodecBadgeParser
@@ -182,6 +190,7 @@ private fun AdaptiveMediaInfoLoading(
 ) {
   val configuration = LocalConfiguration.current
   val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
   BackHandler(onBack = onDismissRequest)
   Box(modifier = modifier.fillMaxSize()) {
     Box(
@@ -197,24 +206,31 @@ private fun AdaptiveMediaInfoLoading(
       modifier = if (isLandscape) {
         Modifier
           .align(Alignment.CenterEnd)
-          .width((configuration.screenWidthDp.dp * 0.36f).coerceIn(280.dp, 400.dp))
-          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+          .width(computeAdaptiveSideSheetWidth(configuration.screenWidthDp.dp))
+          .fillMaxHeight()
       } else {
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
-          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+          .heightIn(max = configuration.screenHeightDp.dp * FogDimensions.BottomSheetMaxHeightFraction)
       },
-      shape = if (isLandscape) {
-        RoundedCornerShape(topStart = FogRadii.Sheet, bottomStart = FogRadii.Sheet)
-      } else {
-        FogShapes.SheetTop
-      },
+      shape = if (isLandscape) FogShapes.SideSheetStart else FogShapes.SheetTop,
       color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
       contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
+        modifier = Modifier
+          .then(
+            if (isLandscape) {
+              Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+                .padding(end = FogDimensions.CurvedEdgeSafety)
+            } else {
+              Modifier
+            },
+          )
+          .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
@@ -239,6 +255,7 @@ private fun AdaptiveMediaInfoContainer(
 ) {
   val configuration = LocalConfiguration.current
   val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
   BackHandler(onBack = onDismissRequest)
   Box(modifier = modifier.fillMaxSize()) {
     Box(
@@ -254,24 +271,32 @@ private fun AdaptiveMediaInfoContainer(
       modifier = if (isLandscape) {
         Modifier
           .align(Alignment.CenterEnd)
-          .width((configuration.screenWidthDp.dp * 0.36f).coerceIn(280.dp, 400.dp))
+          .width(computeAdaptiveSideSheetWidth(configuration.screenWidthDp.dp))
           .fillMaxHeight()
           .padding(vertical = FogSpacing.Small)
       } else {
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
-          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+          .heightIn(max = configuration.screenHeightDp.dp * FogDimensions.BottomSheetMaxHeightFraction)
       },
-      shape = if (isLandscape) {
-        RoundedCornerShape(topStart = FogRadii.Sheet, bottomStart = FogRadii.Sheet)
-      } else {
-        FogShapes.SheetTop
-      },
+      shape = if (isLandscape) FogShapes.SideSheetStart else FogShapes.SheetTop,
       color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
       contentColor = MaterialTheme.colorScheme.onSurface,
-      content = content,
-    )
+    ) {
+      if (isLandscape) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+            .padding(end = FogDimensions.CurvedEdgeSafety),
+        ) {
+          content()
+        }
+      } else {
+        content()
+      }
+    }
   }
 }
 
@@ -414,7 +439,7 @@ fun MediaInfoSheet(
           .fillMaxWidth()
           .aspectRatio(16f / 9f)
           .clip(FogShapes.Thumbnail),
-        badges = enrichedVideo.badges,
+        badges = enrichedVideo.badges.toImmutableList(),
         width = enrichedVideo.width,
         height = enrichedVideo.height,
         videoCodec = enrichedVideo.videoCodec,
@@ -589,39 +614,67 @@ fun MediaInfoSheet(
                 .ifBlank { unknown },
             )
           }
-        },
+        }.toImmutableList(),
       )
 
       if (showFullDetails) {
         // Video Section
         val sdrLabel = stringResource(R.string.media_info_sdr)
+        val maxCll = enrichedVideo.maxCll ?: 0
+        val maxFall = enrichedVideo.maxFall ?: 0
         MetadataSectionCard(
           title = stringResource(R.string.media_info_section_video),
           icon = Icons.Rounded.Videocam,
-          rows = listOf(
-            stringResource(R.string.media_info_resolution) to MediaFormatUtils
-              .formatResolution(enrichedVideo.width, enrichedVideo.height)
-              .ifBlank { unknown },
-            stringResource(R.string.media_info_aspect_ratio) to MediaFormatUtils
-              .formatAspectRatio(enrichedVideo.width, enrichedVideo.height)
-              .ifBlank { unknown },
-            stringResource(R.string.media_info_frame_rate) to MediaFormatUtils
-              .formatFrameRate(enrichedVideo.frameRate)
-              .ifBlank { unknown },
-            stringResource(R.string.media_info_video_codec) to (enrichedVideo.videoCodec ?: unknown),
-            stringResource(R.string.media_info_bit_depth) to if (enrichedVideo.bitDepth > 0) {
-              stringResource(R.string.media_info_bit_depth_value, enrichedVideo.bitDepth)
-            } else {
-              unknown
-            },
-            stringResource(R.string.media_info_hdr_format) to (enrichedVideo.hdrFormat ?: sdrLabel),
-            stringResource(R.string.media_info_video_bitrate) to MediaFormatUtils
-              .formatBitrate(enrichedVideo.videoBitrateBps)
-              .ifBlank { unknown },
-            stringResource(R.string.media_info_total_bitrate) to MediaFormatUtils
-              .formatBitrate(enrichedVideo.totalBitrateBps)
-              .ifBlank { unknown },
-          ),
+          rows = buildList {
+            add(
+              stringResource(R.string.media_info_resolution) to MediaFormatUtils
+                .formatResolution(enrichedVideo.width, enrichedVideo.height)
+                .ifBlank { unknown },
+            )
+            add(
+              stringResource(R.string.media_info_aspect_ratio) to MediaFormatUtils
+                .formatAspectRatio(enrichedVideo.width, enrichedVideo.height)
+                .ifBlank { unknown },
+            )
+            add(
+              stringResource(R.string.media_info_frame_rate) to MediaFormatUtils
+                .formatFrameRate(enrichedVideo.frameRate)
+                .ifBlank { unknown },
+            )
+            add(stringResource(R.string.media_info_video_codec) to (enrichedVideo.videoCodec ?: unknown))
+            add(
+              stringResource(R.string.media_info_bit_depth) to if (enrichedVideo.bitDepth > 0) {
+                stringResource(R.string.media_info_bit_depth_value, enrichedVideo.bitDepth)
+              } else {
+                unknown
+              },
+            )
+            add(stringResource(R.string.media_info_hdr_format) to (enrichedVideo.hdrFormat ?: sdrLabel))
+            when {
+              maxCll > 0 && maxFall > 0 -> add(
+                stringResource(R.string.media_info_max_cll_fall) to
+                  stringResource(R.string.media_info_max_cll_fall_value, maxCll, maxFall),
+              )
+              maxCll > 0 -> add(
+                stringResource(R.string.media_info_max_cll) to
+                  stringResource(R.string.media_info_nits_value, maxCll),
+              )
+              maxFall > 0 -> add(
+                stringResource(R.string.media_info_max_fall) to
+                  stringResource(R.string.media_info_nits_value, maxFall),
+              )
+            }
+            add(
+              stringResource(R.string.media_info_video_bitrate) to MediaFormatUtils
+                .formatBitrate(enrichedVideo.videoBitrateBps)
+                .ifBlank { unknown },
+            )
+            add(
+              stringResource(R.string.media_info_total_bitrate) to MediaFormatUtils
+                .formatBitrate(enrichedVideo.totalBitrateBps)
+                .ifBlank { unknown },
+            )
+          }.toImmutableList(),
         )
 
         // Audio Section
@@ -639,20 +692,25 @@ fun MediaInfoSheet(
             stringResource(R.string.media_info_sample_rate) to MediaFormatUtils
               .formatSampleRate(enrichedVideo.audioSampleRateHz)
               .ifBlank { unknown },
-          ),
+          ).toImmutableList(),
         )
 
         // Subtitles Section
         MetadataSectionCard(
           title = stringResource(R.string.media_info_section_subtitles),
           icon = Icons.Rounded.Subtitles,
-          rows = listOf(
-            stringResource(R.string.media_info_subtitle_tracks) to if (enrichedVideo.subtitleCount > 0) {
-              enrichedVideo.subtitleCount.toString()
-            } else {
-              stringResource(R.string.media_info_none)
-            },
-          ),
+          rows = buildList {
+            add(
+              stringResource(R.string.media_info_subtitle_tracks) to if (enrichedVideo.subtitleCount > 0) {
+                enrichedVideo.subtitleCount.toString()
+              } else {
+                stringResource(R.string.media_info_none)
+              },
+            )
+            enrichedVideo.subtitleCodecs?.takeIf { it.isNotBlank() }?.let { codecs ->
+              add(stringResource(R.string.media_info_subtitle_codecs) to codecs)
+            }
+          }.toImmutableList(),
         )
       }
     }
@@ -680,7 +738,7 @@ fun MediaInfoSheet(
 private fun MetadataSectionCard(
   title: String,
   icon: ImageVector,
-  rows: List<Pair<String, String>>,
+  rows: ImmutableList<Pair<String, String>>,
 ) {
   Surface(
     shape = FogShapes.Card,
