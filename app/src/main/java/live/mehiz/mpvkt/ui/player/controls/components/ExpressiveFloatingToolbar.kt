@@ -42,9 +42,9 @@ import live.mehiz.mpvkt.ui.theme.FogSpacing
 /**
  * Floating pill transport toolbar built with Material 3 1.5.0 [HorizontalFloatingToolbar].
  *
- * Uses theme-coherent container/content colors so both light and dark (including AMOLED) themes
- * maintain crisp contrast, enforces 48dp minimum touch targets on every control, and adapts
- * smoothly from compact portrait to full landscape layouts.
+ * When embedded in the unified zero-duplication bottom bar (`showSideActions = false`), renders
+ * solely the crisp center transport pill: `-10s`, morphing `Play/Pause` (`56×48.dp`), `+10s`, and
+ * optional `FrameBack`/`FrameStep` when paused on wide screens (`>= 560.dp`).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -53,12 +53,12 @@ fun ExpressiveFloatingToolbar(
   onRewindClick: () -> Unit,
   onPlayPauseClick: () -> Unit,
   onForwardClick: () -> Unit,
-  onHdrCalibrationClick: () -> Unit,
-  onSubtitlesClick: () -> Unit,
-  onAudioClick: () -> Unit,
-  onMediaInfoClick: () -> Unit,
-  onLockClick: () -> Unit,
-  onMoreClick: () -> Unit,
+  onHdrCalibrationClick: () -> Unit = {},
+  onSubtitlesClick: () -> Unit = {},
+  onAudioClick: () -> Unit = {},
+  onMediaInfoClick: () -> Unit = {},
+  onLockClick: () -> Unit = {},
+  onMoreClick: () -> Unit = {},
   modifier: Modifier = Modifier,
   expanded: Boolean = true,
   isHdrPassthroughActive: Boolean = false,
@@ -67,12 +67,15 @@ fun ExpressiveFloatingToolbar(
   onMoreLongClick: () -> Unit = {},
   onFrameBackStepClick: () -> Unit = {},
   onFrameStepClick: () -> Unit = {},
+  showFrameStep: Boolean = false,
+  showSideActions: Boolean = false,
 ) {
   val contentColor = MaterialTheme.colorScheme.onSurface
   val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider)
 
   BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-    val isWide = maxWidth >= 520.dp
+    val isWide = maxWidth >= 560.dp
+    val displayFrameStep = paused && (showFrameStep || (showSideActions && isWide))
 
     HorizontalFloatingToolbar(
       expanded = expanded,
@@ -89,7 +92,7 @@ fun ExpressiveFloatingToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
-        if (isWide && paused) {
+        if (displayFrameStep) {
           ControlsButton(
             icon = Icons.Rounded.ChevronLeft,
             title = stringResource(R.string.player_controls_frame_back),
@@ -134,7 +137,7 @@ fun ExpressiveFloatingToolbar(
           onClick = onForwardClick,
         )
 
-        if (isWide && paused) {
+        if (displayFrameStep) {
           ControlsButton(
             icon = Icons.Rounded.ChevronRight,
             title = stringResource(R.string.player_controls_frame_step),
@@ -143,64 +146,66 @@ fun ExpressiveFloatingToolbar(
           )
         }
 
-        VerticalDivider(
-          modifier = Modifier
-            .padding(horizontal = FogSpacing.XSmall)
-            .width(FogDimensions.HairlineBorder)
-            .height(FogSpacing.XLarge),
-          color = dividerColor,
-        )
-
-        ExpressiveMorphToggleButton(
-          checked = isHdrPassthroughActive,
-          onCheckedChange = { onHdrCalibrationClick() },
-          icon = Icons.Rounded.HdrOn,
-          contentDescription = stringResource(R.string.player_controls_hdr_calibration),
-          iconSize = FogDimensions.IconMedium,
-          uncheckedContainerColor = Color.Transparent,
-          checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-          checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-          uncheckedContentColor = contentColor,
-        )
-
-        if (isWide) {
-          ControlsButton(
-            icon = Icons.Rounded.Subtitles,
-            title = null,
-            color = contentColor,
-            onClick = onSubtitlesClick,
-            onLongClick = onSubtitlesLongClick,
+        if (showSideActions) {
+          VerticalDivider(
+            modifier = Modifier
+              .padding(horizontal = FogSpacing.XSmall)
+              .width(FogDimensions.HairlineBorder)
+              .height(FogSpacing.XLarge),
+            color = dividerColor,
           )
-          ControlsButton(
-            icon = Icons.Rounded.Audiotrack,
-            title = null,
-            color = contentColor,
-            onClick = onAudioClick,
-            onLongClick = onAudioLongClick,
-          )
-          ControlsButton(
-            icon = Icons.Rounded.Info,
-            title = stringResource(R.string.player_controls_media_info),
-            color = contentColor,
-            onClick = onMediaInfoClick,
-          )
-        }
 
-        ControlsButton(
-          icon = Icons.Rounded.LockOpen,
-          title = stringResource(R.string.player_controls_lock),
-          color = contentColor,
-          onClick = onLockClick,
-        )
-
-        if (isWide) {
-          ControlsButton(
-            icon = Icons.Rounded.MoreVert,
-            title = null,
-            color = contentColor,
-            onClick = onMoreClick,
-            onLongClick = onMoreLongClick,
+          ExpressiveMorphToggleButton(
+            checked = isHdrPassthroughActive,
+            onCheckedChange = { onHdrCalibrationClick() },
+            icon = Icons.Rounded.HdrOn,
+            contentDescription = stringResource(R.string.player_controls_hdr_calibration),
+            iconSize = FogDimensions.IconMedium,
+            uncheckedContainerColor = Color.Transparent,
+            checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            uncheckedContentColor = contentColor,
           )
+
+          if (isWide) {
+            ControlsButton(
+              icon = Icons.Rounded.Subtitles,
+              title = null,
+              color = contentColor,
+              onClick = onSubtitlesClick,
+              onLongClick = onSubtitlesLongClick,
+            )
+            ControlsButton(
+              icon = Icons.Rounded.Audiotrack,
+              title = null,
+              color = contentColor,
+              onClick = onAudioClick,
+              onLongClick = onAudioLongClick,
+            )
+            ControlsButton(
+              icon = Icons.Rounded.Info,
+              title = stringResource(R.string.player_controls_media_info),
+              color = contentColor,
+              onClick = onMediaInfoClick,
+            )
+          }
+
+          ControlsButton(
+            icon = Icons.Rounded.LockOpen,
+            title = stringResource(R.string.player_controls_lock),
+            color = contentColor,
+            onClick = onLockClick,
+          )
+
+          if (isWide) {
+            ControlsButton(
+              icon = Icons.Rounded.MoreVert,
+              title = null,
+              color = contentColor,
+              onClick = onMoreClick,
+              onLongClick = onMoreLongClick,
+            )
+          }
         }
       }
     }

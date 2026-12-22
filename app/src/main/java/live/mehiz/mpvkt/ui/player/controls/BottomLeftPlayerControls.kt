@@ -3,14 +3,17 @@ package live.mehiz.mpvkt.ui.player.controls
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,8 +24,16 @@ import live.mehiz.mpvkt.ui.player.Sheets
 import live.mehiz.mpvkt.ui.player.controls.components.ControlsButton
 import live.mehiz.mpvkt.ui.player.controls.components.CurrentChapter
 import live.mehiz.mpvkt.ui.player.controls.components.ExpressiveChip
-import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.FogColors
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 
+/**
+ * Bottom-left thumb-reachable cluster inside a slim translucent pill:
+ * Speed chip, Aspect button (wide), Rotate button (wide), and A-B Loop chip (only when active).
+ * Lock lives exclusively in the bottom-right cluster to avoid duplication.
+ */
 @Composable
 fun BottomLeftPlayerControls(
   playbackSpeed: Float,
@@ -35,44 +46,63 @@ fun BottomLeftPlayerControls(
   modifier: Modifier = Modifier,
   abLoopLabel: String? = null,
   onToggleAbLoop: () -> Unit = {},
+  onAspectClick: () -> Unit = {},
+  compact: Boolean = false,
 ) {
   Row(
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
-    ControlsButton(
-      icon = Icons.Default.LockOpen,
-      title = stringResource(R.string.player_controls_lock),
-      onClick = onLockControls,
-    )
-    ControlsButton(
-      icon = Icons.Default.ScreenRotation,
-      onClick = onCycleRotation,
-    )
-    ExpressiveChip(
-      label = stringResource(R.string.player_speed, playbackSpeed),
-      selected = playbackSpeed != 1f,
-      onClick = { onPlaybackSpeedChange(if (playbackSpeed >= 2f) 0.25f else playbackSpeed + 0.25f) },
-      onLongClick = { onOpenSheet(Sheets.PlaybackSpeed) },
-    )
-    AnimatedVisibility(
-      visible = abLoopLabel != null,
-      enter = fadeIn(),
-      exit = fadeOut(),
+    Surface(
+      modifier = Modifier.height(FogDimensions.HudPillHeight),
+      shape = FogShapes.PillFull,
+      color = FogColors.PlayerHudPillContainer,
+      contentColor = FogColors.PlayerContent,
+      border = BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder),
     ) {
-      val label = abLoopLabel ?: return@AnimatedVisibility
-      ExpressiveChip(
-        label = label,
-        icon = Icons.Rounded.Repeat,
-        selected = true,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        onClick = onToggleAbLoop,
-      )
+      Row(
+        modifier = Modifier.padding(horizontal = FogSpacing.XSmall),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.None),
+      ) {
+        ExpressiveChip(
+          label = stringResource(R.string.player_speed, playbackSpeed),
+          selected = playbackSpeed != 1f,
+          onClick = { onPlaybackSpeedChange(if (playbackSpeed >= 2f) 0.25f else playbackSpeed + 0.25f) },
+          onLongClick = { onOpenSheet(Sheets.PlaybackSpeed) },
+          borderColor = null,
+        )
+        if (!compact) {
+          ControlsButton(
+            icon = Icons.Default.AspectRatio,
+            onClick = onAspectClick,
+          )
+          ControlsButton(
+            icon = Icons.Default.ScreenRotation,
+            onClick = onCycleRotation,
+          )
+        }
+        AnimatedVisibility(
+          visible = abLoopLabel != null,
+          enter = fadeIn(),
+          exit = fadeOut(),
+        ) {
+          val label = abLoopLabel ?: return@AnimatedVisibility
+          ExpressiveChip(
+            label = label,
+            icon = Icons.Rounded.Repeat,
+            selected = true,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            onClick = onToggleAbLoop,
+          )
+        }
+      }
     }
+
     AnimatedVisibility(
-      visible = showChapterIndicator && currentChapter != null,
+      visible = !compact && showChapterIndicator && currentChapter != null,
       enter = fadeIn(),
       exit = fadeOut(),
     ) {

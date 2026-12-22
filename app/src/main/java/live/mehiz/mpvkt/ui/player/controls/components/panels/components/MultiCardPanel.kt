@@ -3,55 +3,72 @@ package live.mehiz.mpvkt.ui.player.controls.components.panels.components
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.constraintlayout.compose.ConstraintLayout
+import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
-import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.computeAdaptiveSideSheetWidth
+import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+/**
+ * Adaptive non-blocking multi-card panel (used by HDR Calibration, Video Settings, Subtitle
+ * Settings):
+ * - **Landscape**: right-edge side sheet occupying 34–38% width (`280–400.dp`) with compact
+ *   single-line header (`48.dp`) and vertically scrollable card stack.
+ * - **Portrait**: bottom-docked sheet capped at `38%` height with compact single-line header
+ *   featuring `1 · 2 · 3` step pills above the scrollable active card so live video stays visible.
+ */
 @Composable
 fun MultiCardPanel(
   onDismissRequest: () -> Unit,
@@ -62,99 +79,217 @@ fun MultiCardPanel(
 ) {
   BackHandler(onBack = onDismissRequest)
   val config = LocalConfiguration.current
-  val orientation = config.orientation
+  val isPortrait = config.orientation == ORIENTATION_PORTRAIT
   val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-  val cardsContent = remember { movableContentOf { p1: Int, p2: Modifier -> cards(p1, p2) } }
+  val cardsContent = remember { movableContentOf { index: Int, cardModifier: Modifier -> cards(index, cardModifier) } }
+  val scrimColor = if (isPortrait) {
+    FogColors.PlayerSheetBackdropPortrait
+  } else {
+    FogColors.PlayerSheetBackdropLandscape
+  }
 
-  ConstraintLayout(
+  var activeCardIndex by rememberSaveable(cardCount) { mutableIntStateOf(0) }
+  val safeCardIndex = activeCardIndex.coerceIn(0, (cardCount - 1).coerceAtLeast(0))
+
+  Box(
     modifier = modifier
       .fillMaxSize()
-      .windowInsetsPadding(safeInsets),
+      .background(scrimColor)
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onDismissRequest,
+      ),
+    contentAlignment = if (isPortrait) Alignment.BottomCenter else Alignment.CenterEnd,
   ) {
-    val settingsCards = createRef()
-
-    val pagerState = rememberPagerState { cardCount }
-    if (orientation == ORIENTATION_PORTRAIT) {
-      Column(
-        modifier = Modifier.constrainAs(settingsCards) {
-          top.linkTo(parent.top, FogSpacing.Large)
-          start.linkTo(parent.start)
-          end.linkTo(parent.end)
-        },
-        verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+    if (isPortrait) {
+      val maxHeight = config.screenHeightDp.dp * FogDimensions.BottomSheetMaxHeightFraction
+      Surface(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = maxHeight)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          ),
+        shape = FogShapes.SheetTop,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+        tonalElevation = 2.dp,
       ) {
-        TopAppBar(
-          title = {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = FogDimensions.CurvedEdgeSafety),
+        ) {
+          // Slim drag handle indicator
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = FogSpacing.Small, bottom = FogSpacing.XSmall),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier = Modifier
+                .width(FogDimensions.DragHandleWidth)
+                .height(FogDimensions.DragHandleHeight)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)),
+            )
+          }
+
+          // Compact single-line header with step pills (1 · 2 · 3)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(FogDimensions.HudPillHeight)
+              .padding(start = FogSpacing.Medium, end = FogSpacing.XSmall),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+          ) {
             Text(
               text = stringResource(titleRes),
-              style = MaterialTheme.typography.headlineMedium.copy(
-                shadow = Shadow(color = FogColors.TitleShadow, blurRadius = 16f),
-              ),
-              color = FogColors.PlayerContent,
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
             )
-          },
-          navigationIcon = {
-            IconButton(onClick = onDismissRequest) {
+            if (cardCount > 1) {
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                repeat(cardCount) { index ->
+                  val selected = index == safeCardIndex
+                  Surface(
+                    onClick = { activeCardIndex = index },
+                    shape = CircleShape,
+                    color = if (selected) {
+                      MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                    },
+                    contentColor = if (selected) {
+                      MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.defaultMinSize(
+                      minWidth = FogSpacing.XXLarge,
+                      minHeight = FogSpacing.XXLarge,
+                    ),
+                  ) {
+                    Box(
+                      contentAlignment = Alignment.Center,
+                      modifier = Modifier.padding(horizontal = FogSpacing.Small),
+                    ) {
+                      Text(
+                        text = (index + 1).toString(),
+                        style = MaterialTheme.typography.labelMedium.tabularSemiBold(),
+                        maxLines = 1,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+            IconButton(
+              onClick = onDismissRequest,
+              modifier = Modifier.size(FogDimensions.MinTouchTarget),
+            ) {
               Icon(
-                imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                imageVector = Icons.Default.Close,
                 contentDescription = null,
-                tint = FogColors.PlayerContent,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(FogDimensions.IconMedium),
               )
             }
-          },
-          colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
-        HorizontalPager(
-          state = pagerState,
-          pageSize = PageSize.Fixed((config.screenWidthDp.dp * 0.9f).coerceAtMost(FogDimensions.PanelMaxWidth)),
-          verticalAlignment = Alignment.Top,
-          pageSpacing = MaterialTheme.spacing.smaller,
-          contentPadding = PaddingValues(horizontal = MaterialTheme.spacing.medium),
-          beyondViewportPageCount = 1,
-        ) { page ->
-          cardsContent(page, Modifier.fillMaxWidth())
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
+
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f, fill = false)
+              .verticalScroll(rememberScrollState())
+              .padding(vertical = FogSpacing.Small),
+            verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+          ) {
+            if (cardCount > 0) {
+              cardsContent(safeCardIndex, Modifier.fillMaxWidth())
+            }
+          }
         }
       }
     } else {
-      Column(
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      val sideWidth = computeAdaptiveSideSheetWidth(config.screenWidthDp.dp)
+      Surface(
         modifier = Modifier
-          .constrainAs(settingsCards) {
-            top.linkTo(parent.top)
-            end.linkTo(parent.end, FogSpacing.Large)
-          }
-          .padding(horizontal = FogSpacing.Small)
-          .verticalScroll(rememberScrollState()),
+          .fillMaxHeight()
+          .width(sideWidth)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          ),
+        shape = FogShapes.SideSheetStart,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
+        tonalElevation = 2.dp,
       ) {
-        Spacer(Modifier.height(FogSpacing.Large))
-        Row(
-          modifier = Modifier.width(FogDimensions.PanelMaxWidth),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+            .padding(end = FogDimensions.CurvedEdgeSafety),
         ) {
-          Text(
-            text = stringResource(titleRes),
-            style = MaterialTheme.typography.headlineMedium.copy(
-              shadow = Shadow(color = FogColors.TitleShadow, blurRadius = 16f),
-            ),
-            color = FogColors.PlayerContent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          IconButton(onClick = onDismissRequest) {
-            Icon(
-              imageVector = Icons.Default.Close,
-              contentDescription = null,
-              tint = FogColors.PlayerContent,
+          // Compact single-line landscape header (48.dp)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(FogDimensions.HudPillHeight)
+              .padding(start = FogSpacing.Large, end = FogSpacing.XSmall),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = stringResource(titleRes),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
             )
+            IconButton(
+              onClick = onDismissRequest,
+              modifier = Modifier.size(FogDimensions.MinTouchTarget),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(FogDimensions.IconMedium),
+              )
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
+
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f)
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = FogSpacing.Small, vertical = FogSpacing.Small),
+            verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+          ) {
+            repeat(cardCount) { index ->
+              cardsContent(index, Modifier.fillMaxWidth())
+            }
           }
         }
-        repeat(cardCount) { cardsContent(it, Modifier) }
-        Spacer(Modifier.height(FogSpacing.Large))
       }
     }
   }

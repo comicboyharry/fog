@@ -2,18 +2,18 @@ package live.mehiz.mpvkt.ui.player.controls.components.panels
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.NotInterested
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -61,7 +63,6 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
 import live.mehiz.mpvkt.presentation.components.SliderValueHeader
 import live.mehiz.mpvkt.ui.player.CUSTOM_PRESET_KEY
-import live.mehiz.mpvkt.ui.player.CustomHdrPreset
 import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MAX
 import live.mehiz.mpvkt.ui.player.HDR_CONTRAST_RECOVERY_MIN
@@ -75,7 +76,6 @@ import live.mehiz.mpvkt.ui.player.VideoFilters
 import live.mehiz.mpvkt.ui.player.VideoPreset
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.components.panels.components.MultiCardPanel
-import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.player.formatVideoSignalBadge
 import live.mehiz.mpvkt.ui.player.manager.VideoSettings
 import live.mehiz.mpvkt.ui.theme.FogAlpha
@@ -83,13 +83,21 @@ import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
-import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.tabularNums
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val PEAK_STEP_NITS = 50f
 private const val PEAK_SNAP_TO_AUTO_THRESHOLD = 75f
 private const val FLOAT_SLIDER_PRECISION = 100f
+private const val PEAK_TYP_NITS = 1200
+private const val PEAK_HBM_NITS = 1500
+
+private val PEAK_QUICK_CHIPS: List<Int> = if (PEAK_TYP_NITS in HDR_PEAK_PRESETS) {
+  HDR_PEAK_PRESETS
+} else {
+  (HDR_PEAK_PRESETS + PEAK_TYP_NITS).sorted()
+}
 
 private val EQUALIZER_FILTER_ORDER = listOf(
   VideoFilters.BRIGHTNESS,
@@ -106,7 +114,8 @@ private val DEBAND_DISPLAY_ORDER = listOf(
 )
 
 /**
- * Recomposition-isolated HDR Calibration panel.
+ * Compact IINA-style recomposition-isolated HDR Calibration panel designed for a 36% width
+ * landscape side sheet and a 38% height portrait bottom sheet.
  *
  * Every slider subscribes solely to its own [kotlinx.coroutines.flow.StateFlow] inside a leaf
  * composable and maintains local drag state (`mutableFloatStateOf`) so dragging any slider never
@@ -164,6 +173,63 @@ fun HdrCalibrationPanel(
 }
 
 @Composable
+private fun hdrCardColors() = CardDefaults.cardColors(
+  containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = FogAlpha.PanelTranslucentAlpha),
+)
+
+@Composable
+private fun CompactCardHeader(
+  icon: @Composable () -> Unit,
+  title: String,
+) {
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    icon()
+    Text(
+      text = title,
+      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
+private fun <T> TwoColumnChipGrid(
+  items: List<T>,
+  modifier: Modifier = Modifier,
+  itemContent: @Composable (item: T, chipModifier: Modifier) -> Unit,
+) {
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+  ) {
+    items.chunked(2).forEach { pair ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        itemContent(pair[0], Modifier.weight(1f))
+        if (pair.size == 2) {
+          itemContent(pair[1], Modifier.weight(1f))
+        } else {
+          Spacer(Modifier.weight(1f))
+        }
+      }
+    }
+  }
+}
+
+private data class PresetChipOption(
+  val key: String,
+  val label: String,
+  val preset: VideoPreset?,
+)
+
+@Composable
 private fun IsolatedHdrSignalPresetsCard(
   videoSettings: VideoSettings,
   onRequestSaveCustom: () -> Unit,
@@ -186,19 +252,27 @@ private fun IsolatedHdrSignalPresetsCard(
     )
   }
 
+  val presetOptions = remember(customPreset) {
+    buildList {
+      VideoPreset.entries.forEach { preset ->
+        add(PresetChipOption(key = preset.name, label = preset.title, preset = preset))
+      }
+      customPreset?.let { custom ->
+        add(PresetChipOption(key = CUSTOM_PRESET_KEY, label = custom.name, preset = null))
+      }
+    }
+  }
+
   ExpandableCard(
     isExpanded = isExpanded,
     onExpand = { isExpanded = !isExpanded },
     title = {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(Icons.Default.HdrOn, contentDescription = null)
-        Text(stringResource(R.string.hdr_card_signal_presets))
-      }
+      CompactCardHeader(
+        icon = { Icon(Icons.Default.HdrOn, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        title = stringResource(R.string.hdr_card_signal_presets),
+      )
     },
-    colors = panelCardsColors(),
+    colors = hdrCardColors(),
     shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
@@ -206,13 +280,36 @@ private fun IsolatedHdrSignalPresetsCard(
       modifier = Modifier
         .fillMaxWidth()
         .padding(
-          start = MaterialTheme.spacing.medium,
-          end = MaterialTheme.spacing.medium,
-          bottom = MaterialTheme.spacing.medium,
+          start = FogSpacing.Medium,
+          end = FogSpacing.Medium,
+          bottom = FogSpacing.Medium,
         ),
-      verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
     ) {
-      VideoSignalBadge(text = signalBadgeText, isHdr = isHdrContent)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        VideoSignalBadge(text = signalBadgeText, isHdr = isHdrContent)
+        TextButton(
+          onClick = videoSettings::resetHdrCalibration,
+          contentPadding = PaddingValues(horizontal = FogSpacing.Small),
+          modifier = Modifier.height(FogDimensions.CompactSliderHeight),
+        ) {
+          Icon(
+            Icons.Default.RestartAlt,
+            contentDescription = null,
+            modifier = Modifier.size(FogDimensions.IconSmall),
+          )
+          Spacer(Modifier.size(FogSpacing.XSmall))
+          Text(
+            text = stringResource(R.string.hdr_reset_hdr),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+          )
+        }
+      }
 
       CalibrationSwitchRow(
         title = stringResource(R.string.hdr_passthrough_title),
@@ -236,54 +333,52 @@ private fun IsolatedHdrSignalPresetsCard(
       ) {
         Text(
           text = stringResource(R.string.hdr_presets_label),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
         )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+        TextButton(
+          onClick = onRequestSaveCustom,
+          contentPadding = PaddingValues(horizontal = FogSpacing.Small),
+          modifier = Modifier.height(FogDimensions.CompactSliderHeight),
         ) {
-          TextButton(
-            onClick = onRequestSaveCustom,
-            modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-          ) {
-            Icon(
-              Icons.Default.BookmarkAdd,
-              contentDescription = null,
-              modifier = Modifier.size(FogDimensions.IconMedium),
-            )
-            Spacer(Modifier.size(FogSpacing.XSmall))
-            Text(stringResource(R.string.hdr_preset_save_custom))
-          }
-          TextButton(
-            onClick = videoSettings::resetHdrCalibration,
-            modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-          ) {
-            Icon(
-              Icons.Default.RestartAlt,
-              contentDescription = null,
-              modifier = Modifier.size(FogDimensions.IconMedium),
-            )
-            Spacer(Modifier.size(FogSpacing.XSmall))
-            Text(stringResource(R.string.hdr_reset_hdr))
-          }
+          Icon(
+            Icons.Default.BookmarkAdd,
+            contentDescription = null,
+            modifier = Modifier.size(FogDimensions.IconSmall),
+          )
+          Spacer(Modifier.size(FogSpacing.XSmall))
+          Text(
+            text = stringResource(R.string.hdr_preset_save_custom),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+          )
         }
       }
 
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-      ) {
-        VideoPreset.entries.forEach { preset ->
-          val selected = activePreset == preset.name
-          FilterChip(
-            selected = selected,
-            onClick = { videoSettings.applyPreset(preset) },
-            label = { Text(preset.title) },
-            leadingIcon = if (selected) {
+      TwoColumnChipGrid(items = presetOptions) { option, chipModifier ->
+        val selected = activePreset == option.key
+        FilterChip(
+          selected = selected,
+          onClick = {
+            if (option.preset != null) {
+              videoSettings.applyPreset(option.preset)
+            } else {
+              videoSettings.applyCustomPreset()
+            }
+          },
+          label = {
+            Text(
+              text = option.label,
+              style = MaterialTheme.typography.labelMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
+          leadingIcon = when {
+            selected -> {
               {
                 Icon(
                   Icons.Default.Check,
@@ -291,27 +386,23 @@ private fun IsolatedHdrSignalPresetsCard(
                   modifier = Modifier.size(FilterChipDefaults.IconSize),
                 )
               }
-            } else {
-              null
-            },
-          )
-        }
-        val custom = customPreset
-        if (custom != null) {
-          val selected = activePreset == CUSTOM_PRESET_KEY
-          FilterChip(
-            selected = selected,
-            onClick = videoSettings::applyCustomPreset,
-            label = { Text(custom.name) },
-            leadingIcon = {
-              Icon(
-                if (selected) Icons.Default.Check else Icons.Default.AutoAwesome,
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-              )
-            },
-          )
-        }
+            }
+
+            option.preset == null -> {
+              {
+                Icon(
+                  Icons.Default.AutoAwesome,
+                  contentDescription = null,
+                  modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+              }
+            }
+
+            else -> null
+          },
+          shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
+          modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+        )
       }
     }
   }
@@ -331,15 +422,12 @@ private fun IsolatedHdrToneMappingCard(
     isExpanded = isExpanded,
     onExpand = { isExpanded = !isExpanded },
     title = {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(Icons.Default.AutoAwesome, contentDescription = null)
-        Text(stringResource(R.string.hdr_card_tone_mapping))
-      }
+      CompactCardHeader(
+        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        title = stringResource(R.string.hdr_card_tone_mapping),
+      )
     },
-    colors = panelCardsColors(),
+    colors = hdrCardColors(),
     shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
@@ -347,11 +435,11 @@ private fun IsolatedHdrToneMappingCard(
       modifier = Modifier
         .fillMaxWidth()
         .padding(
-          start = MaterialTheme.spacing.medium,
-          end = MaterialTheme.spacing.medium,
-          bottom = MaterialTheme.spacing.medium,
+          start = FogSpacing.Medium,
+          end = FogSpacing.Medium,
+          bottom = FogSpacing.Medium,
         ),
-      verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
     ) {
       if (hdrPassthrough) {
         Surface(
@@ -364,8 +452,8 @@ private fun IsolatedHdrToneMappingCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.padding(
-              horizontal = MaterialTheme.spacing.small,
-              vertical = MaterialTheme.spacing.smaller,
+              horizontal = FogSpacing.Small,
+              vertical = FogSpacing.XSmall,
             ),
           )
         }
@@ -376,39 +464,40 @@ private fun IsolatedHdrToneMappingCard(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
-      // Tone-mapping algorithm selector
+      // 2-column Tone-mapping algorithm grid
       Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
         Text(
           text = stringResource(R.string.hdr_tone_mapping_curve_label),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-        ) {
-          ToneMappingAlgorithm.entries.forEach { algorithm ->
-            val selected = toneMapping == algorithm
-            FilterChip(
-              selected = selected,
-              onClick = { videoSettings.setToneMapping(algorithm) },
-              label = { Text(algorithm.label) },
-              leadingIcon = if (selected) {
-                {
-                  Icon(
-                    Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                  )
-                }
-              } else {
-                null
-              },
-            )
-          }
+        TwoColumnChipGrid(items = ToneMappingAlgorithm.entries) { algorithm, chipModifier ->
+          val selected = toneMapping == algorithm
+          FilterChip(
+            selected = selected,
+            onClick = { videoSettings.setToneMapping(algorithm) },
+            label = {
+              Text(
+                text = algorithm.label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            leadingIcon = if (selected) {
+              {
+                Icon(
+                  Icons.Default.Check,
+                  contentDescription = null,
+                  modifier = Modifier.size(FilterChipDefaults.IconSize),
+                )
+              }
+            } else {
+              null
+            },
+            shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
+            modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+          )
         }
         Text(
           text = toneMapping.description,
@@ -462,49 +551,77 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
         stringResource(R.string.hdr_peak_nits, displayedPeak)
       },
     )
-    Slider(
-      value = localPeakFloat.coerceIn(0f, HDR_PEAK_MAX.toFloat()),
-      onValueChange = { raw ->
-        isDragging = true
-        localPeakFloat = raw.coerceIn(0f, HDR_PEAK_MAX.toFloat())
-        val snapped = snapTargetPeak(localPeakFloat)
-        if (snapped != lastSentPeak.roundToInt()) {
-          lastSentPeak = snapped.toFloat()
-          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          videoSettings.setTargetPeak(snapped, persist = false)
-        }
-      },
-      onValueChangeFinished = {
-        isDragging = false
-        val finalPeak = snapTargetPeak(localPeakFloat)
-        localPeakFloat = finalPeak.toFloat()
-        lastSentPeak = finalPeak.toFloat()
-        videoSettings.setTargetPeak(finalPeak, persist = true)
-      },
-      valueRange = 0f..HDR_PEAK_MAX.toFloat(),
-    )
-    Row(
+    Box(
       modifier = Modifier
         .fillMaxWidth()
-        .horizontalScroll(rememberScrollState()),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+        .height(FogDimensions.CompactSliderHeight),
+      contentAlignment = Alignment.Center,
     ) {
-      HDR_PEAK_PRESETS.forEach { presetNits ->
-        FilterChip(
-          selected = displayedPeak == presetNits,
-          onClick = { videoSettings.setTargetPeak(presetNits, persist = true) },
-          label = {
-            Text(
-              text = if (presetNits == 0) {
-                stringResource(R.string.hdr_peak_auto)
-              } else {
-                presetNits.toString()
-              },
-            )
-          },
-        )
+      Slider(
+        value = localPeakFloat.coerceIn(0f, HDR_PEAK_MAX.toFloat()),
+        onValueChange = { raw ->
+          isDragging = true
+          localPeakFloat = raw.coerceIn(0f, HDR_PEAK_MAX.toFloat())
+          val snapped = snapTargetPeak(localPeakFloat)
+          if (snapped != lastSentPeak.roundToInt()) {
+            lastSentPeak = snapped.toFloat()
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            videoSettings.setTargetPeak(snapped, persist = false)
+          }
+        },
+        onValueChangeFinished = {
+          isDragging = false
+          val finalPeak = snapTargetPeak(localPeakFloat)
+          localPeakFloat = finalPeak.toFloat()
+          lastSentPeak = finalPeak.toFloat()
+          videoSettings.setTargetPeak(finalPeak, persist = true)
+        },
+        valueRange = 0f..HDR_PEAK_MAX.toFloat(),
+      )
+    }
+
+    val autoLabel = stringResource(R.string.hdr_peak_auto)
+    TwoColumnChipGrid(items = PEAK_QUICK_CHIPS) { presetNits, chipModifier ->
+      val selected = displayedPeak == presetNits
+      val isHbm = presetNits == PEAK_HBM_NITS
+      val isTyp = presetNits == PEAK_TYP_NITS
+      val labelText = when (presetNits) {
+        0 -> autoLabel
+        PEAK_TYP_NITS -> "$presetNits · Typ"
+        PEAK_HBM_NITS -> "$presetNits · HBM"
+        else -> presetNits.toString()
       }
+      val border = when {
+        selected -> null
+        isHbm -> FilterChipDefaults.filterChipBorder(
+          enabled = true,
+          selected = false,
+          borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
+        )
+        isTyp -> FilterChipDefaults.filterChipBorder(
+          enabled = true,
+          selected = false,
+          borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
+        )
+        else -> FilterChipDefaults.filterChipBorder(enabled = true, selected = false)
+      }
+      FilterChip(
+        selected = selected,
+        onClick = { videoSettings.setTargetPeak(presetNits, persist = true) },
+        label = {
+          Text(
+            text = labelText,
+            style = MaterialTheme.typography.labelMedium.tabularNums().copy(
+              fontWeight = if (isHbm || isTyp || selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+        border = border,
+        shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
+        modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+      )
     }
   }
 }
@@ -549,15 +666,12 @@ private fun IsolatedHdrEqualizerCard(
     isExpanded = isExpanded,
     onExpand = { isExpanded = !isExpanded },
     title = {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(Icons.Default.Tune, contentDescription = null)
-        Text(stringResource(R.string.hdr_card_equalizer))
-      }
+      CompactCardHeader(
+        icon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        title = stringResource(R.string.hdr_card_equalizer),
+      )
     },
-    colors = panelCardsColors(),
+    colors = hdrCardColors(),
     shape = FogShapes.PanelCard,
     modifier = modifier.widthIn(max = CARDS_MAX_WIDTH),
   ) {
@@ -565,9 +679,9 @@ private fun IsolatedHdrEqualizerCard(
       modifier = Modifier
         .fillMaxWidth()
         .padding(
-          start = MaterialTheme.spacing.medium,
-          end = MaterialTheme.spacing.medium,
-          bottom = MaterialTheme.spacing.medium,
+          start = FogSpacing.Medium,
+          end = FogSpacing.Medium,
+          bottom = FogSpacing.Medium,
         ),
       verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
     ) {
@@ -589,7 +703,7 @@ private fun IsolatedHdrEqualizerCard(
       }
 
       HorizontalDivider(
-        modifier = Modifier.padding(vertical = FogSpacing.Small),
+        modifier = Modifier.padding(vertical = FogSpacing.XSmall),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider),
       )
 
@@ -600,51 +714,53 @@ private fun IsolatedHdrEqualizerCard(
         Icon(
           Icons.Default.Gradient,
           contentDescription = null,
-          modifier = Modifier.size(FogDimensions.IconMedium),
+          modifier = Modifier.size(FogDimensions.IconSmall),
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
           text = stringResource(R.string.hdr_deband_label),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
 
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-      ) {
-        DEBAND_DISPLAY_ORDER.forEach { mode ->
-          FilterChip(
-            selected = deband == mode,
-            onClick = { videoSettings.setDebanding(mode) },
-            label = { Text(stringResource(mode.titleRes)) },
-            leadingIcon = {
-              when (mode) {
-                Debanding.None -> Icon(
-                  Icons.Default.NotInterested,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
+      TwoColumnChipGrid(items = DEBAND_DISPLAY_ORDER) { mode, chipModifier ->
+        val selected = deband == mode
+        FilterChip(
+          selected = selected,
+          onClick = { videoSettings.setDebanding(mode) },
+          label = {
+            Text(
+              text = stringResource(mode.titleRes),
+              style = MaterialTheme.typography.labelMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
+          leadingIcon = {
+            when (mode) {
+              Debanding.None -> Icon(
+                Icons.Default.NotInterested,
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
+              )
 
-                Debanding.GPU -> Icon(
-                  painterResource(R.drawable.expansion_card),
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
+              Debanding.GPU -> Icon(
+                painterResource(R.drawable.expansion_card),
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
+              )
 
-                Debanding.CPU -> Icon(
-                  Icons.Default.Memory,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-              }
-            },
-          )
-        }
+              Debanding.CPU -> Icon(
+                Icons.Default.Memory,
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize),
+              )
+            }
+          },
+          shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
+          modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+        )
       }
 
       Spacer(Modifier.size(FogSpacing.XSmall))
@@ -691,29 +807,36 @@ private fun IsolatedEqualizerFilterSlider(
 
   Column(modifier = Modifier.fillMaxWidth()) {
     SliderValueHeader(label = stringResource(labelRes), valueText = displayText)
-    Slider(
-      value = localFloat,
-      onValueChange = { raw ->
-        isDragging = true
-        localFloat = raw.coerceIn(-100f, 100f)
-        val rounded = localFloat.roundToInt().coerceIn(-100, 100)
-        if (rounded != lastSent.roundToInt()) {
-          lastSent = rounded.toFloat()
-          if (rounded == 0) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(FogDimensions.CompactSliderHeight),
+      contentAlignment = Alignment.Center,
+    ) {
+      Slider(
+        value = localFloat,
+        onValueChange = { raw ->
+          isDragging = true
+          localFloat = raw.coerceIn(-100f, 100f)
+          val rounded = localFloat.roundToInt().coerceIn(-100, 100)
+          if (rounded != lastSent.roundToInt()) {
+            lastSent = rounded.toFloat()
+            if (rounded == 0) {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            videoSettings.setFilter(filter, rounded, persist = false)
           }
-          videoSettings.setFilter(filter, rounded, persist = false)
-        }
-      },
-      onValueChangeFinished = {
-        isDragging = false
-        val finalVal = localFloat.roundToInt().coerceIn(-100, 100)
-        localFloat = finalVal.toFloat()
-        lastSent = finalVal.toFloat()
-        videoSettings.setFilter(filter, finalVal, persist = true)
-      },
-      valueRange = -100f..100f,
-    )
+        },
+        onValueChangeFinished = {
+          isDragging = false
+          val finalVal = localFloat.roundToInt().coerceIn(-100, 100)
+          localFloat = finalVal.toFloat()
+          lastSent = finalVal.toFloat()
+          videoSettings.setFilter(filter, finalVal, persist = true)
+        },
+        valueRange = -100f..100f,
+      )
+    }
   }
 }
 
@@ -741,36 +864,43 @@ private fun IsolatedCalibrationFloatSlider(
 
   Column(modifier = modifier.fillMaxWidth()) {
     SliderValueHeader(label = label, valueText = valueFormatter(localValue))
-    Slider(
-      value = localValue,
-      onValueChange = { raw ->
-        isDragging = true
-        val rounded = ((raw * FLOAT_SLIDER_PRECISION).roundToInt() / FLOAT_SLIDER_PRECISION)
-          .coerceIn(valueRange)
-        localValue = rounded
-        if (rounded != lastSent) {
-          lastSent = rounded
-          if (rounded == 0f || rounded == valueRange.endInclusive) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(FogDimensions.CompactSliderHeight),
+      contentAlignment = Alignment.Center,
+    ) {
+      Slider(
+        value = localValue,
+        onValueChange = { raw ->
+          isDragging = true
+          val rounded = ((raw * FLOAT_SLIDER_PRECISION).roundToInt() / FLOAT_SLIDER_PRECISION)
+            .coerceIn(valueRange)
+          localValue = rounded
+          if (rounded != lastSent) {
+            lastSent = rounded
+            if (rounded == 0f || rounded == valueRange.endInclusive) {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onDragValue(rounded)
           }
-          onDragValue(rounded)
-        }
-      },
-      onValueChangeFinished = {
-        isDragging = false
-        onCommitValue(localValue)
-      },
-      valueRange = valueRange,
-    )
+        },
+        onValueChangeFinished = {
+          isDragging = false
+          onCommitValue(localValue)
+        },
+        valueRange = valueRange,
+      )
+    }
   }
 }
 
 @Composable
 private fun VideoSignalBadge(text: String, isHdr: Boolean, modifier: Modifier = Modifier) {
   val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val containerColor: androidx.compose.ui.graphics.Color
-  val contentColor: androidx.compose.ui.graphics.Color
-  val dotColor: androidx.compose.ui.graphics.Color
+  val containerColor: Color
+  val contentColor: Color
+  val dotColor: Color
   val border: BorderStroke?
 
   if (isHdr) {
@@ -800,7 +930,7 @@ private fun VideoSignalBadge(text: String, isHdr: Boolean, modifier: Modifier = 
     modifier = modifier,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.XSmall),
+      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = FogSpacing.XSmall),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
     ) {
@@ -812,7 +942,7 @@ private fun VideoSignalBadge(text: String, isHdr: Boolean, modifier: Modifier = 
       )
       Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -833,18 +963,22 @@ private fun CalibrationSwitchRow(
       .fillMaxWidth()
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
         color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
       Text(
         text = summary,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
       )
     }
     Switch(
