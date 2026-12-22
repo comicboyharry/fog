@@ -1,9 +1,9 @@
 package live.mehiz.mpvkt.ui.home
 
-import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.net.toUri
 import `is`.xyz.mpv.Utils.PROTOCOLS
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
@@ -93,6 +98,7 @@ object HomeScreen : Screen {
     val context = LocalContext.current
     val backstack = LocalBackStack.current
     val fileManager = remember { App.graph.fileManager }
+    val coroutineScope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Library) }
 
     val documentPicker = rememberLauncherForActivityResult(
@@ -107,29 +113,32 @@ object HomeScreen : Screen {
     ) { uri ->
       if (uri == null) return@rememberLauncherForActivityResult
       // Persist read access (mpv-android MIT audit) so the tree stays readable after reboot.
-      runCatching {
-        context.contentResolver.takePersistableUriPermission(
-          uri,
-          Intent.FLAG_GRANT_READ_URI_PERMISSION,
-        )
+      coroutineScope.launch {
+        val fullPath = withContext(Dispatchers.IO) {
+          runCatching {
+            context.contentResolver.takePersistableUriPermission(
+              uri,
+              Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+          }
+          runCatching { fileManager.fromUri(uri)?.getFullPath() }.getOrNull()
+        } ?: return@launch
+        backstack.add(FilePickerScreen(fullPath))
       }
-      val fullPath = fileManager.fromUri(uri)?.getFullPath() ?: return@rememberLauncherForActivityResult
-      backstack.add(FilePickerScreen(fullPath))
     }
 
     fun launchDocumentPicker() {
-      runCatching { documentPicker.launch(arrayOf("*/*")) }
-        .exceptionOrNull()?.let { error ->
-          // No document picker activity on device: nothing to show, avoid crashing.
-          if (error is ActivityNotFoundException) return
-        }
+      val failed = runCatching { documentPicker.launch(arrayOf("*/*")) }.isFailure
+      if (failed) {
+        Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
+      }
     }
 
     fun launchDirectoryPicker() {
-      runCatching { directoryPicker.launch(null) }
-        .exceptionOrNull()?.let { error ->
-          if (error is ActivityNotFoundException) return
-        }
+      val failed = runCatching { directoryPicker.launch(null) }.isFailure
+      if (failed) {
+        Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
+      }
     }
 
     Scaffold(
@@ -228,7 +237,7 @@ object HomeScreen : Screen {
   fun playFile(filepath: String, context: Context) {
     val i = Intent(Intent.ACTION_VIEW, filepath.toUri())
     i.setClass(context, PlayerActivity::class.java)
-    context.startActivity(i)
+    runCatching { context.startActivity(i) }
   }
 }
 
@@ -413,7 +422,7 @@ private fun StreamTabContent(
               uriState.text.isNotEmpty() -> IconButton(onClick = { uriState.clearText() }) {
                 Icon(
                   imageVector = Icons.Rounded.Close,
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.generic_cancel),
                 )
               }
             }
@@ -428,14 +437,18 @@ private fun StreamTabContent(
         ) {
           OutlinedButton(
             onClick = {
-              val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-              val clip = clipboard?.primaryClip
-              val clipText = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+              val clipText = runCatching {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clip = clipboard?.primaryClip
+                clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+              }.getOrNull()
               if (!clipText.isNullOrEmpty()) {
                 uriState.setTextAndPlaceCursorAtEnd(clipText)
               }
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+              .weight(1f)
+              .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
           ) {
             Icon(
               imageVector = Icons.Rounded.ContentPaste,
@@ -449,7 +462,9 @@ private fun StreamTabContent(
           Button(
             onClick = { onPlayUrl(uriState.text.toString().trim()) },
             enabled = uriState.text.isNotBlank() && isUrlValid,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+              .weight(1f)
+              .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
           ) {
             Icon(
               imageVector = Icons.Rounded.PlayArrow,

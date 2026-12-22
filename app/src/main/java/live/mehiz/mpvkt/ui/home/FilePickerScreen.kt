@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.github.k1rakishou.fsaf.file.AbstractFile
 import `is`.xyz.mpv.Utils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,13 +59,13 @@ import live.mehiz.mpvkt.ui.player.imageExtensions
 import live.mehiz.mpvkt.ui.player.videoExtensions
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
-import live.mehiz.mpvkt.ui.utils.FilesComparator
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import java.lang.Long.signum
 import java.text.StringCharacterIterator
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 @Serializable
@@ -83,7 +84,27 @@ data class FilePickerScreen(val uri: String) : Screen {
     val context = LocalContext.current
     val subtitlesPreferences = App.graph.subtitlesPreferences
     val coroutineScope = rememberCoroutineScope()
-    val directory = remember(uri) { fileManager.fromUri(uri.toUri()) }
+    var isNavigating by remember { mutableStateOf(false) }
+    var directoryResolved by remember(uri) { mutableStateOf(false) }
+    var directory by remember(uri) { mutableStateOf<AbstractFile?>(null) }
+
+    LaunchedEffect(uri) {
+      val resolved = withContext(Dispatchers.IO) {
+        try {
+          fileManager.fromUri(uri.toUri())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          null
+        }
+      }
+      directory = resolved
+      directoryResolved = true
+      if (resolved == null) {
+        backstack.removeLastOrNull()
+      }
+    }
+
     Scaffold(
       topBar = {
         TopAppBar(
@@ -94,16 +115,17 @@ data class FilePickerScreen(val uri: String) : Screen {
                 backstack.removeAll { it is FilePickerScreen }
               },
             ) {
-              Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.generic_back),
+              )
             }
           },
         )
       },
     ) { paddingValues ->
-      if (directory == null) {
-        LaunchedEffect(uri) {
-          backstack.removeLastOrNull()
-        }
+      val currentDirectory = directory
+      if (!directoryResolved || currentDirectory == null) {
         Box(
           modifier = Modifier
             .fillMaxSize()
@@ -112,42 +134,53 @@ data class FilePickerScreen(val uri: String) : Screen {
         return@Scaffold
       }
       FilePicker(
-        directory = directory,
+        directoryKey = uri,
+        directory = currentDirectory,
         onNavigate = { newFile ->
+          if (isNavigating) return@FilePicker
+          isNavigating = true
           coroutineScope.launch {
-            val result = withContext(Dispatchers.IO) {
-              if (fileManager.isFile(newFile)) {
-                if (subtitlesPreferences.autoLoadExternal.get()) {
-                  val videoNameWithoutExt = fileManager.getName(newFile).substringBeforeLast(".")
-                  val parentDir = fileManager.fromUri(uri.toUri())
-                  val subtitleExtensions = setOf("srt", "ass", "ssa", "vtt", "sub")
-                  val subtitlePaths = if (parentDir != null) {
-                    fileManager.listFiles(parentDir).filter { potentialSubFile ->
-                      if (fileManager.isDirectory(potentialSubFile)) {
-                        false
-                      } else {
-                        val subFileName = fileManager.getName(potentialSubFile)
-                        val subFileNameWithoutExt = subFileName.substringBeforeLast('.')
-                        val subFileExt = subFileName.substringAfterLast('.').lowercase()
-                        // Matching rule: File names have the same prefix and the extension is a subtitle format
-                        subFileNameWithoutExt.startsWith(videoNameWithoutExt) && subFileExt in subtitleExtensions
-                      }
-                    }.map { it.getFullPath() }
+            val result = try {
+              withContext(Dispatchers.IO) {
+                if (fileManager.isFile(newFile)) {
+                  if (subtitlesPreferences.autoLoadExternal.get()) {
+                    val videoNameWithoutExt = fileManager.getName(newFile).substringBeforeLast(".")
+                    val subtitleExtensions = setOf("srt", "ass", "ssa", "vtt", "sub")
+                    val subtitlePaths = runCatching {
+                      fileManager.listFiles(currentDirectory).filter { potentialSubFile ->
+                        if (fileManager.isDirectory(potentialSubFile)) {
+                          false
+                        } else {
+                          val subFileName = fileManager.getName(potentialSubFile)
+                          val subFileNameWithoutExt = subFileName.substringBeforeLast('.')
+                          val subFileExt = subFileName.substringAfterLast('.', "").lowercase(Locale.US)
+                          // Matching rule: File names have the same prefix and the extension is a subtitle format
+                          videoNameWithoutExt.isNotEmpty() &&
+                            subFileNameWithoutExt.startsWith(videoNameWithoutExt, ignoreCase = true) &&
+                            subFileExt in subtitleExtensions
+                        }
+                      }.map { it.getFullPath() }
+                    }.getOrDefault(emptyList())
+                    NavigationResult.PlayWithSubs(newFile.getFullPath(), subtitlePaths)
                   } else {
-                    emptyList()
+                    NavigationResult.Play(newFile.getFullPath())
                   }
-                  NavigationResult.PlayWithSubs(newFile.getFullPath(), subtitlePaths)
                 } else {
-                  NavigationResult.Play(newFile.getFullPath())
+                  NavigationResult.OpenDir(newFile.getFullPath())
                 }
-              } else {
-                NavigationResult.OpenDir(newFile.getFullPath())
               }
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              null
+            } finally {
+              isNavigating = false
             }
             when (result) {
               is NavigationResult.PlayWithSubs -> playFileWithSubtitles(result.path, result.subtitlePaths, context)
               is NavigationResult.Play -> HomeScreen.playFile(result.path, context)
               is NavigationResult.OpenDir -> backstack.add(FilePickerScreen(result.path))
+              null -> Unit
             }
           }
         },
@@ -170,45 +203,68 @@ data class FilePickerScreen(val uri: String) : Screen {
   )
 
   @Composable
-  fun FilePicker(directory: AbstractFile, onNavigate: (AbstractFile) -> Unit, modifier: Modifier = Modifier) {
+  fun FilePicker(
+    directoryKey: String,
+    directory: AbstractFile,
+    onNavigate: (AbstractFile) -> Unit,
+    modifier: Modifier = Modifier,
+  ) {
     val navigator = LocalBackStack.current
     val fileManager = App.graph.fileManager
-    var entries by remember(directory) { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var entries by remember(directoryKey) { mutableStateOf<List<FileEntry>>(emptyList()) }
 
-    LaunchedEffect(directory) {
-      entries = withContext(Dispatchers.IO) {
-        // SAF child counts require a full listFiles() per directory; skip them entirely
-        // instead of paying O(dirs) provider round-trips just to render the listing.
-        val dateFormatter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm:ss")
-        } else {
-          null
-        }
-        fileManager.listFiles(directory)
-          .filterNot {
-            (!Utils.MEDIA_EXTENSIONS.contains(fileManager.getName(it).substringAfterLast('.')) &&
-              fileManager.isFile(it)) || fileManager.getName(it).startsWith('.')
+    LaunchedEffect(directoryKey, directory) {
+      entries = try {
+        withContext(Dispatchers.IO) {
+          // SAF child counts require a full listFiles() per directory; skip them entirely
+          // instead of paying O(dirs) provider round-trips just to render the listing.
+          val dateFormatter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm:ss")
+          } else {
+            null
           }
-          .sortedWith(FilesComparator(fileManager))
-          .map { file ->
-            val isDir = fileManager.isDirectory(file)
-            val lastModified = fileManager.lastModified(file)
-            val length = if (isDir) null else fileManager.getLength(file)
-            FileEntry(
-              file = file,
-              name = fileManager.getName(file),
-              path = file.getFullPath(),
-              isDirectory = isDir,
-              formattedTime = if (dateFormatter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Instant.ofEpochMilli(lastModified)
-                  .atZone(ZoneId.systemDefault())
-                  .format(dateFormatter)
-              } else {
+          fileManager.listFiles(directory)
+            .mapNotNull { file ->
+              val name = fileManager.getName(file)
+              val isDir = fileManager.isDirectory(file)
+              val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+              if (name.startsWith('.') || (!isDir && ext !in Utils.MEDIA_EXTENSIONS)) {
                 null
-              },
-              formattedSize = length?.asHumanReadableByteCountBin(),
+              } else {
+                file to Triple(name, isDir, file.getFullPath())
+              }
+            }
+            .sortedWith(
+              compareBy<Pair<AbstractFile, Triple<String, Boolean, String>>> { !it.second.second }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.second.first },
             )
-          }
+            .distinctBy { it.second.third }
+            .mapIndexed { index, (file, meta) ->
+              val (name, isDir, fullPath) = meta
+              val lastModified = fileManager.lastModified(file)
+              val length = if (isDir) null else fileManager.getLength(file).takeIf { it >= 0L }
+              FileEntry(
+                file = file,
+                name = name,
+                path = fullPath.ifBlank { "${index}_$name" },
+                isDirectory = isDir,
+                formattedTime = if (lastModified > 0L && dateFormatter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                  runCatching {
+                    Instant.ofEpochMilli(lastModified)
+                      .atZone(ZoneId.systemDefault())
+                      .format(dateFormatter)
+                  }.getOrNull()
+                } else {
+                  null
+                },
+                formattedSize = length?.asHumanReadableByteCountBin(),
+              )
+            }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        emptyList()
       }
     }
 
@@ -268,7 +324,7 @@ data class FilePickerScreen(val uri: String) : Screen {
         imageVector = fileIcon(isDirectory = isDirectory, fileExtension = name.substringAfterLast('.')),
         contentDescription = null,
       )
-      Column {
+      Column(modifier = Modifier.weight(1f)) {
         Text(
           text = name,
           color = MaterialTheme.colorScheme.onSurface,
@@ -305,7 +361,7 @@ data class FilePickerScreen(val uri: String) : Screen {
   @Composable
   fun fileIcon(isDirectory: Boolean, fileExtension: String): ImageVector {
     if (isDirectory) return Icons.Filled.Folder
-    return when (fileExtension) {
+    return when (fileExtension.lowercase(Locale.US)) {
       in videoExtensions -> Icons.Filled.Movie
       in audioExtensions -> Icons.Filled.Audiotrack
       in imageExtensions -> Icons.Filled.Image
@@ -321,7 +377,7 @@ data class FilePickerScreen(val uri: String) : Screen {
       i.putExtra("subs", subtitleUris)
       i.putExtra("subs.enable", arrayOf(subtitleUris.first()))
     }
-    context.startActivity(i)
+    runCatching { context.startActivity(i) }
   }
 
   private fun Long.asHumanReadableByteCountBin(): String {

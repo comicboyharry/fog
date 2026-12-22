@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -58,7 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.net.toUri
 import `is`.xyz.mpv.Utils.PROTOCOLS
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -72,6 +77,7 @@ import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 private const val PREF_SAVED_STREAMS = "fog_saved_network_streams"
 
@@ -88,6 +94,8 @@ data object NetworkStreamsScreen : Screen {
     var savedStreams by remember { mutableStateOf<List<SavedNetworkStream>>(emptyList()) }
     var streamsLoaded by remember { mutableStateOf(false) }
     val ioScope = rememberCoroutineScope()
+    val writeMutex = remember { Mutex() }
+    val latestPendingStreams = remember { AtomicReference<List<SavedNetworkStream>?>(null) }
 
     LaunchedEffect(Unit) {
       val loaded = withContext(Dispatchers.IO) {
@@ -112,9 +120,15 @@ data object NetworkStreamsScreen : Screen {
     fun persistStreams(next: List<SavedNetworkStream>) {
       savedStreams = next
       streamsLoaded = true
+      latestPendingStreams.set(next)
       ioScope.launch(Dispatchers.IO) {
-        val encoded = runCatching { json.encodeToString(next) }.getOrDefault("[]")
-        prefStore.edit().putString(PREF_SAVED_STREAMS, encoded).apply()
+        writeMutex.withLock {
+          val snapshot = latestPendingStreams.getAndSet(null) ?: return@withLock
+          withContext(NonCancellable) {
+            val encoded = runCatching { json.encodeToString(snapshot) }.getOrDefault("[]")
+            prefStore.edit().putString(PREF_SAVED_STREAMS, encoded).apply()
+          }
+        }
       }
     }
 
@@ -124,7 +138,10 @@ data object NetworkStreamsScreen : Screen {
           title = { Text(stringResource(R.string.network_streams_title)) },
           navigationIcon = {
             IconButton(onClick = { backstack.removeLastOrNull() }) {
-              Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.generic_back),
+              )
             }
           },
         )
@@ -263,6 +280,7 @@ data object NetworkStreamsScreen : Screen {
             }
             OutlinedButton(
               onClick = {
+                if (!streamsLoaded) return@OutlinedButton
                 val entry = SavedNetworkStream(
                   id = UUID.randomUUID().toString(),
                   title = titleInput.trim().ifBlank { trimmedUrl.substringAfterLast('/').ifBlank { trimmedUrl } },
@@ -274,7 +292,7 @@ data object NetworkStreamsScreen : Screen {
                 )
                 persistStreams(listOf(entry) + savedStreams.filterNot { it.url == entry.url })
               },
-              enabled = trimmedUrl.isNotEmpty() && urlValid,
+              enabled = streamsLoaded && trimmedUrl.isNotEmpty() && urlValid,
               modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
             ) {
               Icon(Icons.Default.BookmarkAdd, contentDescription = null)
@@ -347,8 +365,14 @@ data object NetworkStreamsScreen : Screen {
                 }
                 IconButton(
                   onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("stream_url", stream.url))
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                      ?: return@IconButton
+                    val copied = runCatching {
+                      clipboard.setPrimaryClip(ClipData.newPlainText("stream_url", stream.url))
+                    }.isSuccess
+                    if (copied && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+                      Toast.makeText(context, R.string.media_info_path_copied, Toast.LENGTH_SHORT).show()
+                    }
                   },
                   modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
                 ) {
@@ -416,7 +440,7 @@ fun playNetworkStream(
       putExtra("headers", headers.toTypedArray())
     }
   }
-  context.startActivity(intent)
+  runCatching { context.startActivity(intent) }
 }
 
 private fun loadSavedStreams(raw: String?, json: kotlinx.serialization.json.Json): List<SavedNetworkStream> {

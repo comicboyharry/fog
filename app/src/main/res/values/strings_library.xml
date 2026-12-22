@@ -19,6 +19,7 @@
     <string name="library_view_list">List</string>
     <string name="library_search_hint">Search title, folder, codec, HDR…</string>
     <string name="library_search">Search</string>
+    <string name="library_close_search">Close search</string>
     <string name="library_clear_search">Clear search</string>
     <string name="library_sort">Sort</string>
     <string name="library_refresh">Refresh library</string>
@@ -46,6 +47,7 @@
     <string name="library_fallback_pick_file">Pick a file</string>
     <string name="library_fallback_open_folder">Open folder</string>
     <string name="library_fallback_stream_url">Open stream</string>
+    <string name="home_picker_unavailable">Could not open file picker on this device.</string>
     <string name="library_error_loading">Could not load videos from MediaStore.</string>
     <string name="library_retry">Retry</string>
     <string name="library_video_info">Media info</string>

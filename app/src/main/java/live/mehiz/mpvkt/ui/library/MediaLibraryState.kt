@@ -80,6 +80,10 @@ data class MediaLibraryUiState(
     }
 }
 
+private val whitespaceRegex = Regex("\\s+")
+
+private fun isAsciiDigit(c: Char): Boolean = c in '0'..'9'
+
 object NaturalOrderComparator : Comparator<String> {
   override fun compare(a: String, b: String): Int {
     var ia = 0
@@ -89,11 +93,11 @@ object NaturalOrderComparator : Comparator<String> {
     while (ia < lenA && ib < lenB) {
       val ca = a[ia]
       val cb = b[ib]
-      if (ca.isDigit() && cb.isDigit()) {
+      if (isAsciiDigit(ca) && isAsciiDigit(cb)) {
         val startA = ia
         val startB = ib
-        while (ia < lenA && a[ia].isDigit()) ia++
-        while (ib < lenB && b[ib].isDigit()) ib++
+        while (ia < lenA && isAsciiDigit(a[ia])) ia++
+        while (ib < lenB && isAsciiDigit(b[ib])) ib++
 
         var nzA = startA
         var nzB = startB
@@ -133,22 +137,37 @@ fun filterAndSortVideos(
   val filtered = if (trimmed.isEmpty()) {
     videos
   } else {
-    val terms = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val terms = trimmed.split(whitespaceRegex).filter { it.isNotEmpty() }
     videos.filter { video -> matchesSearchTerms(video, terms) }
   }
   val comparator = when (sortMode) {
-    LibrarySortMode.Name -> compareBy<MediaVideoItem, String>(NaturalOrderComparator) { it.title }
-      .thenBy(NaturalOrderComparator) { it.displayName }
-    LibrarySortMode.DateModified -> compareBy<MediaVideoItem> { it.dateModifiedMs }
-      .thenBy(NaturalOrderComparator) { it.displayName }
-    LibrarySortMode.Size -> compareBy<MediaVideoItem> { it.sizeBytes }
-      .thenBy(NaturalOrderComparator) { it.displayName }
-    LibrarySortMode.Duration -> compareBy<MediaVideoItem> { it.durationMs }
-      .thenBy(NaturalOrderComparator) { it.displayName }
-    LibrarySortMode.Resolution -> compareBy<MediaVideoItem> { it.resolutionPixels }
-      .thenBy(NaturalOrderComparator) { it.displayName }
+    LibrarySortMode.Name -> {
+      val base = compareBy<MediaVideoItem, String>(NaturalOrderComparator) { it.title }
+        .thenBy(NaturalOrderComparator) { it.displayName }
+      if (ascending) base else base.reversed()
+    }
+    LibrarySortMode.DateModified -> {
+      val primary = compareBy<MediaVideoItem> { it.dateModifiedMs }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.displayName }
+    }
+    LibrarySortMode.Size -> {
+      val primary = compareBy<MediaVideoItem> { it.sizeBytes }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.displayName }
+    }
+    LibrarySortMode.Duration -> {
+      val primary = compareBy<MediaVideoItem> { it.durationMs }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.displayName }
+    }
+    LibrarySortMode.Resolution -> {
+      val primary = compareBy<MediaVideoItem> { it.resolutionPixels }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.displayName }
+    }
   }
-  return if (ascending) filtered.sortedWith(comparator) else filtered.sortedWith(comparator.reversed())
+  return filtered.sortedWith(comparator)
 }
 
 private fun matchesSearchTerms(video: MediaVideoItem, terms: List<String>): Boolean {
@@ -185,15 +204,34 @@ fun sortFolders(
   ascending: Boolean,
 ): List<MediaFolder> {
   val comparator = when (sortMode) {
-    LibrarySortMode.Name -> compareBy<MediaFolder, String>(NaturalOrderComparator) { it.name }
-    LibrarySortMode.DateModified -> compareBy<MediaFolder> { it.latestModifiedMs }
-    LibrarySortMode.Size -> compareBy<MediaFolder> { it.totalSizeBytes }
-    LibrarySortMode.Duration -> compareBy<MediaFolder> { it.totalDurationMs }
-    LibrarySortMode.Resolution -> compareBy<MediaFolder> { folder ->
-      folder.videos.maxOfOrNull { it.resolutionPixels } ?: 0L
+    LibrarySortMode.Name -> {
+      val base = compareBy<MediaFolder, String>(NaturalOrderComparator) { it.name }
+      if (ascending) base else base.reversed()
+    }
+    LibrarySortMode.DateModified -> {
+      val primary = compareBy<MediaFolder> { it.latestModifiedMs }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.name }
+    }
+    LibrarySortMode.Size -> {
+      val primary = compareBy<MediaFolder> { it.totalSizeBytes }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.name }
+    }
+    LibrarySortMode.Duration -> {
+      val primary = compareBy<MediaFolder> { it.totalDurationMs }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.name }
+    }
+    LibrarySortMode.Resolution -> {
+      val primary = compareBy<MediaFolder> { folder ->
+        folder.videos.maxOfOrNull { it.resolutionPixels } ?: 0L
+      }
+      (if (ascending) primary else primary.reversed())
+        .thenBy(NaturalOrderComparator) { it.name }
     }
   }
-  return if (ascending) folders.sortedWith(comparator) else folders.sortedWith(comparator.reversed())
+  return folders.sortedWith(comparator)
 }
 
 fun sortTreeNodes(

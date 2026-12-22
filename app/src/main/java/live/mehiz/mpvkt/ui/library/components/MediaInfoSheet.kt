@@ -6,10 +6,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.FogAlpha
@@ -118,12 +122,18 @@ fun MediaInfoSheet(
   var baseVideo by remember(uri) { mutableStateOf<MediaVideoItem?>(null) }
 
   LaunchedEffect(uri, fallbackTitle) {
-    baseVideo = MediaMetadataEngine.inspectSingleUri(
-      context = context,
-      uri = uri,
-      fallbackTitle = fallbackTitle,
-      playedPositionMs = playedPositionMs,
-    )
+    baseVideo = try {
+      MediaMetadataEngine.inspectSingleUri(
+        context = context,
+        uri = uri,
+        fallbackTitle = fallbackTitle,
+        playedPositionMs = playedPositionMs,
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
   }
 
   val video = remember(baseVideo, liveSnapshot, playedPositionMs) {
@@ -191,8 +201,13 @@ private fun AdaptiveMediaInfoLoading(
   val configuration = LocalConfiguration.current
   val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
   val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+  val scrimColor = if (isLandscape) FogColors.PlayerSheetBackdropLandscape else FogColors.PlayerSheetBackdropPortrait
   BackHandler(onBack = onDismissRequest)
-  Box(modifier = modifier.fillMaxSize()) {
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .background(scrimColor),
+  ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -203,7 +218,7 @@ private fun AdaptiveMediaInfoLoading(
         ),
     )
     Surface(
-      modifier = if (isLandscape) {
+      modifier = (if (isLandscape) {
         Modifier
           .align(Alignment.CenterEnd)
           .width(computeAdaptiveSideSheetWidth(configuration.screenWidthDp.dp))
@@ -213,10 +228,18 @@ private fun AdaptiveMediaInfoLoading(
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
           .heightIn(max = configuration.screenHeightDp.dp * FogDimensions.BottomSheetMaxHeightFraction)
-      },
+      }).clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = {},
+      ),
       shape = if (isLandscape) FogShapes.SideSheetStart else FogShapes.SheetTop,
       color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
       contentColor = MaterialTheme.colorScheme.onSurface,
+      border = BorderStroke(
+        FogDimensions.HairlineBorder,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.SubtleBorder),
+      ),
     ) {
       Row(
         modifier = Modifier
@@ -228,6 +251,8 @@ private fun AdaptiveMediaInfoLoading(
                 .padding(end = FogDimensions.CurvedEdgeSafety)
             } else {
               Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             },
           )
           .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
@@ -256,8 +281,13 @@ private fun AdaptiveMediaInfoContainer(
   val configuration = LocalConfiguration.current
   val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
   val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+  val scrimColor = if (isLandscape) FogColors.PlayerSheetBackdropLandscape else FogColors.PlayerSheetBackdropPortrait
   BackHandler(onBack = onDismissRequest)
-  Box(modifier = modifier.fillMaxSize()) {
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .background(scrimColor),
+  ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -268,21 +298,28 @@ private fun AdaptiveMediaInfoContainer(
         ),
     )
     Surface(
-      modifier = if (isLandscape) {
+      modifier = (if (isLandscape) {
         Modifier
           .align(Alignment.CenterEnd)
           .width(computeAdaptiveSideSheetWidth(configuration.screenWidthDp.dp))
           .fillMaxHeight()
-          .padding(vertical = FogSpacing.Small)
       } else {
         Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
           .heightIn(max = configuration.screenHeightDp.dp * FogDimensions.BottomSheetMaxHeightFraction)
-      },
+      }).clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = {},
+      ),
       shape = if (isLandscape) FogShapes.SideSheetStart else FogShapes.SheetTop,
       color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
       contentColor = MaterialTheme.colorScheme.onSurface,
+      border = BorderStroke(
+        FogDimensions.HairlineBorder,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.SubtleBorder),
+      ),
     ) {
       if (isLandscape) {
         Box(
@@ -294,7 +331,14 @@ private fun AdaptiveMediaInfoContainer(
           content()
         }
       } else {
-        content()
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(top = FogSpacing.Small),
+        ) {
+          content()
+        }
       }
     }
   }
@@ -306,7 +350,11 @@ private fun mergeLiveSnapshot(base: MediaVideoItem, live: LiveMediaSnapshot): Me
   val fps = if (live.fps > 0f) live.fps else base.frameRate
   val videoBitrate = if (live.videoBitrateBps > 0L) live.videoBitrateBps else base.videoBitrateBps
   val audioBitrate = if (live.audioBitrateBps > 0L) live.audioBitrateBps else base.audioBitrateBps
-  val totalBitrate = (videoBitrate + audioBitrate).takeIf { it > 0L } ?: base.totalBitrateBps
+  val totalBitrate = if (videoBitrate > 0L && audioBitrate > 0L) {
+    videoBitrate + audioBitrate
+  } else {
+    base.totalBitrateBps.takeIf { it > 0L } ?: (videoBitrate + audioBitrate)
+  }
   val videoCodec = live.videoCodec.ifBlank { base.videoCodec.orEmpty() }.ifBlank { null }
   val audioCodec = live.audioCodec.ifBlank { base.audioCodec.orEmpty() }.ifBlank { null }
   val hdrFormat = when {
@@ -334,6 +382,9 @@ private fun mergeLiveSnapshot(base: MediaVideoItem, live: LiveMediaSnapshot): Me
     hdrFormat = hdrFormat,
     subtitleCount = maxOf(live.subtitleCount, base.subtitleCount),
     durationMs = if (live.durationMs > 0L) live.durationMs else base.durationMs,
+    maxCll = base.maxCll,
+    maxFall = base.maxFall,
+    subtitleCodecs = base.subtitleCodecs,
   )
   val badges = CodecBadgeParser.parse(info, includeContainer = true)
   return base.copy(
@@ -381,40 +432,58 @@ fun MediaInfoSheet(
   var showFullDetails by remember { mutableStateOf(true) }
 
   LaunchedEffect(video) {
-    enrichedVideo = video
+    enrichedVideo = if (video.isMetadataEnriched || !enrichedVideo.isMetadataEnriched || video.cacheKey != enrichedVideo.cacheKey) {
+      video
+    } else {
+      enrichedVideo.copy(playedPositionMs = video.playedPositionMs)
+    }
   }
 
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(
-        context = context,
-        uri = video.uri,
-        durationMs = video.durationMs,
-        targetWidthPx = 640,
-        sizeBytes = video.sizeBytes,
-        dateModifiedMs = video.dateModifiedMs,
-      )
-      isThumbnailLoading = false
+      try {
+        thumbnail = MediaMetadataEngine.extractThumbnail(
+          context = context,
+          uri = video.uri,
+          durationMs = video.durationMs,
+          targetWidthPx = 640,
+          sizeBytes = video.sizeBytes,
+          dateModifiedMs = video.dateModifiedMs,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Leave placeholder visible on unreadable media.
+      } finally {
+        isThumbnailLoading = false
+      }
     }
     if (!enrichedVideo.isMetadataEnriched) {
-      val snapshot = MediaMetadataEngine.extractMetadata(
-        context = context,
-        uri = video.uri,
-        displayName = video.displayName,
-        extension = video.extension,
-        fallbackWidth = video.width,
-        fallbackHeight = video.height,
-        fallbackDurationMs = video.durationMs,
-        sizeBytes = video.sizeBytes,
-        dateModifiedMs = video.dateModifiedMs,
-        fullPath = video.fullPath,
-      )
-      enrichedVideo = MediaMetadataEngine.mergeSnapshot(enrichedVideo, snapshot)
+      try {
+        val snapshot = MediaMetadataEngine.extractMetadata(
+          context = context,
+          uri = video.uri,
+          displayName = video.displayName,
+          extension = video.extension,
+          fallbackWidth = video.width,
+          fallbackHeight = video.height,
+          fallbackDurationMs = video.durationMs,
+          sizeBytes = video.sizeBytes,
+          dateModifiedMs = video.dateModifiedMs,
+          fullPath = video.fullPath,
+        )
+        enrichedVideo = MediaMetadataEngine.mergeSnapshot(enrichedVideo, snapshot)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Keep base MediaStore metadata on extraction errors.
+      }
     }
   }
 
   val isAdaptive = rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome)
+  val badgesImmutable = remember(enrichedVideo.badges) { enrichedVideo.badges.toImmutableList() }
   val sheetContent: @Composable () -> Unit = {
     Column(
       modifier = Modifier
@@ -422,7 +491,6 @@ fun MediaInfoSheet(
         .verticalScroll(rememberScrollState())
         .padding(horizontal = MaterialTheme.spacing.medium)
         .padding(bottom = MaterialTheme.spacing.large)
-        .navigationBarsPadding()
         .animateContentSize(animationSpec = motionScheme.defaultSpatialSpec()),
       verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
@@ -439,7 +507,7 @@ fun MediaInfoSheet(
           .fillMaxWidth()
           .aspectRatio(16f / 9f)
           .clip(FogShapes.Thumbnail),
-        badges = enrichedVideo.badges.toImmutableList(),
+        badges = badgesImmutable,
         width = enrichedVideo.width,
         height = enrichedVideo.height,
         videoCodec = enrichedVideo.videoCodec,
@@ -729,7 +797,9 @@ fun MediaInfoSheet(
       scrimColor = FogColors.SheetBackdrop,
       modifier = modifier,
     ) {
-      sheetContent()
+      Box(modifier = Modifier.navigationBarsPadding()) {
+        sheetContent()
+      }
     }
   }
 }
@@ -805,6 +875,11 @@ private fun MetadataSectionCard(
 
 private fun copyPathToClipboard(context: Context, path: String) {
   val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-  clipboard.setPrimaryClip(ClipData.newPlainText("File path", path))
-  Toast.makeText(context, R.string.media_info_path_copied, Toast.LENGTH_SHORT).show()
+  val copied = runCatching {
+    clipboard.setPrimaryClip(ClipData.newPlainText("File path", path))
+  }.isSuccess
+  // Android 13+ displays its own system clipboard confirmation UI.
+  if (copied && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+    Toast.makeText(context, R.string.media_info_path_copied, Toast.LENGTH_SHORT).show()
+  }
 }

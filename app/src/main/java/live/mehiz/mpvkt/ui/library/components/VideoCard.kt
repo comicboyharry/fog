@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
@@ -90,32 +91,46 @@ fun VideoCard(
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(
-        context = context,
-        uri = video.uri,
-        durationMs = video.durationMs,
-        sizeBytes = video.sizeBytes,
-        dateModifiedMs = video.dateModifiedMs,
-      )
-      isThumbnailLoading = false
+      try {
+        thumbnail = MediaMetadataEngine.extractThumbnail(
+          context = context,
+          uri = video.uri,
+          durationMs = video.durationMs,
+          sizeBytes = video.sizeBytes,
+          dateModifiedMs = video.dateModifiedMs,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Keep fallback placeholder on unreadable media.
+      } finally {
+        isThumbnailLoading = false
+      }
     }
     if (!latestVideo.isMetadataEnriched) {
-      val snapshot = MediaMetadataEngine.extractMetadata(
-        context = context,
-        uri = latestVideo.uri,
-        displayName = latestVideo.displayName,
-        extension = latestVideo.extension,
-        fallbackWidth = latestVideo.width,
-        fallbackHeight = latestVideo.height,
-        fallbackDurationMs = latestVideo.durationMs,
-        sizeBytes = latestVideo.sizeBytes,
-        dateModifiedMs = latestVideo.dateModifiedMs,
-        fullPath = latestVideo.fullPath,
-      )
-      onMetadataEnriched(MediaMetadataEngine.mergeSnapshot(latestVideo, snapshot))
+      try {
+        val snapshot = MediaMetadataEngine.extractMetadata(
+          context = context,
+          uri = latestVideo.uri,
+          displayName = latestVideo.displayName,
+          extension = latestVideo.extension,
+          fallbackWidth = latestVideo.width,
+          fallbackHeight = latestVideo.height,
+          fallbackDurationMs = latestVideo.durationMs,
+          sizeBytes = latestVideo.sizeBytes,
+          dateModifiedMs = latestVideo.dateModifiedMs,
+          fullPath = latestVideo.fullPath,
+        )
+        onMetadataEnriched(MediaMetadataEngine.mergeSnapshot(latestVideo, snapshot))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Leave base MediaStore fields intact on extraction failure.
+      }
     }
   }
 
+  val badgesImmutable = remember(video.badges) { video.badges.toImmutableList() }
   Card(
     modifier = modifier
       .fillMaxWidth()
@@ -138,7 +153,7 @@ fun VideoCard(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(16f / 9f),
-        badges = video.badges.toImmutableList(),
+        badges = badgesImmutable,
         width = video.width,
         height = video.height,
         videoCodec = video.videoCodec,
@@ -227,33 +242,47 @@ fun VideoCardCompact(
   LaunchedEffect(video.cacheKey, video.dateModifiedMs, video.sizeBytes) {
     if (thumbnail == null) {
       isThumbnailLoading = true
-      thumbnail = MediaMetadataEngine.extractThumbnail(
-        context = context,
-        uri = video.uri,
-        durationMs = video.durationMs,
-        targetWidthPx = 320,
-        sizeBytes = video.sizeBytes,
-        dateModifiedMs = video.dateModifiedMs,
-      )
-      isThumbnailLoading = false
+      try {
+        thumbnail = MediaMetadataEngine.extractThumbnail(
+          context = context,
+          uri = video.uri,
+          durationMs = video.durationMs,
+          targetWidthPx = 320,
+          sizeBytes = video.sizeBytes,
+          dateModifiedMs = video.dateModifiedMs,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Keep fallback placeholder on unreadable media.
+      } finally {
+        isThumbnailLoading = false
+      }
     }
     if (!latestVideo.isMetadataEnriched) {
-      val snapshot = MediaMetadataEngine.extractMetadata(
-        context = context,
-        uri = latestVideo.uri,
-        displayName = latestVideo.displayName,
-        extension = latestVideo.extension,
-        fallbackWidth = latestVideo.width,
-        fallbackHeight = latestVideo.height,
-        fallbackDurationMs = latestVideo.durationMs,
-        sizeBytes = latestVideo.sizeBytes,
-        dateModifiedMs = latestVideo.dateModifiedMs,
-        fullPath = latestVideo.fullPath,
-      )
-      onMetadataEnriched(MediaMetadataEngine.mergeSnapshot(latestVideo, snapshot))
+      try {
+        val snapshot = MediaMetadataEngine.extractMetadata(
+          context = context,
+          uri = latestVideo.uri,
+          displayName = latestVideo.displayName,
+          extension = latestVideo.extension,
+          fallbackWidth = latestVideo.width,
+          fallbackHeight = latestVideo.height,
+          fallbackDurationMs = latestVideo.durationMs,
+          sizeBytes = latestVideo.sizeBytes,
+          dateModifiedMs = latestVideo.dateModifiedMs,
+          fullPath = latestVideo.fullPath,
+        )
+        onMetadataEnriched(MediaMetadataEngine.mergeSnapshot(latestVideo, snapshot))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Leave base MediaStore fields intact on extraction failure.
+      }
     }
   }
 
+  val badgesImmutable = remember(video.badges) { video.badges.toImmutableList() }
   Surface(
     modifier = modifier
       .fillMaxWidth()
@@ -279,9 +308,9 @@ fun VideoCardCompact(
         compact = true,
         modifier = Modifier
           .width(FogDimensions.CompactThumbWidth)
-          .aspectRatio(16f / 10f)
+          .aspectRatio(16f / 9f)
           .clip(FogShapes.Thumbnail),
-        badges = video.badges.toImmutableList(),
+        badges = badgesImmutable,
         width = video.width,
         height = video.height,
         videoCodec = video.videoCodec,
@@ -358,25 +387,38 @@ internal fun VideoThumbnailBox(
     badges.firstOrNull { it.category == BadgeCategory.HDR }?.label
       ?: hdrCornerLabel(hdrFormat)
   }
-  val topLeftLabels = if (compact) {
-    listOfNotNull(hdrLabel)
-  } else {
-    listOfNotNull(
-      resolutionLabel.takeIf { it.isNotEmpty() },
-      hdrLabel,
-    )
+  val topLeftBadges = remember(compact, resolutionLabel, hdrLabel) {
+    if (compact) {
+      listOfNotNull(hdrLabel?.let { it to true })
+    } else {
+      listOfNotNull(
+        resolutionLabel.takeIf { it.isNotEmpty() }?.let { it to false },
+        hdrLabel?.let { it to true },
+      )
+    }
   }
-  val topRightLabel = if (compact) {
-    null
-  } else {
-    topAudioCornerLabel(badges)
-      ?: extension.takeIf { it.isNotBlank() }?.let { ".${it.uppercase(Locale.US)}" }
+  val topRightLabel = remember(compact, badges, extension) {
+    if (compact) {
+      null
+    } else {
+      topAudioCornerLabel(badges)
+        ?: extension.takeIf { it.isNotBlank() }?.let { ".${it.uppercase(Locale.US)}" }
+    }
   }
-  val bottomLeftCodecLabel = if (compact || isPartiallyWatched) {
-    null
-  } else {
-    badges.firstOrNull { it.category == BadgeCategory.VIDEO }?.label
-      ?: CodecBadgeParser.normalizeVideoCodec(videoCodec)
+  val bottomLeftCodecLabel = remember(compact, isPartiallyWatched, badges, videoCodec) {
+    if (compact || isPartiallyWatched) {
+      null
+    } else {
+      badges.firstOrNull { it.category == BadgeCategory.VIDEO }?.label
+        ?: CodecBadgeParser.normalizeVideoCodec(videoCodec)
+    }
+  }
+  val playedText = remember(compact, isPartiallyWatched, playedPositionMs, durationMs) {
+    if (!compact && isPartiallyWatched) {
+      MediaFormatUtils.formatPlayedProgress(playedPositionMs, durationMs).takeIf { it.isNotEmpty() }
+    } else {
+      null
+    }
   }
   Box(
     modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -416,7 +458,7 @@ internal fun VideoThumbnailBox(
     }
 
     // Top corners: resolution + HDR (left), top audio/container (right) micro-badges.
-    if (topLeftLabels.isNotEmpty() || topRightLabel != null) {
+    if (topLeftBadges.isNotEmpty() || topRightLabel != null) {
       Row(
         modifier = Modifier
           .align(Alignment.TopCenter)
@@ -425,61 +467,79 @@ internal fun VideoThumbnailBox(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
       ) {
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
-          verticalAlignment = Alignment.Top,
-        ) {
-          topLeftLabels.forEach { label -> OverlayPill(text = label) }
+        if (topLeftBadges.isNotEmpty()) {
+          Row(
+            modifier = Modifier.weight(1f, fill = false),
+            horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+            verticalAlignment = Alignment.Top,
+          ) {
+            topLeftBadges.forEach { (label, isHdr) ->
+              OverlayPill(
+                text = label,
+                containerColor = if (isHdr) {
+                  MaterialTheme.colorScheme.tertiary.copy(alpha = FogAlpha.PanelDefault)
+                } else {
+                  FogColors.OverlayBadgeContainer
+                },
+                contentColor = if (isHdr) {
+                  MaterialTheme.colorScheme.onTertiary
+                } else {
+                  FogColors.OverlayBadgeContent
+                },
+              )
+            }
+          }
+        } else {
+          Spacer(modifier = Modifier.weight(1f))
         }
         if (topRightLabel != null) {
+          Spacer(modifier = Modifier.width(FogSpacing.XSmall))
           OverlayPill(text = topRightLabel)
         }
       }
     }
 
-    // Bottom-left: watched progress (rich, partially watched) or video codec micro-badge.
-    if (!compact && isPartiallyWatched) {
-      val playedText = MediaFormatUtils.formatPlayedProgress(playedPositionMs, durationMs)
-      if (playedText.isNotEmpty()) {
-        OverlayPill(
-          text = playedText,
-          containerColor = MaterialTheme.colorScheme.primary.copy(alpha = FogAlpha.PanelDefault),
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-          modifier = Modifier
-            .align(Alignment.BottomStart)
-            .padding(
-              start = FogSpacing.Small,
-              bottom = if (progressFraction > 0f) FogSpacing.Medium else FogSpacing.Small,
-            ),
-        )
+    // Bottom corners: watched progress / video codec (left) + duration (right), guaranteed non-overlapping.
+    val hasBottomLeft = playedText != null || bottomLeftCodecLabel != null
+    val hasDuration = durationMs > 0L
+    if (hasBottomLeft || hasDuration) {
+      val bottomPad = if (progressFraction > 0f) {
+        if (compact) FogSpacing.Small else FogSpacing.Medium
+      } else {
+        if (compact) FogSpacing.XSmall else FogSpacing.Small
       }
-    } else if (bottomLeftCodecLabel != null) {
-      OverlayPill(
-        text = bottomLeftCodecLabel,
+      Row(
         modifier = Modifier
-          .align(Alignment.BottomStart)
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
           .padding(
-            start = FogSpacing.Small,
-            bottom = if (progressFraction > 0f) FogSpacing.Medium else FogSpacing.Small,
-          ),
-      )
-    }
-
-    // Duration pill (bottom-right)
-    if (durationMs > 0L) {
-      OverlayPill(
-        text = MediaFormatUtils.formatDuration(durationMs),
-        modifier = Modifier
-          .align(Alignment.BottomEnd)
-          .padding(
+            start = if (compact) FogSpacing.XSmall else FogSpacing.Small,
             end = if (compact) FogSpacing.XSmall else FogSpacing.Small,
-            bottom = if (progressFraction > 0f) {
-              if (compact) FogSpacing.Small else FogSpacing.Medium
-            } else {
-              if (compact) FogSpacing.XSmall else FogSpacing.Small
-            },
+            bottom = bottomPad,
           ),
-      )
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+      ) {
+        if (hasBottomLeft) {
+          Box(modifier = Modifier.weight(1f, fill = false)) {
+            if (playedText != null) {
+              OverlayPill(
+                text = playedText,
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = FogAlpha.PanelDefault),
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+              )
+            } else if (bottomLeftCodecLabel != null) {
+              OverlayPill(text = bottomLeftCodecLabel)
+            }
+          }
+        } else {
+          Spacer(modifier = Modifier.weight(1f))
+        }
+        if (hasDuration) {
+          if (hasBottomLeft) Spacer(modifier = Modifier.width(FogSpacing.XSmall))
+          OverlayPill(text = MediaFormatUtils.formatDuration(durationMs))
+        }
+      }
     }
 
     // Watched progress bar along bottom edge

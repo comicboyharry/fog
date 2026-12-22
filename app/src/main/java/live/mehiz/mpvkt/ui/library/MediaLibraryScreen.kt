@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -71,9 +73,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +86,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +95,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,6 +106,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -137,7 +141,7 @@ data object MediaLibraryScreen : Screen {
             IconButton(onClick = { backstack.removeLastOrNull() }) {
               Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.generic_back),
               )
             }
           },
@@ -209,11 +213,24 @@ fun MediaLibraryContent(
     refreshTrigger++
   }
 
-  DisposableEffect(lifecycleOwner, requiredPermission) {
+  DisposableEffect(lifecycleOwner, context, requiredPermission) {
+    var prevHasPermission = hasPermission
+    var prevIsPartialAccess = isPartialAccess
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
-        hasPermission = checkMediaPermission()
-        isPartialAccess = hasPartialMediaAccess()
+        val nextHasPermission = checkMediaPermission()
+        val nextIsPartialAccess = hasPartialMediaAccess()
+        val changed = nextHasPermission != prevHasPermission || nextIsPartialAccess != prevIsPartialAccess
+        hasPermission = nextHasPermission
+        isPartialAccess = nextIsPartialAccess
+        if (changed) {
+          if (nextIsPartialAccess && !prevIsPartialAccess) {
+            isPartialAccessBannerDismissed = false
+          }
+          refreshTrigger++
+        }
+        prevHasPermission = nextHasPermission
+        prevIsPartialAccess = nextIsPartialAccess
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -231,8 +248,8 @@ fun MediaLibraryContent(
   LaunchedEffect(hasPermission, refreshTrigger) {
     if (!hasPermission) return@LaunchedEffect
     uiState = uiState.copy(isLoading = true, hasError = false)
-    val result = runCatching { MediaLibraryRepository.loadLibrary(context) }
-    result.onSuccess { videos ->
+    try {
+      val videos = MediaLibraryRepository.loadLibrary(context)
       // No eager folder/tree building here: the filtered effect below derives exactly the
       // structure the active view mode needs from the already filtered + sorted videos.
       enrichedOverrides.clear()
@@ -243,20 +260,25 @@ fun MediaLibraryContent(
         folders = emptyList(),
         treeRoots = emptyList(),
       )
-    }.onFailure {
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
       uiState = uiState.copy(isLoading = false, hasError = true)
     }
-  }
-
-  BackHandler(
-    enabled = hasPermission && uiState.viewMode == LibraryViewMode.Folders && uiState.selectedFolderPath != null,
-  ) {
-    uiState = uiState.copy(selectedFolderPath = null)
   }
 
   var filteredVideos by remember { mutableStateOf<List<MediaVideoItem>>(emptyList()) }
   var filteredFolders by remember { mutableStateOf<List<MediaFolder>>(emptyList()) }
   var filteredTreeRoots by remember { mutableStateOf<List<MediaTreeNode>>(emptyList()) }
+
+  BackHandler(
+    enabled = hasPermission &&
+      uiState.viewMode == LibraryViewMode.Folders &&
+      uiState.selectedFolderPath != null &&
+      filteredFolders.any { it.path == uiState.selectedFolderPath },
+  ) {
+    uiState = uiState.copy(selectedFolderPath = null)
+  }
 
   LaunchedEffect(
     uiState.allVideos,
@@ -270,11 +292,10 @@ fun MediaLibraryContent(
     val sortMode = uiState.sortMode
     val ascending = uiState.sortAscending
     val viewMode = uiState.viewMode
-    val selectedFolderPath = uiState.selectedFolderPath
     val computed = withContext(Dispatchers.Default) {
       // Filter + sort exactly once, then derive folders/tree from that result directly.
       val videos = filterAndSortVideos(allVideos, query, sortMode, ascending)
-      val folders = if (viewMode == LibraryViewMode.Folders || selectedFolderPath != null) {
+      val folders = if (viewMode == LibraryViewMode.Folders) {
         sortFolders(MediaLibraryRepository.buildFolders(videos), sortMode, ascending)
       } else {
         emptyList()
@@ -289,6 +310,13 @@ fun MediaLibraryContent(
     filteredVideos = computed.first
     filteredFolders = computed.second
     filteredTreeRoots = computed.third
+    val currentSelectedFolderPath = uiState.selectedFolderPath
+    if (viewMode == LibraryViewMode.Folders &&
+      currentSelectedFolderPath != null &&
+      computed.second.none { it.path == currentSelectedFolderPath }
+    ) {
+      uiState = uiState.copy(selectedFolderPath = null)
+    }
     if (viewMode == LibraryViewMode.Tree && expandedTreePaths.isEmpty()) {
       // Auto-expand top-level tree folders on first load so the hierarchy is discoverable.
       filteredTreeRoots.forEach { expandedTreePaths[it.fullPath] = true }
@@ -297,11 +325,14 @@ fun MediaLibraryContent(
 
   // O(1) id -> video lookup so per-card metadata enrichment never scans allVideos.
   val videosById = remember(uiState.allVideos) { uiState.allVideos.associateBy { it.id } }
+  val latestVideosById by rememberUpdatedState(videosById)
 
-  val onVideoEnriched: (MediaVideoItem) -> Unit = { enriched ->
-    val existing = enrichedOverrides[enriched.id] ?: videosById[enriched.id]
-    if (existing != null && !existing.isMetadataEnriched) {
-      enrichedOverrides[enriched.id] = enriched
+  val onVideoEnriched = remember {
+    { enriched: MediaVideoItem ->
+      val existing = enrichedOverrides[enriched.id] ?: latestVideosById[enriched.id]
+      if (existing != null && !existing.isMetadataEnriched) {
+        enrichedOverrides[enriched.id] = enriched
+      }
     }
   }
 
@@ -409,7 +440,6 @@ fun MediaLibraryContent(
               val selectedFolderPath = uiState.selectedFolderPath
               val activeFolder = if (selectedFolderPath != null) {
                 filteredFolders.firstOrNull { it.path == selectedFolderPath }
-                  ?: uiState.selectedFolder
               } else {
                 null
               }
@@ -492,43 +522,67 @@ private fun LibraryToolbar(
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      val modes = LibraryViewMode.entries
-      SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-        modes.forEachIndexed { index, mode ->
-          SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-            onClick = { onViewModeChange(mode) },
-            selected = viewMode == mode,
-            icon = {
-              SegmentedButtonDefaults.Icon(active = viewMode == mode) {
-                Icon(
-                  imageVector = when (mode) {
-                    LibraryViewMode.Folders -> Icons.Rounded.Folder
-                    LibraryViewMode.Tree -> Icons.Rounded.AccountTree
-                    LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
-                  },
-                  contentDescription = null,
-                  modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+      // Compact icon-only pill switcher avoids squeezing/ellipsizing labels next to
+      // Search, Sort, and Refresh on narrow (<= 424dp) phones while keeping >= 48dp targets.
+      Surface(
+        shape = FogShapes.PillFull,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      ) {
+        Row(
+          modifier = Modifier
+            .selectableGroup()
+            .padding(FogSpacing.XSmall),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          LibraryViewMode.entries.forEach { mode ->
+            val selected = viewMode == mode
+            val label = stringResource(
+              when (mode) {
+                LibraryViewMode.Folders -> R.string.library_view_folders
+                LibraryViewMode.Tree -> R.string.library_view_tree
+                LibraryViewMode.List -> R.string.library_view_list
+              },
+            )
+            Box(
+              modifier = Modifier
+                .defaultMinSize(
+                  minWidth = FogDimensions.MinTouchTarget,
+                  minHeight = FogDimensions.MinTouchTarget,
                 )
-              }
-            },
-            label = {
-              Text(
-                text = stringResource(
-                  when (mode) {
-                    LibraryViewMode.Folders -> R.string.library_view_folders
-                    LibraryViewMode.Tree -> R.string.library_view_tree
-                    LibraryViewMode.List -> R.string.library_view_list
+                .clip(FogShapes.PillFull)
+                .background(
+                  if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                   },
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
+                )
+                .selectable(
+                  selected = selected,
+                  onClick = { onViewModeChange(mode) },
+                  role = Role.Tab,
+                )
+                .semantics { contentDescription = label },
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = when (mode) {
+                  LibraryViewMode.Folders -> Icons.Rounded.Folder
+                  LibraryViewMode.Tree -> Icons.Rounded.AccountTree
+                  LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
+                },
+                contentDescription = null,
+                tint = if (selected) {
+                  MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                  MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(FogDimensions.IconMedium),
               )
-            },
-          )
+            }
+          }
         }
       }
 
@@ -536,7 +590,9 @@ private fun LibraryToolbar(
         IconButton(onClick = onToggleSearch) {
           Icon(
             imageVector = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-            contentDescription = stringResource(R.string.library_search),
+            contentDescription = stringResource(
+              if (isSearchVisible) R.string.library_close_search else R.string.library_search,
+            ),
           )
         }
 
@@ -682,16 +738,22 @@ private fun FolderCard(
     mutableStateOf<Bitmap?>(previewVideo?.let { MediaMetadataEngine.getCachedThumbnail(it.uri) })
   }
 
-  LaunchedEffect(previewVideo?.cacheKey) {
+  LaunchedEffect(previewVideo?.cacheKey, previewVideo?.dateModifiedMs, previewVideo?.sizeBytes) {
     if (previewVideo != null && previewBitmap == null) {
-      previewBitmap = MediaMetadataEngine.extractThumbnail(
-        context = context,
-        uri = previewVideo.uri,
-        durationMs = previewVideo.durationMs,
-        targetWidthPx = 280,
-        sizeBytes = previewVideo.sizeBytes,
-        dateModifiedMs = previewVideo.dateModifiedMs,
-      )
+      previewBitmap = try {
+        MediaMetadataEngine.extractThumbnail(
+          context = context,
+          uri = previewVideo.uri,
+          durationMs = previewVideo.durationMs,
+          targetWidthPx = 280,
+          sizeBytes = previewVideo.sizeBytes,
+          dateModifiedMs = previewVideo.dateModifiedMs,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
     }
   }
 
@@ -749,7 +811,11 @@ private fun FolderCard(
             contentColor = FogColors.OverlayBadgeContent,
             modifier = Modifier
               .align(Alignment.TopStart)
-              .padding(FogSpacing.XSmall),
+              .padding(
+                start = FogSpacing.XSmall,
+                top = FogSpacing.XSmall,
+                end = FogSpacing.XSmall,
+              ),
           ) {
             Text(
               text = topFolderBadge,
@@ -886,7 +952,7 @@ private fun FolderDetailList(
     }
     items(
       items = videos,
-      key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
+      key = { it.id },
       contentType = { "video_card" },
     ) { video ->
       val effectiveVideo = enrichedOverrides[video.id] ?: video
@@ -1023,7 +1089,7 @@ private fun LazyListScope.renderTreeNodes(
         val childPadding = ((depth + 1).coerceAtMost(5) * 12).dp
         items(
           items = node.videos,
-          key = { "tree_vid_${node.fullPath}_${it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri}" },
+          key = { "tree_vid_${node.fullPath}_${it.id}" },
           contentType = { "video_card_compact" },
         ) { video ->
           val effectiveVideo = enrichedOverrides[video.id] ?: video
@@ -1066,7 +1132,7 @@ private fun FlatVideoList(
     }
     items(
       items = videos,
-      key = { it.fullPath?.takeIf { p -> p.isNotBlank() } ?: it.uri.toString() },
+      key = { it.id },
       contentType = { "video_card" },
     ) { video ->
       val effectiveVideo = enrichedOverrides[video.id] ?: video
@@ -1187,11 +1253,16 @@ private fun PermissionRationaleView(
         Spacer(modifier = Modifier.height(4.dp))
         Button(
           onClick = onRequestPermission,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
         ) {
           Text(text = stringResource(R.string.library_permission_grant))
         }
-        TextButton(onClick = onOpenSettings) {
+        TextButton(
+          onClick = onOpenSettings,
+          modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+        ) {
           Text(text = stringResource(R.string.library_permission_open_settings))
         }
         FallbackActionRow(
@@ -1247,7 +1318,10 @@ private fun ErrorLibraryView(onRetry: () -> Unit) {
         style = MaterialTheme.typography.bodyLarge,
         textAlign = TextAlign.Center,
       )
-      Button(onClick = onRetry) {
+      Button(
+        onClick = onRetry,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
         Text(text = stringResource(R.string.library_retry))
       }
     }
