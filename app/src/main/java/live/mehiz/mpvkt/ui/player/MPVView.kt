@@ -2,9 +2,12 @@ package live.mehiz.mpvkt.ui.player
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
 import android.util.Log
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import `is`.xyz.mpv.KeyMapping
@@ -14,8 +17,33 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
   SurfaceView(context),
   SurfaceHolder.Callback {
 
+  init {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      holder.setFormat(PixelFormat.RGBA_1010102)
+    }
+  }
+
   val mpv
     get() = service.mpv
+
+  fun applyDisplayFrameRate(targetFps: Float) {
+    val activeSurface = holder.surface ?: return
+    if (!activeSurface.isValid || !targetFps.isFinite() || targetFps < 0f) return
+    runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        activeSurface.setFrameRate(
+          targetFps,
+          Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+          Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+        )
+      } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
+        activeSurface.setFrameRate(
+          targetFps,
+          Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+        )
+      }
+    }
+  }
 
   override fun surfaceCreated(holder: SurfaceHolder) = service.attachSurface(holder.surface)
 

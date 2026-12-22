@@ -1,14 +1,17 @@
 package live.mehiz.mpvkt.ui.player
 
+import androidx.compose.runtime.Immutable
 import dev.vivvvek.seeker.Segment
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+@Immutable
 @Serializable
 data class ChapterNode(val time: Float, val title: String) {
   fun toSegment(): Segment = Segment(title, time)
 }
 
+@Immutable
 @Serializable
 data class TrackNode(
   val id: Int,

@@ -103,6 +103,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private var playIntent: Intent? = null
   private var pendingFile: String? = null
   private var hasSurface = false
+  private var voNeedsRestore = false
   private var voInUse = "gpu-next"
   private var isForeground = false
   private var isStopping = false
@@ -282,10 +283,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     mpv.setOptionString("force-window", "yes")
     val pending = pendingFile
     pendingFile = null
+    if (voNeedsRestore || pending == null) {
+      mpv.setPropertyString("vo", voInUse)
+      voNeedsRestore = false
+    }
     if (pending != null) {
       mpv.command("loadfile", pending)
-    } else {
-      mpv.setPropertyString("vo", voInUse)
     }
   }
 
@@ -295,6 +298,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun detachSurface() {
     hasSurface = false
+    voNeedsRestore = true
     mpv.setPropertyString("vo", "null")
     mpv.setPropertyString("force-window", "no")
     mpv.detachSurface()
@@ -338,12 +342,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       setOptionalMpvOption("gpu-api", "vulkan,opengl")
       setOptionalMpvOption("gpu-context", "androidvk,android")
       setOptionalMpvOption("vulkan-queue-count", "1")
+      setOptionalMpvOption("vulkan-swap-mode", "fifo")
     } else {
       setOptionalMpvOption("gpu-api", "opengl")
       setOptionalMpvOption("gpu-context", "android")
       setOptionalMpvOption("opengl-es", "yes")
     }
     mpv.setOptionString("profile", "fast")
+    setOptionalMpvOption("dscale", "bilinear")
     val hwdec = if (decoderPreferences.tryHWDecoding.get()) {
       val selected = decoderPreferences.defaultDecoder.get()
       when (selected) {
@@ -414,7 +420,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun setupHdrOptions() {
-    setOptionalMpvOption("target-colorspace-hint", if (decoderPreferences.hdrPassthrough.get()) "yes" else "no")
+    val hdrPassthrough = decoderPreferences.hdrPassthrough.get()
+    setOptionalMpvOption("target-colorspace-hint", if (hdrPassthrough) "yes" else "no")
     val targetPeak = decoderPreferences.hdrTargetPeak.get()
     setOptionalMpvOption("target-peak", if (targetPeak <= 0) "auto" else targetPeak.toString())
     setOptionalMpvOption("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
@@ -423,11 +430,16 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       "tone-mapping-param",
       if (toneMappingParam <= 0f) "default" else formatMpvFloat(toneMappingParam),
     )
+    // Preserve native PQ curve & avoid Mali-G615 SSBO compute-peak stalls during HDR passthrough.
     setOptionalMpvOption(
       "hdr-contrast-recovery",
-      formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
+      if (hdrPassthrough) "0.00" else formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
     )
-    setOptionalMpvOption("hdr-compute-peak", if (decoderPreferences.hdrComputePeak.get()) "yes" else "no")
+    setOptionalMpvOption("hdr-contrast-smoothness", "3.5")
+    setOptionalMpvOption(
+      "hdr-compute-peak",
+      if (hdrPassthrough) "no" else if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
+    )
   }
 
   private fun postInitOptions() {
@@ -462,11 +474,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       "audio-spdif",
       if (audioPreferences.audioSpdifPassthrough.get()) "ac3,eac3,dts,dts-hd,truehd" else "",
     )
+    val normalizeDownmix = audioPreferences.normalizeDownmix.get()
     setOptionalMpvOption(
       "audio-normalize-downmix",
-      if (audioPreferences.normalizeDownmix.get()) "yes" else "no",
+      if (normalizeDownmix) "yes" else "no",
     )
-    setOptionalMpvOption("ad-lavc-downmix", "yes")
+    // Per mpv manual, ad-lavc-downmix=yes bypasses audio-normalize-downmix; keep no when normalizing.
+    setOptionalMpvOption("ad-lavc-downmix", if (normalizeDownmix) "no" else "yes")
     setOptionalMpvOption("ad-lavc-threads", "0")
   }
 

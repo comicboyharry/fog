@@ -51,15 +51,18 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.propFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.ui.library.components.MediaInfoSheet
 import live.mehiz.mpvkt.ui.player.controls.PlayerControls
+import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.player.manager.captureLiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.MpvKtTheme
 
@@ -164,11 +167,16 @@ class PlayerActivity : AppCompatActivity() {
     var showMediaInfo by remember { mutableStateOf(false) }
     val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
     val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
+    val videoColormatrix by service.playerManager.video.videoColormatrix.collectAsState()
+    val targetPeak by service.playerManager.video.targetPeak.collectAsState()
     val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
+    // Devices without native Dolby Vision certification (e.g. Realme P3 Ultra) must tone-map DV P5 via libplacebo.
+    val isDolbyVision = videoColormatrix.equals("dolbyvision", ignoreCase = true)
+    val effectiveHdrPassthrough = hdrPassthrough && isHdrContent && !isDolbyVision
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      LaunchedEffect(hdrPassthrough, isHdrContent) {
-        val desiredMode = if (hdrPassthrough && isHdrContent) {
+      LaunchedEffect(effectiveHdrPassthrough, targetPeak) {
+        val desiredMode = if (effectiveHdrPassthrough) {
           ActivityInfo.COLOR_MODE_HDR
         } else {
           ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
@@ -177,6 +185,17 @@ class PlayerActivity : AppCompatActivity() {
           window.colorMode = desiredMode
         }.onFailure {
           runCatching { window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+          runCatching {
+            val headroom = if (effectiveHdrPassthrough) {
+              val peakNits = if (targetPeak > 0) targetPeak.toFloat() else 1200f
+              (peakNits / 600f).coerceIn(1.5f, 2.5f)
+            } else {
+              0f
+            }
+            window.setDesiredHdrHeadroom(headroom)
+          }
         }
       }
     }
@@ -197,7 +216,7 @@ class PlayerActivity : AppCompatActivity() {
       onFrameStep = service.playerManager.playback::frameStep,
       onFrameBackStep = service.playerManager.playback::frameBackStep,
       onToggleAbLoop = service.playerManager.playback::cycleAbLoop,
-      isHdrPassthroughActive = hdrPassthrough && isHdrContent,
+      isHdrPassthroughActive = effectiveHdrPassthrough,
       abLoopLabel = abLoopLabel,
     )
     if (showMediaInfo) {
@@ -205,26 +224,39 @@ class PlayerActivity : AppCompatActivity() {
       val videoTracks by service.playerManager.tracks.video.collectAsState()
       val audioTracks by service.playerManager.tracks.audio.collectAsState()
       val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
-      val activeUri = remember(intent, service.fileName) {
-        intent.data
-          ?: intent.getStringExtra("uri")?.toUri()
-          ?: service.mpv.getPropertyString("path")?.toUri()
+      var activeUri by remember(intent, service.fileName) {
+        mutableStateOf(intent.data ?: intent.getStringExtra("uri")?.toUri())
       }
-      val liveSnapshot = remember(videoTracks, audioTracks, subtitleTracks) {
-        captureLiveMediaSnapshot(
-          mpv = service.mpv,
-          videoTracks = videoTracks,
-          audioTracks = audioTracks,
-          subtitleTracks = subtitleTracks,
-        )
+      var liveSnapshot by remember(intent, service.fileName) {
+        mutableStateOf<LiveMediaSnapshot?>(null)
       }
-      if (activeUri != null) {
+      LaunchedEffect(videoTracks, audioTracks, subtitleTracks, intent, service.fileName) {
+        val (resolvedUri, snapshot) = withContext(Dispatchers.IO) {
+          val uri = intent.data
+            ?: intent.getStringExtra("uri")?.toUri()
+            ?: runCatching { service.mpv.getPropertyString("path")?.toUri() }.getOrNull()
+          val snap = runCatching {
+            captureLiveMediaSnapshot(
+              mpv = service.mpv,
+              videoTracks = videoTracks,
+              audioTracks = audioTracks,
+              subtitleTracks = subtitleTracks,
+            )
+          }.getOrNull()
+          uri to snap
+        }
+        activeUri = resolvedUri
+        liveSnapshot = snapshot
+      }
+      val resolvedActiveUri = activeUri
+      if (resolvedActiveUri != null) {
         MediaInfoSheet(
-          uri = activeUri,
+          uri = resolvedActiveUri,
           fallbackTitle = service.fileName,
           playedPositionMs = positionSec * 1000L,
           liveSnapshot = liveSnapshot,
           onDismissRequest = { showMediaInfo = false },
+          useAdaptivePlayerChrome = true,
         )
       }
     }
@@ -255,6 +287,11 @@ class PlayerActivity : AppCompatActivity() {
           .filterNotNull()
           .filter { isPipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O }
           .onEach { setPictureInPictureParams(createPipParams()) }
+          .launchIn(this)
+
+        mpv.propFlow<Double>("container-fps")
+          .filterNotNull()
+          .onEach { fps -> player.applyDisplayFrameRate(fps.toFloat()) }
           .launchIn(this)
 
         mpv.eventFlow

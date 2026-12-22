@@ -160,6 +160,7 @@ class PlaybackState(
   }
 
   fun seekToChapter(index: Int) {
+    asyncWriter.invalidatePendingSeeks()
     asyncWriter.setInt("chapter", index)
     setPaused(false)
   }
@@ -173,7 +174,10 @@ class PlaybackState(
   }
 
   fun resetSpeed() {
-    setSpeed(preferences.defaultSpeed.deleteAndGet())
+    asyncWriter.runOffMain {
+      val defaultSpeed = preferences.defaultSpeed.deleteAndGet()
+      setSpeed(defaultSpeed)
+    }
   }
 
   private var speedBeforeHold: Float? = null

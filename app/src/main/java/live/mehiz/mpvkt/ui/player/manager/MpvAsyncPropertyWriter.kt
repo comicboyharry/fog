@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import live.mehiz.mpvkt.ui.theme.DefaultFogSliderConfig
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 private const val FLOAT_EPSILON = 1e-4
@@ -43,6 +44,7 @@ sealed interface MpvPropValue {
 data class SeekRequest(
   val position: Int,
   val precise: Boolean,
+  val epoch: Long = 0L,
 )
 
 data class VideoTransform(
@@ -70,6 +72,7 @@ class MpvAsyncPropertyWriter(
   private val channels = ConcurrentHashMap<String, ThrottledPropertyChannel>()
   private val lastApplied = ConcurrentHashMap<String, MpvPropValue>()
   private val seekFlow = MutableStateFlow<SeekRequest?>(null)
+  private val seekEpoch = AtomicLong(0L)
   private val transformFlow = MutableStateFlow<VideoTransform?>(null)
 
   @Volatile private var lastSeekPos: Int? = null
@@ -82,7 +85,7 @@ class MpvAsyncPropertyWriter(
         var next = seekFlow.getAndUpdate { null }
         while (next != null) {
           val req = next
-          if (req.position != lastSeekPos || req.precise != lastSeekPrecise) {
+          if (req.epoch == seekEpoch.get() && (req.position != lastSeekPos || req.precise != lastSeekPrecise)) {
             runCatching {
               mpv.command("seek", req.position.toString(), if (req.precise) "absolute" else "absolute+keyframes")
             }.onSuccess {
@@ -142,7 +145,15 @@ class MpvAsyncPropertyWriter(
   }
 
   fun submitSeek(position: Int, precise: Boolean) {
-    seekFlow.value = SeekRequest(position = position, precise = precise)
+    seekFlow.value = SeekRequest(position = position, precise = precise, epoch = seekEpoch.get())
+  }
+
+  /** Invalidates any queued scrub seek so stale drags cannot land after chapter/file jumps. */
+  fun invalidatePendingSeeks() {
+    seekEpoch.incrementAndGet()
+    seekFlow.value = null
+    lastSeekPos = null
+    lastSeekPrecise = null
   }
 
   fun submitVideoTransform(zoom: Double, panX: Double, panY: Double) {
@@ -162,8 +173,7 @@ class MpvAsyncPropertyWriter(
 
   fun resetDeduplication() {
     lastApplied.clear()
-    lastSeekPos = null
-    lastSeekPrecise = null
+    invalidatePendingSeeks()
     lastTransform = null
   }
 

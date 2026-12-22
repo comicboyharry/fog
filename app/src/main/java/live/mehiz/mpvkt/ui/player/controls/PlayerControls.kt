@@ -47,9 +47,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,8 +73,12 @@ import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.preference.collectAsState
@@ -1029,32 +1036,68 @@ private fun SeekbarHost(
   val pausedForCache by playback.pausedForCache.collectAsState()
   val invertDuration by playerPreferences.invertDuration.collectAsState()
   val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
+  val ioScope = rememberCoroutineScope()
   var latestDragPosition by remember { mutableStateOf<Float?>(null) }
+  var pendingSettleTarget by remember { mutableStateOf<Float?>(null) }
+  var lastLiveSeekPos by remember { mutableFloatStateOf(-1f) }
   var dragging by remember { mutableStateOf(false) }
 
+  // Hold the thumb on the committed target until libmpv catches up (~120ms settle, 1.5s cap)
+  // so the thumb never snaps backward before a keyframe seek finishes.
+  LaunchedEffect(pendingSettleTarget) {
+    val target = pendingSettleTarget ?: return@LaunchedEffect
+    withTimeoutOrNull(1_500L) {
+      snapshotFlow { position.toFloat() }.first { abs(it - target) <= 1.5f }
+      delay(120L)
+    }
+    if (pendingSettleTarget == target) {
+      pendingSettleTarget = null
+    }
+  }
+
   SeekbarWithTimers(
-    position = gestureSeekPosition ?: position.toFloat(),
+    position = gestureSeekPosition ?: latestDragPosition ?: pendingSettleTarget ?: position.toFloat(),
     duration = duration.toFloat(),
     readAheadValue = readAhead,
     onValueChange = { next ->
       if (!dragging) {
         dragging = true
+        pendingSettleTarget = null
+        lastLiveSeekPos = -1f
         onDragStateChange(true)
       }
       latestDragPosition = next
       onDragPositionChange(next)
-      // Coalesced off-main seek via MpvAsyncPropertyWriter
-      viewModel.seekTo(next.roundToInt(), preciseSeeking)
+      // Coarse 0.5s scrub step dedupe (always allow start/end) to avoid re-decoding the same frame.
+      val atEdge = next <= 0.05f || (duration > 0 && next >= duration - 0.05f)
+      if (atEdge || lastLiveSeekPos < 0f || abs(next - lastLiveSeekPos) >= 0.5f) {
+        lastLiveSeekPos = next
+        viewModel.seekTo(next.roundToInt(), preciseSeeking)
+      }
     },
     onValueChangeFinished = {
       dragging = false
       onDragStateChange(false)
-      latestDragPosition?.let { viewModel.seekTo(it.roundToInt(), preciseSeeking) }
+      val finalTarget = latestDragPosition
+      if (finalTarget != null) {
+        val atEnd = duration > 0 && finalTarget >= duration - 1f
+        val needFinalSeek = atEnd || lastLiveSeekPos < 0f || abs(finalTarget - lastLiveSeekPos) >= 0.5f
+        if (needFinalSeek) {
+          viewModel.seekTo(finalTarget.roundToInt(), preciseSeeking || atEnd)
+        }
+        pendingSettleTarget = finalTarget
+      }
+      lastLiveSeekPos = -1f
       latestDragPosition = null
       onDragPositionChange(null)
     },
     timersInverted = Pair(false, invertDuration),
-    durationTimerOnCLick = { playerPreferences.invertDuration.set(!invertDuration) },
+    durationTimerOnCLick = {
+      val nextValue = !invertDuration
+      ioScope.launch(Dispatchers.IO) {
+        playerPreferences.invertDuration.set(nextValue)
+      }
+    },
     positionTimerOnClick = {},
     chapters = chapters,
     useWavyStyle = useWavyStyle,

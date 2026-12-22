@@ -337,6 +337,7 @@ class VideoSettings(
       "target-colorspace-hint",
       "target-peak",
       "tone-mapping",
+      "hdr-contrast-recovery",
       "hdr-compute-peak",
     )
     asyncWriter.setString("target-colorspace-hint", if (enabled) "yes" else "no")
@@ -347,7 +348,15 @@ class VideoSettings(
         val normalizedPeak = if (peak <= 0) 0 else peak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
         asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
         asyncWriter.setString("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
-        asyncWriter.setString("hdr-compute-peak", if (decoderPreferences.hdrComputePeak.get()) "yes" else "no")
+        asyncWriter.setString(
+          "hdr-contrast-recovery",
+          if (enabled) "0.00" else formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
+        )
+        asyncWriter.setString("hdr-contrast-smoothness", "3.5")
+        asyncWriter.setString(
+          "hdr-compute-peak",
+          if (enabled) "no" else if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
+        )
       }
     }
   }

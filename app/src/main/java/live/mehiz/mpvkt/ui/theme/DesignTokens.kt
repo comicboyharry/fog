@@ -33,7 +33,7 @@ object FogSpacing {
 object FogRadii {
   val Badge: Dp = 8.dp
   val ThumbnailOverlay: Dp = 8.dp
-  val ChipSelected: Dp = 10.dp
+  val ChipSelected: Dp = 8.dp
   val Chip: Dp = 12.dp
   val Thumbnail: Dp = 12.dp
   val CardCompact: Dp = 16.dp

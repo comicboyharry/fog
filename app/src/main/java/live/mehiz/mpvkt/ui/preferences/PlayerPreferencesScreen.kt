@@ -92,7 +92,7 @@ object PlayerPreferencesScreen : Screen {
           SwitchPreference(
             value = enterBackgroundPlaybackAutomatically,
             onValueChange = preferences.automaticBackgroundPlayback::set,
-            title = { Text("Background Playback") },
+            title = { Text(text = stringResource(id = R.string.pref_enable_background_playback)) },
           )
           val closeAtEOF by preferences.closeAfterReachingEndOfVideo.collectAsState()
           SwitchPreference(

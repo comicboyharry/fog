@@ -50,6 +50,9 @@
     <string name="hdr_target_peak_label">Peak brightness</string>
     <string name="hdr_peak_auto">Auto</string>
     <string name="hdr_peak_nits">%1$d nits</string>
+    <string name="hdr_peak_nits_typ">%1$d · Typ</string>
+    <string name="hdr_peak_nits_hbm">%1$d · HBM</string>
+    <string name="hdr_peak_nits_peak">%1$d · Peak</string>
     <string name="hdr_tone_mapping_curve_label">Tone-mapping curve</string>
     <string name="hdr_tone_mapping_param_label">Curve parameter</string>
     <string name="hdr_tone_mapping_param_default">Default</string>

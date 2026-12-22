@@ -9,7 +9,7 @@ import live.mehiz.mpvkt.di.AppGraph
 class PlayerManager(private val mpv: MPV, context: Context, graph: AppGraph, scope: CoroutineScope) {
   val asyncWriter = MpvAsyncPropertyWriter(mpv, scope)
   val playback = PlaybackState(mpv, context, graph.playerPreferences, graph.json, scope, asyncWriter)
-  val tracks = TracksState(mpv, context, graph.json, scope)
+  val tracks = TracksState(mpv, context, graph.json, scope, asyncWriter)
   val subtitles = SubtitleSettings(mpv, graph.subtitlesPreferences, scope, asyncWriter)
   val audio = AudioSettings(mpv, context, graph.audioPreferences, scope, asyncWriter)
   val video = VideoSettings(
@@ -24,11 +24,11 @@ class PlayerManager(private val mpv: MPV, context: Context, graph: AppGraph, sco
   val thumbnailer = Thumbnailer(mpv, context, graph.decoderPreferences, scope)
 
   fun keypress(keyCode: String) {
-    mpv.command("keypress", keyCode)
+    asyncWriter.submitCommand("keypress", keyCode)
   }
 
   fun runCustomButton(button: CustomButtonEntity, longPress: Boolean = false) {
-    mpv.command("script-message", "call_button_${button.id}" + if (longPress) "_long" else "")
+    asyncWriter.submitCommand("script-message", "call_button_${button.id}" + if (longPress) "_long" else "")
   }
 
   fun getVideoTransform(): Triple<Double, Double, Double> = Triple(

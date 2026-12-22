@@ -119,7 +119,7 @@ fun PlayerSheet(
       snapAnimationSpec = snapSpring,
       decayAnimationSpec = decayAnimationSpec,
       positionalThreshold = { with(density) { 56.dp.toPx() } },
-      velocityThreshold = { with(density) { 125.dp.toPx() } },
+      velocityThreshold = { with(density) { 128.dp.toPx() } },
     )
   }
   val internalOnDismissRequest = {

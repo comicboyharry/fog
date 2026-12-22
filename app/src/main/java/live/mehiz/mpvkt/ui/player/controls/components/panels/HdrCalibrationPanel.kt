@@ -90,14 +90,11 @@ import kotlin.math.roundToInt
 private const val PEAK_STEP_NITS = 50f
 private const val PEAK_SNAP_TO_AUTO_THRESHOLD = 75f
 private const val FLOAT_SLIDER_PRECISION = 100f
-private const val PEAK_TYP_NITS = 1200
-private const val PEAK_HBM_NITS = 1500
+private const val PEAK_TYP_NITS = 600
+private const val PEAK_HBM_NITS = 1200
+private const val PEAK_MAX_PANEL_NITS = 1500
 
-private val PEAK_QUICK_CHIPS: List<Int> = if (PEAK_TYP_NITS in HDR_PEAK_PRESETS) {
-  HDR_PEAK_PRESETS
-} else {
-  (HDR_PEAK_PRESETS + PEAK_TYP_NITS).sorted()
-}
+private val PEAK_QUICK_CHIPS: List<Int> = HDR_PEAK_PRESETS
 
 private val EQUALIZER_FILTER_ORDER = listOf(
   VideoFilters.BRIGHTNESS,
@@ -583,22 +580,24 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
     val autoLabel = stringResource(R.string.hdr_peak_auto)
     TwoColumnChipGrid(items = PEAK_QUICK_CHIPS) { presetNits, chipModifier ->
       val selected = displayedPeak == presetNits
+      val isPeak = presetNits == PEAK_MAX_PANEL_NITS
       val isHbm = presetNits == PEAK_HBM_NITS
       val isTyp = presetNits == PEAK_TYP_NITS
       val labelText = when (presetNits) {
         0 -> autoLabel
-        PEAK_TYP_NITS -> "$presetNits · Typ"
-        PEAK_HBM_NITS -> "$presetNits · HBM"
+        PEAK_TYP_NITS -> stringResource(R.string.hdr_peak_nits_typ, presetNits)
+        PEAK_HBM_NITS -> stringResource(R.string.hdr_peak_nits_hbm, presetNits)
+        PEAK_MAX_PANEL_NITS -> stringResource(R.string.hdr_peak_nits_peak, presetNits)
         else -> presetNits.toString()
       }
       val border = when {
         selected -> null
-        isHbm -> FilterChipDefaults.filterChipBorder(
+        isPeak -> FilterChipDefaults.filterChipBorder(
           enabled = true,
           selected = false,
           borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
         )
-        isTyp -> FilterChipDefaults.filterChipBorder(
+        isHbm -> FilterChipDefaults.filterChipBorder(
           enabled = true,
           selected = false,
           borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
@@ -612,7 +611,7 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
           Text(
             text = labelText,
             style = MaterialTheme.typography.labelMedium.tabularNums().copy(
-              fontWeight = if (isHbm || isTyp || selected) FontWeight.SemiBold else FontWeight.Medium,
+              fontWeight = if (isPeak || isHbm || isTyp || selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

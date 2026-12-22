@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.ui.player.manager
 
+import androidx.compose.runtime.Immutable
 import `is`.xyz.mpv.MPV
 import live.mehiz.mpvkt.ui.player.TrackNode
 import live.mehiz.mpvkt.ui.player.formatVideoSignalBadge
@@ -8,6 +9,7 @@ import live.mehiz.mpvkt.ui.player.formatVideoSignalBadge
  * Snapshot of active playback metadata queried directly from libmpv.
  * Used to enrich MediaInfoSheet live during playback (including network streams).
  */
+@Immutable
 data class LiveMediaSnapshot(
   val path: String = "",
   val title: String = "",

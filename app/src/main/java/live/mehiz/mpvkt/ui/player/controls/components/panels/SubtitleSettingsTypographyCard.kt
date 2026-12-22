@@ -1,6 +1,5 @@
 package live.mehiz.mpvkt.ui.player.controls.components.panels
 
-import android.annotation.SuppressLint
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement

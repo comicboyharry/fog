@@ -2,7 +2,9 @@ package live.mehiz.mpvkt.database.entities
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.compose.runtime.Immutable
 
+@Immutable
 @Entity
 data class CustomButtonEntity(
   @PrimaryKey(autoGenerate = true)

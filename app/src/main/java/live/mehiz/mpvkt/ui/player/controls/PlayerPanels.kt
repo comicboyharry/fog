@@ -12,9 +12,11 @@ import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import live.mehiz.mpvkt.App
+import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.preferences.SubtitleJustification
 import live.mehiz.mpvkt.ui.player.DebandSettings
@@ -208,7 +210,7 @@ fun PlayerPanels(
 val CARDS_MAX_WIDTH = FogDimensions.PanelMaxWidth
 val panelCardsColors: @Composable () -> CardColors = {
   val playerPreferences = App.graph.playerPreferences
-  val alpha = playerPreferences.panelTransparency.get()
+  val alpha by playerPreferences.panelTransparency.collectAsState()
 
   val colors = CardDefaults.cardColors()
   colors.copy(

@@ -1,6 +1,7 @@
 package live.mehiz.mpvkt.ui.player
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.DecoderPreferences
 import live.mehiz.mpvkt.preferences.preference.Preference
@@ -86,6 +87,7 @@ enum class Panels {
   HdrCalibration,
 }
 
+@Immutable
 sealed class PlayerUpdates {
   data object None : PlayerUpdates()
   data object MultipleSpeed : PlayerUpdates()
