@@ -166,16 +166,6 @@ fun SubtitleSettingsTypographyCard(
             checked = justify == justification,
             onCheckedChange = {
               onJustificationChange(justification)
-              /*
-              MPVLib.setPropertyBoolean("sub-ass-justify", it)
-              if (it) {
-                preferences.justification.set(justification)
-                MPVLib.setPropertyString("sub-justify", justification.value)
-              } else {
-                preferences.justification.set(SubtitleJustification.Auto)
-                MPVLib.setPropertyString("sub-justify", SubtitleJustification.Auto.value)
-              }
-               */
             },
           ) {
             Icon(justification.icon, null)

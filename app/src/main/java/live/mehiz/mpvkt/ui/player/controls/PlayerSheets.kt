@@ -42,7 +42,7 @@ fun PlayerSheets(
   // Speed sheet
   speed: Float,
   pitchCorrection: Boolean,
-  speedPresets: List<Float>,
+  speedPresets: ImmutableList<Float>,
   onSpeedChange: (Float) -> Unit,
   onPitchCorrectionChange: (Boolean) -> Unit,
   onAddSpeedPreset: (Float) -> Unit,

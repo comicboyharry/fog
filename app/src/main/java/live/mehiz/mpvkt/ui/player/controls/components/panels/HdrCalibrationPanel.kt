@@ -32,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
@@ -85,6 +87,7 @@ import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val PEAK_STEP_NITS = 50f
@@ -320,6 +323,16 @@ private fun IsolatedHdrSignalPresetsCard(
         checked = hdrPassthrough,
         onCheckedChange = videoSettings::setHdrPassthrough,
       )
+
+      if (!isHdrContent) {
+        Text(
+          text = stringResource(R.string.hdr_sdr_content_note),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
@@ -636,6 +649,7 @@ private fun ToneMappingParamSlider(videoSettings: VideoSettings) {
     valueFormatter = { v -> if (v <= 0f) defaultLabel else String.format(Locale.US, "%.2f", v) },
     onDragValue = { videoSettings.setToneMappingParam(it, persist = false) },
     onCommitValue = { videoSettings.setToneMappingParam(it, persist = true) },
+    defaultValue = TONE_MAPPING_PARAM_MIN,
   )
 }
 
@@ -649,6 +663,7 @@ private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
     valueFormatter = { v -> String.format(Locale.US, "%.2f", v) },
     onDragValue = { videoSettings.setHdrContrastRecovery(it, persist = false) },
     onCommitValue = { videoSettings.setHdrContrastRecovery(it, persist = true) },
+    defaultValue = 0.3f,
   )
 }
 
@@ -803,9 +818,20 @@ private fun IsolatedEqualizerFilterSlider(
 
   val displayed = localFloat.roundToInt().coerceIn(-100, 100)
   val displayText = if (displayed > 0) "+$displayed" else displayed.toString()
+  val isDefault = displayed == 0
 
   Column(modifier = Modifier.fillMaxWidth()) {
-    SliderValueHeader(label = stringResource(labelRes), valueText = displayText)
+    IsolatedSliderHeader(
+      label = stringResource(labelRes),
+      valueText = displayText,
+      isDefault = isDefault,
+      onReset = {
+        isDragging = false
+        localFloat = 0f
+        lastSent = 0f
+        videoSettings.setFilter(filter, 0, persist = true)
+      },
+    )
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -847,6 +873,7 @@ private fun IsolatedCalibrationFloatSlider(
   valueFormatter: (Float) -> String,
   onDragValue: (Float) -> Unit,
   onCommitValue: (Float) -> Unit,
+  defaultValue: Float,
   modifier: Modifier = Modifier,
 ) {
   val haptic = LocalHapticFeedback.current
@@ -861,8 +888,20 @@ private fun IsolatedCalibrationFloatSlider(
     }
   }
 
+  val isDefault = abs(localValue - defaultValue) < 0.005f
+
   Column(modifier = modifier.fillMaxWidth()) {
-    SliderValueHeader(label = label, valueText = valueFormatter(localValue))
+    IsolatedSliderHeader(
+      label = label,
+      valueText = valueFormatter(localValue),
+      isDefault = isDefault,
+      onReset = {
+        isDragging = false
+        localValue = defaultValue
+        lastSent = defaultValue
+        onCommitValue(defaultValue)
+      },
+    )
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -890,6 +929,56 @@ private fun IsolatedCalibrationFloatSlider(
         },
         valueRange = valueRange,
       )
+    }
+  }
+}
+
+@Composable
+private fun IsolatedSliderHeader(
+  label: String,
+  valueText: String,
+  isDefault: Boolean,
+  onReset: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(FogDimensions.CompactSliderHeight),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurface,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = valueText,
+      style = MaterialTheme.typography.labelLarge.tabularNums().copy(fontWeight = FontWeight.SemiBold),
+      color = if (isDefault) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+      } else {
+        MaterialTheme.colorScheme.primary
+      },
+      textAlign = TextAlign.End,
+      maxLines = 1,
+      modifier = Modifier.widthIn(min = FogDimensions.SliderValueMinWidth),
+    )
+    if (!isDefault) {
+      IconButton(
+        onClick = onReset,
+        modifier = Modifier.size(FogDimensions.CompactSliderHeight),
+      ) {
+        Icon(
+          imageVector = Icons.Default.RestartAlt,
+          contentDescription = stringResource(R.string.generic_reset),
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(FogDimensions.IconSmall),
+        )
+      }
     }
   }
 }

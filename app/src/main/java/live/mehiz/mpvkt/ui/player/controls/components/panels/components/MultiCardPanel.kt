@@ -44,6 +44,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ fun MultiCardPanel(
 
   var activeCardIndex by rememberSaveable(cardCount) { mutableIntStateOf(0) }
   val safeCardIndex = activeCardIndex.coerceIn(0, (cardCount - 1).coerceAtLeast(0))
+  val saveableStateHolder = rememberSaveableStateHolder()
 
   Box(
     modifier = modifier
@@ -201,7 +203,7 @@ fun MultiCardPanel(
             ) {
               Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.generic_cancel),
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(FogDimensions.IconMedium),
               )
@@ -219,7 +221,9 @@ fun MultiCardPanel(
             verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
           ) {
             if (cardCount > 0) {
-              cardsContent(safeCardIndex, Modifier.fillMaxWidth())
+              saveableStateHolder.SaveableStateProvider(key = "panel_card_$safeCardIndex") {
+                cardsContent(safeCardIndex, Modifier.fillMaxWidth())
+              }
             }
           }
         }
@@ -268,7 +272,7 @@ fun MultiCardPanel(
             ) {
               Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.generic_cancel),
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(FogDimensions.IconMedium),
               )
@@ -286,7 +290,9 @@ fun MultiCardPanel(
             verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
           ) {
             repeat(cardCount) { index ->
-              cardsContent(index, Modifier.fillMaxWidth())
+              saveableStateHolder.SaveableStateProvider(key = "panel_card_$index") {
+                cardsContent(index, Modifier.fillMaxWidth())
+              }
             }
           }
         }
