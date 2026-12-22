@@ -497,14 +497,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     if (decoderPreferences.useVulkan.get()) {
       setOptionalMpvOption("gpu-api", "vulkan,opengl")
       setOptionalMpvOption("gpu-context", "androidvk,android")
-      setOptionalMpvOption("vulkan-queue-count", "1")
-      setOptionalMpvOption("vulkan-swap-mode", "fifo")
+      setOptionalMpvOption("vulkan-swap-mode", "auto")
       setOptionalMpvOption("swapchain-depth", "3")
     } else {
       setOptionalMpvOption("gpu-api", "opengl")
       setOptionalMpvOption("gpu-context", "android")
       setOptionalMpvOption("opengl-es", "yes")
-      setOptionalMpvOption("opengl-pbo", "yes")
     }
     mpv.setOptionString("profile", "fast")
     setOptionalMpvOption("dscale", "bilinear")
@@ -548,7 +546,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     // Limit demuxer cache since the defaults are too high for mobile devices
     val cacheMegs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
     setOptionalMpvOption("cache", "yes")
-    setOptionalMpvOption("demuxer-readahead-secs", "20")
+    setOptionalMpvOption("demuxer-readahead-secs", "30")
     mpv.setOptionString("demuxer-max-bytes", "${cacheMegs * 1024 * 1024}")
     mpv.setOptionString("demuxer-max-back-bytes", "${cacheMegs * 1024 * 1024}")
 
@@ -563,8 +561,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
 
     mpv.setOptionString("speed", playerPreferences.defaultSpeed.get().toString())
-    // Keep CPU film-grain synthesis as crash workaround for <https://github.com/mpv-player/mpv/issues/14651> on Mali-G615
-    mpv.setOptionString("vd-lavc-film-grain", "cpu")
+    // Allow GPU shader film-grain synthesis under gpu-next instead of forcing CPU readback on 4K zero-copy frames
+    setOptionalMpvOption("vd-lavc-film-grain", "auto")
 
     setupHdrOptions()
     setupSubtitlesOptions()
@@ -618,7 +616,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun setupAudioOptions() {
-    setOptionalMpvOption("ao", "audiotrack,opensles")
+    setOptionalMpvOption("ao", "aaudio,audiotrack,opensles")
     setOptionalMpvOption("audio-set-media-role", "yes")
     val audioSessionId = runCatching { audioManager.generateAudioSessionId() }.getOrDefault(AudioManager.ERROR)
     if (audioSessionId != AudioManager.ERROR) {

@@ -15,7 +15,9 @@ import live.mehiz.mpvkt.ui.player.VideoPreset
 class DecoderPreferences(preferenceStore: PreferenceStore) {
   val tryHWDecoding = preferenceStore.getBoolean("try_hw_dec", true)
   val gpuNext = preferenceStore.getBoolean("gpu_next", true)
-  val useVulkan = preferenceStore.getBoolean("use_vulkan", true)
+  // Default to OpenGL ES (android) so upstream hwdec_aimagereader runs true zero-copy HW+ (mediacodec).
+  // Vulkan (androidvk) remains available as an opt-in experimental toggle (see mpv-player/mpv#18278).
+  val useVulkan = preferenceStore.getBoolean("use_vulkan", false)
   val defaultDecoder = preferenceStore.getEnum("default_decoder", Decoder.AutoCopy)
   // Disabled by default: forcing yuv420p destroys 10-bit HDR color pipelines
   val useYUV420P = preferenceStore.getBoolean("use_yuv420p", false)

@@ -1,7 +1,7 @@
 <resources>
     <!-- HDR Engine & Decoder Preferences -->
     <string name="pref_decoder_vulkan_title">Use Vulkan renderer</string>
-    <string name="pref_decoder_vulkan_summary">Prefers Vulkan (androidvk) with automatic OpenGL ES fallback for HDR and gpu-next</string>
+    <string name="pref_decoder_vulkan_summary">Experimental Vulkan (androidvk). Off by default so OpenGL ES uses true zero-copy HW+ (mediacodec) decoding</string>
     <string name="pref_decoder_default_decoder_title">Default hardware decoder</string>
     <string name="pref_decoder_option_auto_copy">Auto (HW+ → HW → SW fallback)</string>
     <string name="pref_decoder_option_hw">HW (mediacodec-copy)</string>

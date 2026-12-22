@@ -54,8 +54,8 @@ import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 
-private val ACTIVE_TRACK_STROKE = 6.dp
-private val INACTIVE_TRACK_STROKE = 6.dp
+private val ACTIVE_TRACK_STROKE = 8.dp
+private val INACTIVE_TRACK_STROKE = 8.dp
 private val DRAG_TRACK_STROKE_DELTA = 4.dp
 private val SEEKBAR_GAP = 8.dp
 private val WAVE_LENGTH = 28.dp
@@ -208,7 +208,7 @@ private fun ExpressiveWavySeekbar(
 
   val activeColor = MaterialTheme.colorScheme.primary
   val activeChapterDotColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = FogAlpha.ChapterDotActive)
-  val readAheadColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.56f)
+  val readAheadColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.56f)
   val inactiveTrackColor = FogColors.PlayerInactiveTrack
   val chapterNotchColor = FogColors.PlayerChapterNotchDark
   val activeStrokePx = with(density) { ACTIVE_TRACK_STROKE.toPx() }
@@ -217,8 +217,8 @@ private fun ExpressiveWavySeekbar(
   val gapPx = with(density) { SEEKBAR_GAP.toPx() }
   val baseThumbWidthPx = with(density) { 4.dp.toPx() }
   val dragThumbWidthDeltaPx = with(density) { 4.dp.toPx() }
-  val baseThumbHeightPx = with(density) { 22.dp.toPx() }
-  val dragThumbHeightDeltaPx = with(density) { 6.dp.toPx() }
+  val baseThumbHeightPx = with(density) { 24.dp.toPx() }
+  val dragThumbHeightDeltaPx = with(density) { 8.dp.toPx() }
   val glowPaddingPx = with(density) { 8.dp.toPx() }
 
   val activeStroke = remember(activeStrokePx) { Stroke(width = activeStrokePx, cap = StrokeCap.Round) }
