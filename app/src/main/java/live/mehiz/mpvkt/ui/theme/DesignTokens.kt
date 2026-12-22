@@ -56,6 +56,7 @@ object FogShapes {
   val Pill = RoundedCornerShape(FogRadii.Pill)
   val PillFull = CircleShape
   val SheetTop = RoundedCornerShape(topStart = FogRadii.Sheet, topEnd = FogRadii.Sheet)
+  val SideSheetStart = RoundedCornerShape(topStart = FogRadii.Sheet, bottomStart = FogRadii.Sheet)
   val Dialog = RoundedCornerShape(FogRadii.Dialog)
 
   val MaterialShapes = Shapes(
@@ -76,8 +77,17 @@ object FogDimensions {
   val IconHero: Dp = 48.dp
   val HairlineBorder: Dp = 1.dp
   val PanelMaxWidth: Dp = 420.dp
+  const val SideSheetWidthFraction: Float = 0.36f
+  val SideSheetMinWidth: Dp = 280.dp
+  val SideSheetMaxWidth: Dp = 400.dp
+  const val BottomSheetMaxHeightFraction: Float = 0.38f
   val SheetMaxWidthLandscape: Dp = 640.dp
   val SheetMaxWidthPortrait: Dp = 440.dp
+  val HudPillHeight: Dp = 48.dp
+  val CompactSliderHeight: Dp = 32.dp
+  val CurvedEdgeSafety: Dp = 8.dp
+  val DragHandleWidth: Dp = 32.dp
+  val DragHandleHeight: Dp = 4.dp
   val SeekbarTimerWidth: Dp = 84.dp
   val SeekbarRowHeight: Dp = 48.dp
   val PlayerTopScrimHeight: Dp = 132.dp
@@ -100,6 +110,9 @@ object FogAlpha {
   const val ScrimSolidEdge = 0.86f
   const val ScrimSolidMid = 0.44f
   const val SheetBackdrop = 0.56f
+  const val SheetScrimLandscape = 0.08f
+  const val SheetScrimPortrait = 0.24f
+  const val PanelTranslucentAlpha = 0.84f
   const val HudPill = 0.64f
   const val OverlayBadge = 0.72f
   const val PanelDefault = 0.90f
@@ -127,6 +140,8 @@ object FogColors {
   val OverlayBadgeContent = Color.White
   val OverlayGradientEnd = Color.Black.copy(alpha = 0.68f)
   val SheetBackdrop = Color.Black.copy(alpha = FogAlpha.SheetBackdrop)
+  val PlayerSheetBackdropLandscape = Color.Black.copy(alpha = FogAlpha.SheetScrimLandscape)
+  val PlayerSheetBackdropPortrait = Color.Black.copy(alpha = FogAlpha.SheetScrimPortrait)
   val TitleShadow = Color.Black.copy(alpha = 0.68f)
 
   // AMOLED pure black container ramp
@@ -158,6 +173,12 @@ data class FogSliderDefaults(
 )
 
 val DefaultFogSliderConfig = FogSliderDefaults()
+
+fun computeAdaptiveSideSheetWidth(screenWidthDp: Dp): Dp =
+  (screenWidthDp * FogDimensions.SideSheetWidthFraction).coerceIn(
+    FogDimensions.SideSheetMinWidth,
+    FogDimensions.SideSheetMaxWidth,
+  )
 
 fun TextStyle.tabularNums(): TextStyle = copy(fontFeatureSettings = "tnum")
 

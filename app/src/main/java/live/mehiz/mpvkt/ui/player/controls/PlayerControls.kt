@@ -3,6 +3,8 @@ package live.mehiz.mpvkt.ui.player.controls
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -16,8 +18,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +78,6 @@ import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.preferences.preference.minusAssign
 import live.mehiz.mpvkt.preferences.preference.plusAssign
 import live.mehiz.mpvkt.ui.custombuttons.getButtons
-import live.mehiz.mpvkt.ui.player.Decoder
 import live.mehiz.mpvkt.ui.player.Panels
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.player.PlayerUpdates
@@ -90,7 +95,14 @@ import live.mehiz.mpvkt.ui.player.controls.components.ThumbnailPreview
 import live.mehiz.mpvkt.ui.player.controls.components.VolumeSlider
 import live.mehiz.mpvkt.ui.player.controls.components.ZoomPlayerUpdate
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubColorType
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.AudioTracksSheet
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.ChaptersSheet
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.DecodersSheet
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.MoreSheet
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.PlaybackSpeedSheet
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.SubtitlesSheet
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
+import live.mehiz.mpvkt.ui.player.manager.Thumbnailer
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogSpacing
@@ -128,7 +140,6 @@ fun PlayerControls(
 ) {
   val spacing = MaterialTheme.spacing
   val playerPreferences = App.graph.playerPreferences
-  val audioPreferences = App.graph.audioPreferences
   val appearancePreferences = App.graph.appearancePreferences
   val haptics = LocalHapticFeedback.current
   val motionScheme = MaterialTheme.motionScheme
@@ -139,41 +150,18 @@ fun PlayerControls(
   val controlsShown by viewModel.controlsShown.collectAsState()
   val areControlsLocked by viewModel.areControlsLocked.collectAsState()
   val seekBarShown by viewModel.seekBarShown.collectAsState()
-  val pausedForCache by playback.pausedForCache.collectAsState()
   val paused by playback.paused.collectAsState()
-  val duration by playback.duration.collectAsState()
-  val playbackSpeed by playback.speed.collectAsState()
-  val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
-  val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
-  val showDoubleTapOvals by playerPreferences.showDoubleTapOvals.collectAsState()
-  val showSeekIcon by playerPreferences.showSeekIcon.collectAsState()
-  val showSeekTime by playerPreferences.showSeekTimeWhileSeeking.collectAsState()
   val expressiveBlur by appearancePreferences.expressiveBlur.collectAsState()
-  val wavySeekbar by appearancePreferences.wavySeekbar.collectAsState()
   val reduceMotion by playerPreferences.reduceMotion.collectAsState()
+  val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
 
   var isSeekbarDragging by remember { mutableStateOf(false) }
-  val seekbarDragPositionState = remember { mutableStateOf<Float?>(null) }
-  var zoomPillState by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
-  var heldDynamicSpeed by remember { mutableStateOf<Float?>(null) }
-
-  val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
-  val isActivelySeeking = isSeekbarDragging || gestureSeekPosition != null
-  val thumbnailer = playerManager.thumbnailer
-  val thumbnailAspect by thumbnailer.aspect.collectAsState()
-  LaunchedEffect(zoomPillState) {
-    if (zoomPillState != null) {
-      delay(1200)
-      zoomPillState = null
-    }
-  }
-
+  var isGestureSeeking by remember { mutableStateOf(false) }
+  val zoomPillState = remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
+  val heldDynamicSpeedState = remember { mutableStateOf<Float?>(null) }
   var resetControls by remember { mutableStateOf(true) }
-  val seekText by viewModel.seekText.collectAsState()
-  val currentChapter by playback.chapter.collectAsState()
-  val decoder by playerManager.video.decoder.collectAsState()
-  val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
-  val chapters by playback.chapters.collectAsState()
+
+  val isActivelySeeking = isSeekbarDragging || isGestureSeeking
   val lockedBackHint = stringResource(R.string.player_controls_locked_back_hint)
   val lockedToast = stringResource(R.string.player_controls_locked_toast)
   val unlockedToast = stringResource(R.string.player_controls_unlocked_toast)
@@ -184,42 +172,49 @@ fun PlayerControls(
     viewModel.playerUpdate.update { PlayerUpdates.ShowText(lockedBackHint) }
   }
 
-  val onOpenSheet: (Sheets) -> Unit = {
-    viewModel.sheetShown.update { _ -> it }
-    if (it == Sheets.None) {
-      viewModel.showControls()
-    } else {
-      viewModel.hideControls()
-      viewModel.panelShown.update { Panels.None }
+  val onOpenSheet: (Sheets) -> Unit = remember(viewModel) {
+    { sheet ->
+      viewModel.sheetShown.update { sheet }
+      if (sheet == Sheets.None) {
+        viewModel.showControls()
+      } else {
+        viewModel.hideControls()
+        viewModel.panelShown.update { Panels.None }
+      }
     }
   }
-  val onOpenPanel: (Panels) -> Unit = {
-    viewModel.panelShown.update { _ -> it }
-    if (it == Panels.None) {
-      viewModel.showControls()
-    } else {
-      viewModel.hideControls()
-      viewModel.sheetShown.update { Sheets.None }
+  val onOpenPanel: (Panels) -> Unit = remember(viewModel) {
+    { panel ->
+      viewModel.panelShown.update { panel }
+      if (panel == Panels.None) {
+        viewModel.showControls()
+      } else {
+        viewModel.hideControls()
+        viewModel.sheetShown.update { Sheets.None }
+      }
     }
   }
-  val onLockWithFeedback: () -> Unit = {
-    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    viewModel.lockControls()
-    viewModel.playerUpdate.update { PlayerUpdates.ShowText(lockedToast) }
+  val onLockWithFeedback: () -> Unit = remember(viewModel, haptics, lockedToast) {
+    {
+      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+      viewModel.lockControls()
+      viewModel.playerUpdate.update { PlayerUpdates.ShowText(lockedToast) }
+    }
   }
-  val onUnlockWithFeedback: () -> Unit = {
-    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    viewModel.unlockControls()
-    viewModel.playerUpdate.update { PlayerUpdates.ShowText(unlockedToast) }
+  val onUnlockWithFeedback: () -> Unit = remember(viewModel, haptics, unlockedToast) {
+    {
+      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+      viewModel.unlockControls()
+      viewModel.playerUpdate.update { PlayerUpdates.ShowText(unlockedToast) }
+    }
   }
-
-  val customButton by viewModel.primaryButton.collectAsState()
 
   LaunchedEffect(
     controlsShown,
     paused,
     isActivelySeeking,
     resetControls,
+    playerTimeToDisappear,
   ) {
     if (controlsShown && !paused && !isActivelySeeking) {
       delay(playerTimeToDisappear.toLong().milliseconds)
@@ -255,6 +250,7 @@ fun PlayerControls(
   )
 
   val activity = LocalActivity.current as? PlayerActivity
+  val isPipSupported = activity?.isPipSupported == true
   val handlePipClick: () -> Unit = {
     if (onEnterPip !== PlayerControlsDefaults.EnterPipFallback) {
       onEnterPip()
@@ -272,12 +268,13 @@ fun PlayerControls(
 
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val isCompactWidth = maxWidth < 560.dp
+    val showChapterPill = maxWidth >= 760.dp
 
     GestureHandler(
       viewModel = viewModel,
       interactionSource = interactionSource,
-      onZoomUpdate = { percent, isReset -> zoomPillState = percent to isReset },
-      onHeldSpeedChange = { speed -> heldDynamicSpeed = speed },
+      onZoomUpdate = { percent, isReset -> zoomPillState.value = percent to isReset },
+      onHeldSpeedChange = { speed -> heldDynamicSpeedState.value = speed },
     )
 
     // Dedicated scrim layers (never wrapping crisp text or icons; disables live blur during active drag)
@@ -310,12 +307,8 @@ fun PlayerControls(
         ),
     )
 
-    DoubleTapToSeekOvals(
-      amount = doubleTapSeekAmount,
-      text = seekText,
-      showOvals = showDoubleTapOvals,
-      showSeekIcon = showSeekIcon,
-      showSeekTime = showSeekTime,
+    DoubleTapOvalsHost(
+      viewModel = viewModel,
       interactionSource = interactionSource,
     )
 
@@ -331,143 +324,60 @@ fun PlayerControls(
           modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(safeEdgeInsets)
-            .padding(horizontal = spacing.medium),
+            .padding(horizontal = spacing.medium + FogDimensions.CurvedEdgeSafety),
         ) {
-          val (topLeftControls, topRightControls) = createRefs()
+          val topBar = createRef()
           val (volumeSlider, brightnessSlider) = createRefs()
           val unlockControlsButton = createRef()
-          val (bottomRightControls, bottomLeftControls) = createRefs()
-          val bottomBarTopBarrier = createTopBarrier(bottomLeftControls, bottomRightControls)
-          val floatingToolbar = createRef()
+          val bottomControls = createRef()
           val centerOverlay = createRef()
           val seekbar = createRef()
-          val thumbnailPreview = createRef()
           val playerUpdates = createRef()
 
-          val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
-          val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
-          val brightness by viewModel.currentBrightness.collectAsState()
-          val volume by viewModel.currentVolume.collectAsState()
-          val mpvVolume by playerManager.audio.mpvVolume.collectAsState()
-          val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
-
-          LaunchedEffect(volume, mpvVolume, isVolumeSliderShown) {
-            delay(2000)
-            if (isVolumeSliderShown) viewModel.isVolumeSliderShown.update { false }
-          }
-          LaunchedEffect(brightness, isBrightnessSliderShown) {
-            delay(2000)
-            if (isBrightnessSliderShown) viewModel.isBrightnessSliderShown.update { false }
-          }
-
-          AnimatedVisibility(
-            visible = isBrightnessSliderShown,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) {
-                if (swapVolumeAndBrightness) -it else it
-              } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) {
-                if (swapVolumeAndBrightness) -it else it
-              } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
+          BrightnessSliderHost(
+            viewModel = viewModel,
+            reduceMotion = reduceMotion,
+            spatialEnterSpec = spatialEnterSpec,
+            spatialExitSpec = spatialExitSpec,
+            fadeEnterSpec = fadeEnterSpec,
+            fadeExitSpec = fadeExitSpec,
             modifier = Modifier.constrainAs(brightnessSlider) {
-              if (swapVolumeAndBrightness) {
-                start.linkTo(parent.start, spacing.medium)
-              } else {
-                end.linkTo(parent.end, spacing.medium)
-              }
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
               top.linkTo(parent.top)
               bottom.linkTo(parent.bottom)
+              width = Dimension.fillToConstraints
             },
-          ) { BrightnessSlider(brightness, 0f..1f) }
+          )
 
-          AnimatedVisibility(
-            visible = isVolumeSliderShown,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) {
-                if (swapVolumeAndBrightness) it else -it
-              } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) {
-                if (swapVolumeAndBrightness) it else -it
-              } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
+          VolumeSliderHost(
+            viewModel = viewModel,
+            reduceMotion = reduceMotion,
+            spatialEnterSpec = spatialEnterSpec,
+            spatialExitSpec = spatialExitSpec,
+            fadeEnterSpec = fadeEnterSpec,
+            fadeExitSpec = fadeExitSpec,
             modifier = Modifier.constrainAs(volumeSlider) {
-              if (swapVolumeAndBrightness) {
-                end.linkTo(parent.end, spacing.medium)
-              } else {
-                start.linkTo(parent.start, spacing.medium)
-              }
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
               top.linkTo(parent.top)
               bottom.linkTo(parent.bottom)
+              width = Dimension.fillToConstraints
             },
-          ) {
-            val boostCap by audioPreferences.volumeBoostCap.collectAsState()
-            val displayVolumeAsPercentage by playerPreferences.displayVolumeAsPercentage.collectAsState()
-            VolumeSlider(
-              volume = volume,
-              mpvVolume = mpvVolume,
-              range = 0..viewModel.maxVolume,
-              boostRange = if (boostCap > 0) 0..boostCap else null,
-              displayAsPercentage = displayVolumeAsPercentage,
-            )
-          }
+          )
 
-          val holdForMultipleSpeed by playerPreferences.holdForMultipleSpeed.collectAsState()
-          val currentPlayerUpdate by viewModel.playerUpdate.collectAsState()
-          val aspectRatio by playerManager.video.aspect.collectAsState()
-          LaunchedEffect(currentPlayerUpdate, aspectRatio) {
-            if (currentPlayerUpdate is PlayerUpdates.MultipleSpeed || currentPlayerUpdate is PlayerUpdates.None) {
-              return@LaunchedEffect
-            }
-            delay(2000)
-            viewModel.playerUpdate.update { PlayerUpdates.None }
-          }
-
-          AnimatedVisibility(
-            visible = zoomPillState != null || heldDynamicSpeed != null || currentPlayerUpdate !is PlayerUpdates.None,
-            enter = fadeIn(fadeEnterSpec),
-            exit = fadeOut(fadeExitSpec),
+          PlayerUpdatePillHost(
+            viewModel = viewModel,
+            zoomPillState = zoomPillState,
+            onClearZoomPill = { zoomPillState.value = null },
+            heldDynamicSpeedState = heldDynamicSpeedState,
+            fadeEnterSpec = fadeEnterSpec,
+            fadeExitSpec = fadeExitSpec,
             modifier = Modifier.constrainAs(playerUpdates) {
               linkTo(parent.start, parent.end)
               linkTo(parent.top, parent.bottom, bias = 0.18f)
             },
-          ) {
-            val activeZoom = zoomPillState
-            val activeSpeed = heldDynamicSpeed
-            when {
-              activeZoom != null -> ZoomPlayerUpdate(
-                zoomPercent = activeZoom.first,
-                isReset = activeZoom.second,
-              )
-              activeSpeed != null -> MultipleSpeedPlayerUpdate(
-                currentSpeed = activeSpeed,
-                showHint = true,
-              )
-              currentPlayerUpdate is PlayerUpdates.MultipleSpeed -> MultipleSpeedPlayerUpdate(
-                currentSpeed = holdForMultipleSpeed,
-                showHint = true,
-              )
-              currentPlayerUpdate is PlayerUpdates.AspectRatio -> TextPlayerUpdate(
-                stringResource(aspectRatio.titleRes),
-              )
-              currentPlayerUpdate is PlayerUpdates.ShowText -> TextPlayerUpdate(
-                (currentPlayerUpdate as PlayerUpdates.ShowText).value,
-              )
-              else -> {}
-            }
-          }
+          )
 
           // Floating unlock pill chip shown when controls are locked
           AnimatedVisibility(
@@ -496,49 +406,52 @@ fun PlayerControls(
             )
           }
 
-          // Center overlay: precision seek delta pill or buffering spinner
-          AnimatedVisibility(
-            visible = gestureSeekAmount != null || pausedForCache,
-            enter = fadeIn(fadeEnterSpec),
-            exit = fadeOut(fadeExitSpec),
+          CenterOverlayHost(
+            viewModel = viewModel,
+            fadeEnterSpec = fadeEnterSpec,
+            fadeExitSpec = fadeExitSpec,
+            onGestureSeekActiveChange = { isGestureSeeking = it },
             modifier = Modifier.constrainAs(centerOverlay) {
               end.linkTo(parent.absoluteRight)
               start.linkTo(parent.absoluteLeft)
               top.linkTo(parent.top)
               bottom.linkTo(parent.bottom)
             },
-          ) {
-            val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
-            val activeSeek = gestureSeekAmount
-            when {
-              activeSeek != null -> {
-                val (startPos, delta) = activeSeek
-                PlayerUpdate {
-                  Text(
-                    text = stringResource(
-                      R.string.player_gesture_seek_delta,
-                      if (delta >= 0) '+' else '-',
-                      Utils.prettyTime(abs(delta)),
-                      Utils.prettyTime((startPos + delta).coerceIn(0, duration.coerceAtLeast(0))),
-                    ),
-                    style = MaterialTheme.typography.headlineSmall.tabularNums(),
-                    color = FogColors.PlayerContent,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                  )
-                }
-              }
+          )
 
-              pausedForCache && showLoadingCircle -> {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(FogSpacing.Hero),
-                  strokeWidth = FogSpacing.XSmall,
-                )
-              }
-            }
+          // Top bar (zero duplication: Back/Title/HDR micro-badge | Decoder/Chapters?/PiP?/More)
+          AnimatedVisibility(
+            visible = controlsShown && !areControlsLocked,
+            enter = if (!reduceMotion) {
+              slideInVertically(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
+            } else {
+              fadeIn(fadeEnterSpec)
+            },
+            exit = if (!reduceMotion) {
+              slideOutVertically(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
+            } else {
+              fadeOut(fadeExitSpec)
+            },
+            modifier = Modifier.constrainAs(topBar) {
+              top.linkTo(parent.top, spacing.medium)
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
+              width = Dimension.fillToConstraints
+            },
+          ) {
+            TopBarHost(
+              viewModel = viewModel,
+              compact = isCompactWidth,
+              isHdrPassthroughActive = isHdrPassthroughActive,
+              isPipAvailable = isPipSupported,
+              onBackClick = onBackPress,
+              onHdrBadgeClick = onOpenHdrCalibration,
+              onPipClick = handlePipClick,
+              onOpenSheet = onOpenSheet,
+            )
           }
 
-          // Expressive M3 1.5.0 floating pill transport toolbar
+          // Unified bottom controls cluster above seekbar
           AnimatedVisibility(
             visible = controlsShown && !areControlsLocked && !isActivelySeeking,
             enter = if (!reduceMotion) {
@@ -551,244 +464,549 @@ fun PlayerControls(
             } else {
               fadeOut(fadeExitSpec)
             },
-            modifier = Modifier
-              .padding(bottom = spacing.small)
-              .constrainAs(floatingToolbar) {
-                bottom.linkTo(bottomBarTopBarrier)
-                start.linkTo(parent.start)
-                end.linkTo(parent.end)
-                width = Dimension.fillToConstraints
-              },
-          ) {
-            val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
-            ExpressiveFloatingToolbar(
-              paused = paused,
-              expanded = true,
-              isHdrPassthroughActive = isHdrPassthroughActive,
-              onRewindClick = { playback.seekBy(-10, preciseSeeking) },
-              onPlayPauseClick = viewModel::pauseUnpause,
-              onForwardClick = { playback.seekBy(10, preciseSeeking) },
-              onHdrCalibrationClick = onOpenHdrCalibration,
-              onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
-              onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
-              onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
-              onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
-              onMediaInfoClick = onOpenMediaInfo,
-              onLockClick = onLockWithFeedback,
-              onMoreClick = { onOpenSheet(Sheets.More) },
-              onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
-              onFrameBackStepClick = onFrameBackStep,
-              onFrameStepClick = onFrameStep,
-            )
-          }
-
-          // Isolated seekbar host so 1Hz playback ticks & drag updates never recompose sibling HUD controls
-          AnimatedVisibility(
-            visible = (controlsShown || seekBarShown) && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(seekbar) {
-              bottom.linkTo(parent.bottom, spacing.medium)
+            modifier = Modifier.constrainAs(bottomControls) {
+              bottom.linkTo(seekbar.top, spacing.small)
               start.linkTo(parent.start)
               end.linkTo(parent.end)
               width = Dimension.fillToConstraints
             },
           ) {
-            SeekbarHost(
+            BottomControlsHost(
               viewModel = viewModel,
-              duration = duration,
-              gestureSeekPosition = gestureSeekPosition,
-              chapters = chapters,
-              useWavyStyle = wavySeekbar,
-              isPlaying = !paused && !pausedForCache,
-              onDragStateChange = { isSeekbarDragging = it },
-              onDragPositionChange = { seekbarDragPositionState.value = it },
+              paused = paused,
+              compact = isCompactWidth,
+              showChapterPill = showChapterPill,
+              isHdrPassthroughActive = isHdrPassthroughActive,
+              abLoopLabel = abLoopLabel,
+              onToggleAbLoop = onToggleAbLoop,
+              onOpenHdrCalibration = onOpenHdrCalibration,
+              onOpenMediaInfo = onOpenMediaInfo,
+              onLockControls = onLockWithFeedback,
+              onOpenSheet = onOpenSheet,
+              onOpenPanel = onOpenPanel,
+              onFrameBackStepClick = onFrameBackStep,
+              onFrameStepClick = onFrameStep,
             )
           }
 
-          ThumbnailPreviewHost(
+          // Isolated seekbar + thumbnail preview host
+          SeekbarAndPreviewHost(
             viewModel = viewModel,
-            thumbnailer = thumbnailer,
-            visible = isActivelySeeking,
-            aspect = thumbnailAspect,
-            gestureSeekPosition = gestureSeekPosition,
-            seekbarDragPositionState = seekbarDragPositionState,
-            duration = duration.toFloat(),
+            visible = (controlsShown || seekBarShown) && !areControlsLocked,
+            isPlaying = !paused,
+            isActivelySeeking = isActivelySeeking,
+            reduceMotion = reduceMotion,
+            spatialEnterSpec = spatialEnterSpec,
+            spatialExitSpec = spatialExitSpec,
+            fadeEnterSpec = fadeEnterSpec,
+            fadeExitSpec = fadeExitSpec,
+            onDragStateChange = { isSeekbarDragging = it },
             modifier = Modifier
               .zIndex(2f)
-              .constrainAs(thumbnailPreview) {
-                bottom.linkTo(seekbar.top, spacing.small)
+              .constrainAs(seekbar) {
+                bottom.linkTo(parent.bottom, spacing.medium)
                 start.linkTo(parent.start)
                 end.linkTo(parent.end)
                 width = Dimension.fillToConstraints
               },
           )
-
-          val mediaTitle by playback.mediaTitle.collectAsState()
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(topLeftControls) {
-              top.linkTo(parent.top, spacing.medium)
-              start.linkTo(parent.start)
-              width = Dimension.fillToConstraints
-              end.linkTo(topRightControls.start)
-            },
-          ) {
-            TopLeftPlayerControls(
-              mediaTitle = mediaTitle,
-              onBackClick = onBackPress,
-              isHdrPassthroughActive = isHdrPassthroughActive,
-              onHdrBadgeClick = onOpenHdrCalibration,
-            )
-          }
-
-          // Top right controls (responsive so portrait titles never clip)
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(topRightControls) {
-              top.linkTo(parent.top, spacing.medium)
-              end.linkTo(parent.end)
-            },
-          ) {
-            val showChaptersButton by playerPreferences.showChaptersButton.collectAsState()
-            TopRightPlayerControls(
-              decoder = decoder,
-              onDecoderClick = playerManager.video::cycleDecoder,
-              onDecoderLongClick = { onOpenSheet(Sheets.Decoders) },
-              isChaptersVisible = showChaptersButton && chapters.isNotEmpty(),
-              onChaptersClick = { onOpenSheet(Sheets.Chapters) },
-              onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
-              onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
-              onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
-              onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
-              onMoreClick = { onOpenSheet(Sheets.More) },
-              onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
-              compact = isCompactWidth,
-              onHdrCalibrationClick = onOpenHdrCalibration,
-              onMediaInfoClick = onOpenMediaInfo,
-              isHdrPassthroughActive = isHdrPassthroughActive,
-            )
-          }
-
-          // Bottom right controls
-          val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(bottomRightControls) {
-              bottom.linkTo(seekbar.top)
-              end.linkTo(seekbar.end)
-            },
-          ) {
-            BottomRightPlayerControls(
-              customButton = customButton,
-              customButtonTitle = customButtonTitle,
-              isPipAvailable = activity?.isPipSupported == true,
-              onPipClick = handlePipClick,
-              onCustomButtonClick = { customButton?.let(playerManager::runCustomButton) },
-              onCustomButtonLongClick = { customButton?.let { playerManager.runCustomButton(it, longPress = true) } },
-              onAspectClick = {
-                viewModel.changeVideoAspect(
-                  when (aspectRatio) {
-                    VideoAspect.Fit -> VideoAspect.Stretch
-                    VideoAspect.Stretch -> VideoAspect.Crop
-                    VideoAspect.Crop -> VideoAspect.Fit
-                  },
-                )
-              },
-              showFrameStep = paused,
-              onFrameBackStepClick = onFrameBackStep,
-              onFrameStepClick = onFrameStep,
-            )
-          }
-
-          // Bottom left controls
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInHorizontally(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutHorizontally(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(bottomLeftControls) {
-              bottom.linkTo(seekbar.top)
-              start.linkTo(seekbar.start)
-              width = Dimension.fillToConstraints
-              end.linkTo(bottomRightControls.start)
-            },
-          ) {
-            val showChapterIndicator by playerPreferences.currentChaptersIndicator.collectAsState()
-            BottomLeftPlayerControls(
-              playbackSpeed = playbackSpeed,
-              showChapterIndicator = showChapterIndicator,
-              currentChapter = chapters.getOrNull(currentChapter),
-              onLockControls = onLockWithFeedback,
-              onCycleRotation = viewModel::cycleScreenRotations,
-              onPlaybackSpeedChange = {
-                playback.setSpeed(it)
-                playback.setDefaultSpeed(it)
-              },
-              onOpenSheet = onOpenSheet,
-              abLoopLabel = abLoopLabel,
-              onToggleAbLoop = onToggleAbLoop,
-            )
-          }
         }
       }
       PlayerSheetsHost(
         viewModel = viewModel,
-        chapters = chapters,
-        currentChapter = currentChapter,
-        decoder = decoder,
-        playbackSpeed = playbackSpeed,
         onOpenSheet = onOpenSheet,
         onOpenPanel = onOpenPanel,
         onOpenMediaInfo = onOpenMediaInfo,
         onEnterPip = handlePipClick,
       )
       PlayerPanelsHost(viewModel, onOpenPanel)
+    }
+  }
+}
+
+@Composable
+private fun DoubleTapOvalsHost(
+  viewModel: PlayerViewModel,
+  interactionSource: MutableInteractionSource,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
+  val seekText by viewModel.seekText.collectAsState()
+  val showDoubleTapOvals by playerPreferences.showDoubleTapOvals.collectAsState()
+  val showSeekIcon by playerPreferences.showSeekIcon.collectAsState()
+  val showSeekTime by playerPreferences.showSeekTimeWhileSeeking.collectAsState()
+
+  DoubleTapToSeekOvals(
+    amount = doubleTapSeekAmount,
+    text = seekText,
+    showOvals = showDoubleTapOvals,
+    showSeekIcon = showSeekIcon,
+    showSeekTime = showSeekTime,
+    interactionSource = interactionSource,
+  )
+}
+
+@Composable
+private fun BrightnessSliderHost(
+  viewModel: PlayerViewModel,
+  reduceMotion: Boolean,
+  spatialEnterSpec: FiniteAnimationSpec<IntOffset>,
+  spatialExitSpec: FiniteAnimationSpec<IntOffset>,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
+  val brightness by viewModel.currentBrightness.collectAsState()
+  val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
+
+  LaunchedEffect(brightness, isBrightnessSliderShown) {
+    if (!isBrightnessSliderShown) return@LaunchedEffect
+    delay(2000)
+    viewModel.isBrightnessSliderShown.update { false }
+  }
+
+  Box(
+    modifier = modifier,
+    contentAlignment = if (swapVolumeAndBrightness) Alignment.CenterStart else Alignment.CenterEnd,
+  ) {
+    AnimatedVisibility(
+      visible = isBrightnessSliderShown,
+      enter = if (!reduceMotion) {
+        slideInHorizontally(spatialEnterSpec) {
+          if (swapVolumeAndBrightness) -it else it
+        } + fadeIn(fadeEnterSpec)
+      } else {
+        fadeIn(fadeEnterSpec)
+      },
+      exit = if (!reduceMotion) {
+        slideOutHorizontally(spatialExitSpec) {
+          if (swapVolumeAndBrightness) -it else it
+        } + fadeOut(fadeExitSpec)
+      } else {
+        fadeOut(fadeExitSpec)
+      },
+      modifier = Modifier.padding(horizontal = FogSpacing.Small),
+    ) {
+      BrightnessSlider(brightness, 0f..1f)
+    }
+  }
+}
+
+@Composable
+private fun VolumeSliderHost(
+  viewModel: PlayerViewModel,
+  reduceMotion: Boolean,
+  spatialEnterSpec: FiniteAnimationSpec<IntOffset>,
+  spatialExitSpec: FiniteAnimationSpec<IntOffset>,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val audioPreferences = App.graph.audioPreferences
+  val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
+  val volume by viewModel.currentVolume.collectAsState()
+  val mpvVolume by viewModel.playerManager.audio.mpvVolume.collectAsState()
+  val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
+
+  LaunchedEffect(volume, mpvVolume, isVolumeSliderShown) {
+    if (!isVolumeSliderShown) return@LaunchedEffect
+    delay(2000)
+    viewModel.isVolumeSliderShown.update { false }
+  }
+
+  Box(
+    modifier = modifier,
+    contentAlignment = if (swapVolumeAndBrightness) Alignment.CenterEnd else Alignment.CenterStart,
+  ) {
+    AnimatedVisibility(
+      visible = isVolumeSliderShown,
+      enter = if (!reduceMotion) {
+        slideInHorizontally(spatialEnterSpec) {
+          if (swapVolumeAndBrightness) it else -it
+        } + fadeIn(fadeEnterSpec)
+      } else {
+        fadeIn(fadeEnterSpec)
+      },
+      exit = if (!reduceMotion) {
+        slideOutHorizontally(spatialExitSpec) {
+          if (swapVolumeAndBrightness) it else -it
+        } + fadeOut(fadeExitSpec)
+      } else {
+        fadeOut(fadeExitSpec)
+      },
+      modifier = Modifier.padding(horizontal = FogSpacing.Small),
+    ) {
+      val boostCap by audioPreferences.volumeBoostCap.collectAsState()
+      val displayVolumeAsPercentage by playerPreferences.displayVolumeAsPercentage.collectAsState()
+      VolumeSlider(
+        volume = volume,
+        mpvVolume = mpvVolume,
+        range = 0..viewModel.maxVolume,
+        boostRange = if (boostCap > 0) 0..boostCap else null,
+        displayAsPercentage = displayVolumeAsPercentage,
+      )
+    }
+  }
+}
+
+@Composable
+private fun PlayerUpdatePillHost(
+  viewModel: PlayerViewModel,
+  zoomPillState: State<Pair<Int, Boolean>?>,
+  onClearZoomPill: () -> Unit,
+  heldDynamicSpeedState: State<Float?>,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val holdForMultipleSpeed by playerPreferences.holdForMultipleSpeed.collectAsState()
+  val currentPlayerUpdate by viewModel.playerUpdate.collectAsState()
+  val aspectRatio by viewModel.playerManager.video.aspect.collectAsState()
+  val activeZoom = zoomPillState.value
+  val activeSpeed = heldDynamicSpeedState.value
+
+  LaunchedEffect(activeZoom) {
+    if (activeZoom != null) {
+      delay(1200)
+      onClearZoomPill()
+    }
+  }
+
+  LaunchedEffect(currentPlayerUpdate, aspectRatio) {
+    if (currentPlayerUpdate is PlayerUpdates.MultipleSpeed || currentPlayerUpdate is PlayerUpdates.None) {
+      return@LaunchedEffect
+    }
+    delay(2000)
+    viewModel.playerUpdate.update { PlayerUpdates.None }
+  }
+
+  AnimatedVisibility(
+    visible = activeZoom != null || activeSpeed != null || currentPlayerUpdate !is PlayerUpdates.None,
+    enter = fadeIn(fadeEnterSpec),
+    exit = fadeOut(fadeExitSpec),
+    modifier = modifier,
+  ) {
+    when {
+      activeZoom != null -> ZoomPlayerUpdate(
+        zoomPercent = activeZoom.first,
+        isReset = activeZoom.second,
+      )
+      activeSpeed != null -> MultipleSpeedPlayerUpdate(
+        currentSpeed = activeSpeed,
+        showHint = true,
+      )
+      currentPlayerUpdate is PlayerUpdates.MultipleSpeed -> MultipleSpeedPlayerUpdate(
+        currentSpeed = holdForMultipleSpeed,
+        showHint = true,
+      )
+      currentPlayerUpdate is PlayerUpdates.AspectRatio -> TextPlayerUpdate(
+        stringResource(aspectRatio.titleRes),
+      )
+      currentPlayerUpdate is PlayerUpdates.ShowText -> TextPlayerUpdate(
+        (currentPlayerUpdate as PlayerUpdates.ShowText).value,
+      )
+      else -> {}
+    }
+  }
+}
+
+@Composable
+private fun CenterOverlayHost(
+  viewModel: PlayerViewModel,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
+  onGestureSeekActiveChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
+  val pausedForCache by viewModel.playerManager.playback.pausedForCache.collectAsState()
+  val duration by viewModel.playerManager.playback.duration.collectAsState()
+  val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
+
+  LaunchedEffect(gestureSeekAmount != null) {
+    onGestureSeekActiveChange(gestureSeekAmount != null)
+  }
+
+  AnimatedVisibility(
+    visible = gestureSeekAmount != null || pausedForCache,
+    enter = fadeIn(fadeEnterSpec),
+    exit = fadeOut(fadeExitSpec),
+    modifier = modifier,
+  ) {
+    val activeSeek = gestureSeekAmount
+    when {
+      activeSeek != null -> {
+        val (startPos, delta) = activeSeek
+        PlayerUpdate {
+          Text(
+            text = stringResource(
+              R.string.player_gesture_seek_delta,
+              if (delta >= 0) '+' else '-',
+              Utils.prettyTime(abs(delta)),
+              Utils.prettyTime((startPos + delta).coerceIn(0, duration.coerceAtLeast(0))),
+            ),
+            style = MaterialTheme.typography.headlineSmall.tabularNums(),
+            color = FogColors.PlayerContent,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+          )
+        }
+      }
+
+      pausedForCache && showLoadingCircle -> {
+        CircularProgressIndicator(
+          modifier = Modifier.size(FogSpacing.Hero),
+          strokeWidth = FogSpacing.XSmall,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun TopBarHost(
+  viewModel: PlayerViewModel,
+  compact: Boolean,
+  isHdrPassthroughActive: Boolean,
+  isPipAvailable: Boolean,
+  onBackClick: () -> Unit,
+  onHdrBadgeClick: () -> Unit,
+  onPipClick: () -> Unit,
+  onOpenSheet: (Sheets) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val playerManager = viewModel.playerManager
+  val mediaTitle by playerManager.playback.mediaTitle.collectAsState()
+  val decoder by playerManager.video.decoder.collectAsState()
+  val showChaptersButton by playerPreferences.showChaptersButton.collectAsState()
+  val chapters by playerManager.playback.chapters.collectAsState()
+
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+  ) {
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+      TopLeftPlayerControls(
+        mediaTitle = mediaTitle,
+        onBackClick = onBackClick,
+        isHdrPassthroughActive = isHdrPassthroughActive,
+        onHdrBadgeClick = onHdrBadgeClick,
+      )
+    }
+    TopRightPlayerControls(
+      decoder = decoder,
+      onDecoderClick = playerManager.video::cycleDecoder,
+      onDecoderLongClick = { onOpenSheet(Sheets.Decoders) },
+      isChaptersVisible = showChaptersButton && chapters.isNotEmpty(),
+      onChaptersClick = { onOpenSheet(Sheets.Chapters) },
+      isPipAvailable = isPipAvailable,
+      onPipClick = onPipClick,
+      onMoreClick = { onOpenSheet(Sheets.More) },
+      onMoreLongClick = { viewModel.panelShown.update { Panels.VideoFilters } },
+      compact = compact,
+    )
+  }
+}
+
+@Composable
+private fun BottomControlsHost(
+  viewModel: PlayerViewModel,
+  paused: Boolean,
+  compact: Boolean,
+  showChapterPill: Boolean,
+  isHdrPassthroughActive: Boolean,
+  abLoopLabel: String?,
+  onToggleAbLoop: () -> Unit,
+  onOpenHdrCalibration: () -> Unit,
+  onOpenMediaInfo: () -> Unit,
+  onLockControls: () -> Unit,
+  onOpenSheet: (Sheets) -> Unit,
+  onOpenPanel: (Panels) -> Unit,
+  onFrameBackStepClick: () -> Unit,
+  onFrameStepClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val playerManager = viewModel.playerManager
+  val playback = playerManager.playback
+  val playbackSpeed by playback.speed.collectAsState()
+  val chapters by playback.chapters.collectAsState()
+  val currentChapter by playback.chapter.collectAsState()
+  val showChapterIndicator by playerPreferences.currentChaptersIndicator.collectAsState()
+  val aspectRatio by playerManager.video.aspect.collectAsState()
+  val customButton by viewModel.primaryButton.collectAsState()
+  val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
+  val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
+
+  val onCycleAspect: () -> Unit = {
+    viewModel.changeVideoAspect(
+      when (aspectRatio) {
+        VideoAspect.Fit -> VideoAspect.Stretch
+        VideoAspect.Stretch -> VideoAspect.Crop
+        VideoAspect.Crop -> VideoAspect.Fit
+      },
+    )
+  }
+
+  val leftControls: @Composable (Modifier) -> Unit = { clusterModifier ->
+    BottomLeftPlayerControls(
+      playbackSpeed = playbackSpeed,
+      showChapterIndicator = showChapterPill && showChapterIndicator,
+      currentChapter = chapters.getOrNull(currentChapter),
+      onLockControls = onLockControls,
+      onCycleRotation = viewModel::cycleScreenRotations,
+      onPlaybackSpeedChange = {
+        playback.setSpeed(it)
+        playback.setDefaultSpeed(it)
+      },
+      onOpenSheet = onOpenSheet,
+      abLoopLabel = abLoopLabel,
+      onToggleAbLoop = onToggleAbLoop,
+      onAspectClick = onCycleAspect,
+      compact = compact,
+      modifier = clusterModifier,
+    )
+  }
+
+  val centerToolbar: @Composable () -> Unit = {
+    ExpressiveFloatingToolbar(
+      paused = paused,
+      expanded = true,
+      showFrameStep = !compact && paused,
+      showSideActions = false,
+      onRewindClick = { playback.seekBy(-10, preciseSeeking) },
+      onPlayPauseClick = viewModel::pauseUnpause,
+      onForwardClick = { playback.seekBy(10, preciseSeeking) },
+      onFrameBackStepClick = onFrameBackStepClick,
+      onFrameStepClick = onFrameStepClick,
+    )
+  }
+
+  val rightControls: @Composable (Modifier) -> Unit = { clusterModifier ->
+    BottomRightPlayerControls(
+      customButton = customButton,
+      customButtonTitle = customButtonTitle,
+      isPipAvailable = false,
+      onPipClick = {},
+      onCustomButtonClick = { customButton?.let(playerManager::runCustomButton) },
+      onCustomButtonLongClick = { customButton?.let { playerManager.runCustomButton(it, longPress = true) } },
+      onAspectClick = onCycleAspect,
+      isHdrPassthroughActive = isHdrPassthroughActive,
+      onHdrCalibrationClick = onOpenHdrCalibration,
+      onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
+      onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
+      onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
+      onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
+      onMediaInfoClick = onOpenMediaInfo,
+      onLockClick = onLockControls,
+      compact = compact,
+      modifier = clusterModifier,
+    )
+  }
+
+  if (compact) {
+    Column(
+      modifier = modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+    ) {
+      centerToolbar()
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        leftControls(Modifier)
+        rightControls(Modifier)
+      }
+    }
+  } else {
+    Row(
+      modifier = modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+    ) {
+      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        leftControls(Modifier)
+      }
+      centerToolbar()
+      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        rightControls(Modifier)
+      }
+    }
+  }
+}
+
+@Composable
+private fun SeekbarAndPreviewHost(
+  viewModel: PlayerViewModel,
+  visible: Boolean,
+  isPlaying: Boolean,
+  isActivelySeeking: Boolean,
+  reduceMotion: Boolean,
+  spatialEnterSpec: FiniteAnimationSpec<IntOffset>,
+  spatialExitSpec: FiniteAnimationSpec<IntOffset>,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
+  onDragStateChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val playerManager = viewModel.playerManager
+  val playback = playerManager.playback
+  val thumbnailer = playerManager.thumbnailer
+  val duration by playback.duration.collectAsState()
+  val chapters by playback.chapters.collectAsState()
+  val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
+  val thumbnailAspect by thumbnailer.aspect.collectAsState()
+  val wavySeekbar by App.graph.appearancePreferences.wavySeekbar.collectAsState()
+  val seekbarDragPositionState = remember { mutableStateOf<Float?>(null) }
+  val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
+
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+  ) {
+    ThumbnailPreviewHost(
+      viewModel = viewModel,
+      thumbnailer = thumbnailer,
+      visible = isActivelySeeking,
+      aspect = thumbnailAspect,
+      gestureSeekPosition = gestureSeekPosition,
+      seekbarDragPositionState = seekbarDragPositionState,
+      duration = duration.toFloat(),
+      modifier = Modifier.fillMaxWidth(),
+    )
+
+    AnimatedVisibility(
+      visible = visible,
+      enter = if (!reduceMotion) {
+        slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
+      } else {
+        fadeIn(fadeEnterSpec)
+      },
+      exit = if (!reduceMotion) {
+        slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
+      } else {
+        fadeOut(fadeExitSpec)
+      },
+    ) {
+      SeekbarHost(
+        viewModel = viewModel,
+        duration = duration,
+        gestureSeekPosition = gestureSeekPosition,
+        chapters = chapters,
+        useWavyStyle = wavySeekbar,
+        isPlaying = isPlaying,
+        onDragStateChange = onDragStateChange,
+        onDragPositionChange = { seekbarDragPositionState.value = it },
+      )
     }
   }
 }
@@ -808,6 +1026,7 @@ private fun SeekbarHost(
   val playback = viewModel.playerManager.playback
   val position by playback.position.collectAsState()
   val readAhead by playback.readAhead.collectAsState()
+  val pausedForCache by playback.pausedForCache.collectAsState()
   val invertDuration by playerPreferences.invertDuration.collectAsState()
   val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
   var latestDragPosition by remember { mutableStateOf<Float?>(null) }
@@ -839,18 +1058,18 @@ private fun SeekbarHost(
     positionTimerOnClick = {},
     chapters = chapters,
     useWavyStyle = useWavyStyle,
-    isPlaying = isPlaying,
+    isPlaying = isPlaying && !pausedForCache,
   )
 }
 
 @Composable
 private fun ThumbnailPreviewHost(
   viewModel: PlayerViewModel,
-  thumbnailer: live.mehiz.mpvkt.ui.player.manager.Thumbnailer,
+  thumbnailer: Thumbnailer,
   visible: Boolean,
   aspect: Float?,
   gestureSeekPosition: Float?,
-  seekbarDragPositionState: androidx.compose.runtime.State<Float?>,
+  seekbarDragPositionState: State<Float?>,
   duration: Float,
   modifier: Modifier = Modifier,
 ) {
@@ -867,14 +1086,14 @@ private fun ThumbnailPreviewHost(
   )
 }
 
+/**
+ * Recomposition-isolated sheet host: each `when (sheetShown)` branch collects ONLY the `StateFlow`s
+ * required by that specific sheet (e.g., `Decoders` never collects subtitles/audio/sleepTimer).
+ */
 @Composable
 @Suppress("ViewModelForwarding")
 private fun PlayerSheetsHost(
   viewModel: PlayerViewModel,
-  chapters: ImmutableList<Segment>,
-  currentChapter: Int,
-  decoder: Decoder,
-  playbackSpeed: Float,
   onOpenSheet: (Sheets) -> Unit,
   onOpenPanel: (Panels) -> Unit,
   onOpenMediaInfo: () -> Unit,
@@ -883,80 +1102,137 @@ private fun PlayerSheetsHost(
   val sheetShown by viewModel.sheetShown.collectAsState()
   if (sheetShown == Sheets.None) return
 
-  val playerPreferences = App.graph.playerPreferences
   val playerManager = viewModel.playerManager
-  val subtitles by playerManager.tracks.subtitles.collectAsState()
-  val primarySubId by playerManager.tracks.primarySubId.collectAsState()
-  val secondarySubId by playerManager.tracks.secondarySubId.collectAsState()
-  val audioTracks by playerManager.tracks.audio.collectAsState()
-  val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
-  val sleepTimerEndOfVideo by playerManager.playback.sleepTimerEndOfVideo.collectAsState()
-  val abLoopLabel by playerManager.playback.abLoopLabel.collectAsState()
-  val speedPresets by playerPreferences.speedPresets.collectAsState()
-  val backgroundPlayback by playerPreferences.automaticBackgroundPlayback.collectAsState()
-  val statisticsPage by playerManager.video.statisticsPage.collectAsState()
-  val audioChannels by playerManager.audio.channels.collectAsState()
-  val pitchCorrection by playerManager.audio.pitchCorrection.collectAsState()
-  val customButtons by viewModel.customButtons.collectAsState()
+  val onDismiss: () -> Unit = { onOpenSheet(Sheets.None) }
 
-  PlayerSheets(
-    sheetShown = sheetShown,
-    subtitles = subtitles,
-    onAddSubtitle = playerManager.tracks::addSubtitle,
-    onSelectSubtitle = playerManager.tracks::selectSubtitle,
-    audioTracks = audioTracks,
-    onAddAudio = playerManager.tracks::addAudio,
-    onSelectAudio = { playerManager.tracks.toggleAudio(it.id) },
-    chapter = chapters.getOrNull(currentChapter),
-    chapters = chapters,
-    onSeekToChapter = playerManager.playback::seekToChapter,
-    decoder = decoder,
-    onUpdateDecoder = playerManager.video::setDecoder,
-    speed = playbackSpeed,
-    onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
-    onMakeDefaultSpeed = { playerManager.playback.setDefaultSpeed(it.toFixed(2)) },
-    onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-    onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-    onResetSpeedPresets = playerPreferences.speedPresets::delete,
-    speedPresets = speedPresets.map { it.toFloat() }.sorted(),
-    onResetDefaultSpeed = playerManager.playback::resetSpeed,
-    backgroundPlayback = backgroundPlayback,
-    statisticsPage = statisticsPage,
-    audioChannels = audioChannels,
-    sleepTimerTimeRemaining = sleepTimerTimeRemaining,
-    onStartSleepTimer = playerManager.playback::startSleepTimer,
-    onBackgroundPlaybackChange = playerPreferences.automaticBackgroundPlayback::set,
-    onStatisticsPageChange = playerManager.video::setStatisticsPage,
-    onAudioChannelsChange = playerManager.audio::setChannels,
-    onCustomButtonClick = playerManager::runCustomButton,
-    onCustomButtonLongClick = { playerManager.runCustomButton(it, longPress = true) },
-    buttons = customButtons.getButtons().toImmutableList(),
-    onOpenPanel = onOpenPanel,
-    onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
-    pitchCorrection = pitchCorrection,
-    onDismissRequest = { onOpenSheet(Sheets.None) },
-    primarySubId = primarySubId,
-    secondarySubId = secondarySubId,
-    onSelectPrimarySubtitle = playerManager.tracks::selectPrimarySubtitle,
-    onSelectSecondarySubtitle = playerManager.tracks::selectSecondarySubtitle,
-    onClearSubtitles = playerManager.tracks::clearSubtitles,
-    onFrameBackStep = playerManager.playback::frameBackStep,
-    onFrameStep = playerManager.playback::frameStep,
-    abLoopLabel = abLoopLabel,
-    onCycleAbLoop = playerManager.playback::cycleAbLoop,
-    onClearAbLoop = playerManager.playback::clearAbLoop,
-    sleepTimerEndOfVideo = sleepTimerEndOfVideo,
-    onStartSleepTimerEndOfVideo = playerManager.playback::startSleepTimerEndOfVideo,
-    onOpenHdrCalibration = { onOpenPanel(Panels.HdrCalibration) },
-    onOpenMediaInfo = {
-      onOpenSheet(Sheets.None)
-      onOpenMediaInfo()
-    },
-    onEnterPip = {
-      onOpenSheet(Sheets.None)
-      onEnterPip()
-    },
-  )
+  when (sheetShown) {
+    Sheets.None -> Unit
+
+    Sheets.SubtitleTracks -> {
+      val subtitles by playerManager.tracks.subtitles.collectAsState()
+      val primarySubId by playerManager.tracks.primarySubId.collectAsState()
+      val secondarySubId by playerManager.tracks.secondarySubId.collectAsState()
+      val subtitlesPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+      ) {
+        if (it == null) return@rememberLauncherForActivityResult
+        playerManager.tracks.addSubtitle(it)
+      }
+      SubtitlesSheet(
+        tracks = subtitles.toImmutableList(),
+        onSelect = playerManager.tracks::selectSubtitle,
+        onAddSubtitle = { subtitlesPicker.launch(arrayOf("*/*")) },
+        onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
+        onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
+        onDismissRequest = onDismiss,
+        primarySubId = primarySubId,
+        secondarySubId = secondarySubId,
+        onSelectPrimary = playerManager.tracks::selectPrimarySubtitle,
+        onSelectSecondary = playerManager.tracks::selectSecondarySubtitle,
+        onClearSubtitles = playerManager.tracks::clearSubtitles,
+      )
+    }
+
+    Sheets.AudioTracks -> {
+      val audioTracks by playerManager.tracks.audio.collectAsState()
+      val audioPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+      ) {
+        if (it == null) return@rememberLauncherForActivityResult
+        playerManager.tracks.addAudio(it)
+      }
+      AudioTracksSheet(
+        tracks = audioTracks,
+        onSelect = { playerManager.tracks.toggleAudio(it.id) },
+        onAddAudioTrack = { audioPicker.launch(arrayOf("*/*")) },
+        onOpenDelayPanel = { onOpenPanel(Panels.AudioDelay) },
+        onDismissRequest = onDismiss,
+      )
+    }
+
+    Sheets.Chapters -> {
+      val chapters by playerManager.playback.chapters.collectAsState()
+      val currentChapterIndex by playerManager.playback.chapter.collectAsState()
+      val chapter = chapters.getOrNull(currentChapterIndex) ?: return
+      ChaptersSheet(
+        chapters = chapters,
+        currentChapter = chapter,
+        onClick = { playerManager.playback.seekToChapter(chapters.indexOf(it)) },
+        onDismissRequest = onDismiss,
+      )
+    }
+
+    Sheets.Decoders -> {
+      val decoder by playerManager.video.decoder.collectAsState()
+      DecodersSheet(
+        selectedDecoder = decoder,
+        onSelect = playerManager.video::setDecoder,
+        onDismissRequest = onDismiss,
+      )
+    }
+
+    Sheets.PlaybackSpeed -> {
+      val playerPreferences = App.graph.playerPreferences
+      val playbackSpeed by playerManager.playback.speed.collectAsState()
+      val pitchCorrection by playerManager.audio.pitchCorrection.collectAsState()
+      val speedPresets by playerPreferences.speedPresets.collectAsState()
+      PlaybackSpeedSheet(
+        speed = playbackSpeed,
+        pitchCorrection = pitchCorrection,
+        onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
+        onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
+        speedPresets = speedPresets.map { it.toFloat() }.sorted(),
+        onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
+        onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
+        onResetPresets = playerPreferences.speedPresets::delete,
+        onMakeDefault = { playerManager.playback.setDefaultSpeed(it.toFixed(2)) },
+        onResetDefault = playerManager.playback::resetSpeed,
+        onDismissRequest = onDismiss,
+      )
+    }
+
+    Sheets.More -> {
+      val playerPreferences = App.graph.playerPreferences
+      val backgroundPlayback by playerPreferences.automaticBackgroundPlayback.collectAsState()
+      val statisticsPage by playerManager.video.statisticsPage.collectAsState()
+      val audioChannels by playerManager.audio.channels.collectAsState()
+      val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
+      val sleepTimerEndOfVideo by playerManager.playback.sleepTimerEndOfVideo.collectAsState()
+      val abLoopLabel by playerManager.playback.abLoopLabel.collectAsState()
+      val customButtons by viewModel.customButtons.collectAsState()
+      MoreSheet(
+        backgroundPlayback = backgroundPlayback,
+        statisticsPage = statisticsPage,
+        audioChannels = audioChannels,
+        remainingTime = sleepTimerTimeRemaining,
+        onStartTimer = playerManager.playback::startSleepTimer,
+        onBackgroundPlaybackChange = playerPreferences.automaticBackgroundPlayback::set,
+        onStatisticsPageChange = playerManager.video::setStatisticsPage,
+        onCustomButtonClick = playerManager::runCustomButton,
+        onCustomButtonLongClick = { playerManager.runCustomButton(it, longPress = true) },
+        onAudioChannelsChange = playerManager.audio::setChannels,
+        onDismissRequest = onDismiss,
+        onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
+        customButtons = customButtons.getButtons().toImmutableList(),
+        onFrameBackStep = playerManager.playback::frameBackStep,
+        onFrameStep = playerManager.playback::frameStep,
+        abLoopLabel = abLoopLabel,
+        onCycleAbLoop = playerManager.playback::cycleAbLoop,
+        onClearAbLoop = playerManager.playback::clearAbLoop,
+        sleepTimerEndOfVideo = sleepTimerEndOfVideo,
+        onStartSleepTimerEndOfVideo = playerManager.playback::startSleepTimerEndOfVideo,
+        onOpenHdrCalibration = { onOpenPanel(Panels.HdrCalibration) },
+        onOpenMediaInfo = {
+          onDismiss()
+          onOpenMediaInfo()
+        },
+        onEnterPip = {
+          onDismiss()
+          onEnterPip()
+        },
+      )
+    }
+  }
 }
 
 @Composable

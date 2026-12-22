@@ -1,5 +1,6 @@
 package live.mehiz.mpvkt.ui.player.controls.components.panels
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -8,17 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -44,17 +40,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.constraintlayout.compose.ConstraintLayout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.delay
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.OutlinedNumericChooser
-import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
-import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
-import live.mehiz.mpvkt.ui.theme.spacing
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import kotlin.math.round
 
 @Composable
@@ -70,14 +65,12 @@ fun SubtitleDelayPanel(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  ConstraintLayout(
-    modifier = modifier
-      .fillMaxSize()
-      .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-      .padding(MaterialTheme.spacing.medium),
+  BackHandler(onBack = onDismissRequest)
+  var affectedSubtitle by remember { mutableStateOf(SubtitleDelayType.Primary) }
+  AdaptiveDelayPanelContainer(
+    onDismissRequest = onDismissRequest,
+    modifier = modifier,
   ) {
-    val delayControlCard = createRef()
-    var affectedSubtitle by remember { mutableStateOf(SubtitleDelayType.Primary) }
     SubtitleDelayCard(
       delayMs = if (affectedSubtitle == SubtitleDelayType.Secondary) secondaryDelayMs else delayMs,
       onDelayChange = {
@@ -99,10 +92,7 @@ fun SubtitleDelayPanel(
       onApply = onApply,
       onReset = onReset,
       onClose = onDismissRequest,
-      modifier = Modifier.constrainAs(delayControlCard) {
-        linkTo(parent.top, parent.bottom, bias = 0.8f)
-        end.linkTo(parent.end)
-      },
+      modifier = Modifier.fillMaxWidth(),
     )
   }
 }
@@ -175,18 +165,18 @@ fun DelayCard(
   Card(
     shape = FogShapes.PanelCard,
     modifier = modifier
-      .widthIn(max = CARDS_MAX_WIDTH)
+      .fillMaxWidth()
       .animateContentSize(),
-    colors = panelCardsColors(),
+    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
   ) {
     Column(
       Modifier
         .verticalScroll(rememberScrollState())
         .padding(
-          horizontal = MaterialTheme.spacing.medium,
-          vertical = MaterialTheme.spacing.smaller,
+          horizontal = FogSpacing.Medium,
+          vertical = FogSpacing.Small,
         ),
-      verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
     ) {
       title()
       OutlinedNumericChooser(
@@ -204,7 +194,7 @@ fun DelayCard(
       // true (heard -> spotted), false (spotted -> heard)
       var isDirectionPositive by remember { mutableStateOf<Boolean?>(null) }
       Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         var timerStart by remember { mutableStateOf<Long?>(null) }
         var finalDelay by remember { mutableIntStateOf(delayMs) }
@@ -238,6 +228,8 @@ fun DelayCard(
                 R.string.player_sheets_sub_delay_subtitle_voice_heard
               },
             ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         Button(
@@ -255,24 +247,31 @@ fun DelayCard(
                 R.string.player_sheets_sub_delay_subtitle_text_seen
               },
             ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
       }
       Row(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
         Button(
           onClick = onApply,
           modifier = Modifier.weight(1f),
           enabled = isDirectionPositive == null,
         ) {
-          Text(stringResource(R.string.player_sheets_delay_set_as_default))
+          Text(
+            stringResource(R.string.player_sheets_delay_set_as_default),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
         FilledIconButton(
           onClick = onReset,
           enabled = isDirectionPositive == null,
+          modifier = Modifier.size(FogDimensions.MinTouchTarget),
         ) {
-          Icon(Icons.Default.Refresh, null)
+          Icon(Icons.Default.Refresh, contentDescription = null)
         }
       }
     }
@@ -288,12 +287,16 @@ fun SubtitleDelayTitle(
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-    modifier = modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+    modifier = modifier
+      .fillMaxWidth()
+      .height(FogDimensions.HudPillHeight),
   ) {
     Text(
-      stringResource(R.string.player_sheets_sub_delay_card_title),
-      style = MaterialTheme.typography.headlineMedium,
+      text = stringResource(R.string.player_sheets_sub_delay_card_title),
+      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
     var showDropDownMenu by remember { mutableStateOf(false) }
     Row(
@@ -303,11 +306,17 @@ fun SubtitleDelayTitle(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
-        stringResource(affectedSubtitle.title),
+        text = stringResource(affectedSubtitle.title),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
-      Icon(Icons.Default.ArrowDropDown, null)
+      Icon(
+        Icons.Default.ArrowDropDown,
+        contentDescription = null,
+        modifier = Modifier.size(FogDimensions.IconMedium),
+      )
       DropdownMenu(
         expanded = showDropDownMenu,
         onDismissRequest = { showDropDownMenu = false },
@@ -324,11 +333,14 @@ fun SubtitleDelayTitle(
       }
     }
     Spacer(Modifier.weight(1f))
-    IconButton(onClose) {
+    IconButton(
+      onClick = onClose,
+      modifier = Modifier.size(FogDimensions.MinTouchTarget),
+    ) {
       Icon(
         Icons.Default.Close,
-        null,
-        modifier = Modifier.size(FogDimensions.IconDefault),
+        contentDescription = null,
+        modifier = Modifier.size(FogDimensions.IconMedium),
       )
     }
   }
