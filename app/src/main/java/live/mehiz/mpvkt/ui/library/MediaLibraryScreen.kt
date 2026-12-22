@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -92,7 +91,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -176,34 +174,52 @@ fun MediaLibraryContent(
   // user-selected subset alongside full READ_MEDIA_VIDEO. Referenced by literal so
   // older compile-time checks stay safe; only queried on API 34+.
   val partialAccessPermission = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
-
-  fun checkMediaPermission(): Boolean {
-    if (ContextCompat.checkSelfPermission(context, requiredPermission) == PackageManager.PERMISSION_GRANTED) {
-      return true
+  // On Android 14+ both READ_MEDIA_VIDEO and READ_MEDIA_VISUAL_USER_SELECTED are requested
+  // together, which lets the system show the "Select photos and videos" partial-access UI.
+  val requestedPermissions = remember(requiredPermission) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      arrayOf(requiredPermission, partialAccessPermission)
+    } else {
+      arrayOf(requiredPermission)
     }
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-      ContextCompat.checkSelfPermission(context, partialAccessPermission) == PackageManager.PERMISSION_GRANTED
   }
 
+  fun hasFullMediaAccess(): Boolean =
+    ContextCompat.checkSelfPermission(context, requiredPermission) == PackageManager.PERMISSION_GRANTED
+
+  fun hasPartialMediaAccess(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+      !hasFullMediaAccess() &&
+      ContextCompat.checkSelfPermission(context, partialAccessPermission) == PackageManager.PERMISSION_GRANTED
+
+  fun checkMediaPermission(): Boolean = hasFullMediaAccess() || hasPartialMediaAccess()
+
   var hasPermission by remember { mutableStateOf(checkMediaPermission()) }
+  var isPartialAccess by remember { mutableStateOf(hasPartialMediaAccess()) }
+  var isPartialAccessBannerDismissed by remember { mutableStateOf(false) }
+  var refreshTrigger by remember { mutableIntStateOf(0) }
 
   val permissionLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.RequestPermission(),
+    contract = ActivityResultContracts.RequestMultiplePermissions(),
   ) { _ ->
     hasPermission = checkMediaPermission()
+    isPartialAccess = hasPartialMediaAccess()
+    isPartialAccessBannerDismissed = false
+    // Partial access can widen while hasPermission stays true, so force a library reload.
+    refreshTrigger++
   }
 
   DisposableEffect(lifecycleOwner, requiredPermission) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         hasPermission = checkMediaPermission()
+        isPartialAccess = hasPartialMediaAccess()
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  var refreshTrigger by remember { mutableIntStateOf(0) }
   var uiState by remember { mutableStateOf(MediaLibraryUiState()) }
   var infoSheetVideoId by remember { mutableStateOf<Long?>(null) }
   val expandedTreePaths = remember { mutableStateMapOf<String, Boolean>() }
@@ -217,20 +233,15 @@ fun MediaLibraryContent(
     uiState = uiState.copy(isLoading = true, hasError = false)
     val result = runCatching { MediaLibraryRepository.loadLibrary(context) }
     result.onSuccess { videos ->
-      // Folders are only needed for the Folders tab / selected-folder fallback; tree
-      // roots are built lazily by the filtered effect below when the Tree tab is active.
-      val folders = withContext(Dispatchers.Default) { MediaLibraryRepository.buildFolders(videos) }
-      val validSelectedFolder = uiState.selectedFolderPath?.takeIf { selected ->
-        folders.any { it.path == selected }
-      }
+      // No eager folder/tree building here: the filtered effect below derives exactly the
+      // structure the active view mode needs from the already filtered + sorted videos.
       enrichedOverrides.clear()
       uiState = uiState.copy(
         isLoading = false,
         hasError = false,
         allVideos = videos,
-        folders = folders,
+        folders = emptyList(),
         treeRoots = emptyList(),
-        selectedFolderPath = validSelectedFolder,
       )
     }.onFailure {
       uiState = uiState.copy(isLoading = false, hasError = true)
@@ -259,48 +270,43 @@ fun MediaLibraryContent(
     val sortMode = uiState.sortMode
     val ascending = uiState.sortAscending
     val viewMode = uiState.viewMode
-    val computedVideos = withContext(Dispatchers.Default) {
+    val selectedFolderPath = uiState.selectedFolderPath
+    val computed = withContext(Dispatchers.Default) {
+      // Filter + sort exactly once, then derive folders/tree from that result directly.
       val videos = filterAndSortVideos(allVideos, query, sortMode, ascending)
-      // Build folders only for the Folders tab and tree only for the Tree tab.
-      val folders = if (viewMode == LibraryViewMode.Folders) {
-        MediaLibraryUiState(
-          allVideos = videos,
-          sortMode = sortMode,
-          sortAscending = ascending,
-        ).filteredFolders
+      val folders = if (viewMode == LibraryViewMode.Folders || selectedFolderPath != null) {
+        sortFolders(MediaLibraryRepository.buildFolders(videos), sortMode, ascending)
       } else {
         emptyList()
       }
       val treeRoots = if (viewMode == LibraryViewMode.Tree) {
-        MediaLibraryUiState(
-          allVideos = videos,
-          sortMode = sortMode,
-          sortAscending = ascending,
-        ).filteredTreeRoots
+        sortTreeNodes(MediaLibraryRepository.buildTree(videos), sortMode, ascending)
       } else {
         emptyList()
       }
       Triple(videos, folders, treeRoots)
     }
-    filteredVideos = computedVideos.first
-    filteredFolders = computedVideos.second
-    filteredTreeRoots = computedVideos.third
+    filteredVideos = computed.first
+    filteredFolders = computed.second
+    filteredTreeRoots = computed.third
     if (viewMode == LibraryViewMode.Tree && expandedTreePaths.isEmpty()) {
       // Auto-expand top-level tree folders on first load so the hierarchy is discoverable.
       filteredTreeRoots.forEach { expandedTreePaths[it.fullPath] = true }
     }
   }
 
+  // O(1) id -> video lookup so per-card metadata enrichment never scans allVideos.
+  val videosById = remember(uiState.allVideos) { uiState.allVideos.associateBy { it.id } }
+
   val onVideoEnriched: (MediaVideoItem) -> Unit = { enriched ->
-    val existing = enrichedOverrides[enriched.id]
-      ?: uiState.allVideos.firstOrNull { it.id == enriched.id }
+    val existing = enrichedOverrides[enriched.id] ?: videosById[enriched.id]
     if (existing != null && !existing.isMetadataEnriched) {
       enrichedOverrides[enriched.id] = enriched
     }
   }
 
   val infoVideo = infoSheetVideoId?.let { targetId ->
-    enrichedOverrides[targetId] ?: uiState.allVideos.firstOrNull { it.id == targetId }
+    enrichedOverrides[targetId] ?: videosById[targetId]
   }
   if (infoVideo != null) {
     MediaInfoSheet(
@@ -312,7 +318,7 @@ fun MediaLibraryContent(
 
   if (!hasPermission) {
     PermissionRationaleView(
-      onRequestPermission = { permissionLauncher.launch(requiredPermission) },
+      onRequestPermission = { permissionLauncher.launch(requestedPermissions) },
       onOpenSettings = {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
           data = Uri.fromParts("package", context.packageName, null)
@@ -353,6 +359,13 @@ fun MediaLibraryContent(
       onSearchQueryChange = { query -> uiState = uiState.copy(searchQuery = query) },
       onRefresh = { refreshTrigger++ },
     )
+
+    if (isPartialAccess && !isPartialAccessBannerDismissed) {
+      PartialAccessBanner(
+        onSelectMore = { permissionLauncher.launch(requestedPermissions) },
+        onDismiss = { isPartialAccessBannerDismissed = true },
+      )
+    }
 
     PullToRefreshBox(
       isRefreshing = uiState.isLoading,
@@ -1063,6 +1076,59 @@ private fun FlatVideoList(
         onInfoClick = { onVideoInfoClick(effectiveVideo) },
         onMetadataEnriched = onVideoEnriched,
       )
+    }
+  }
+}
+
+/**
+ * Compact, dismissible Android 14+ partial-access banner. It never blocks the library or
+ * playback: it only offers to reopen the system photo/video picker for a wider selection.
+ */
+@Composable
+private fun PartialAccessBanner(
+  onSelectMore: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Surface(
+    shape = FogShapes.CardCompact,
+    color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = MaterialTheme.spacing.medium, vertical = FogSpacing.XSmall),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = MaterialTheme.spacing.medium, end = FogSpacing.XSmall),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.PermMedia,
+        contentDescription = null,
+        modifier = Modifier.size(FogDimensions.IconMedium),
+      )
+      Text(
+        text = stringResource(R.string.library_partial_access_message),
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      TextButton(
+        onClick = onSelectMore,
+        modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      ) {
+        Text(text = stringResource(R.string.library_partial_access_select_more))
+      }
+      IconButton(onClick = onDismiss) {
+        Icon(
+          imageVector = Icons.Rounded.Close,
+          contentDescription = stringResource(R.string.library_partial_access_dismiss),
+          modifier = Modifier.size(FogDimensions.IconMedium),
+        )
+      }
     }
   }
 }

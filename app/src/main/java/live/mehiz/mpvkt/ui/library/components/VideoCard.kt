@@ -51,6 +51,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
@@ -135,7 +138,7 @@ fun VideoCard(
         modifier = Modifier
           .fillMaxWidth()
           .aspectRatio(16f / 9f),
-        badges = video.badges,
+        badges = video.badges.toImmutableList(),
         width = video.width,
         height = video.height,
         videoCodec = video.videoCodec,
@@ -278,7 +281,7 @@ fun VideoCardCompact(
           .width(FogDimensions.CompactThumbWidth)
           .aspectRatio(16f / 10f)
           .clip(FogShapes.Thumbnail),
-        badges = video.badges,
+        badges = video.badges.toImmutableList(),
         width = video.width,
         height = video.height,
         videoCodec = video.videoCodec,
@@ -342,7 +345,7 @@ internal fun VideoThumbnailBox(
   isPartiallyWatched: Boolean,
   modifier: Modifier = Modifier,
   compact: Boolean = false,
-  badges: List<CodecBadge> = emptyList(),
+  badges: ImmutableList<CodecBadge> = persistentListOf(),
   width: Int = 0,
   height: Int = 0,
   videoCodec: String? = null,

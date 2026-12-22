@@ -55,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import `is`.xyz.mpv.Utils.PROTOCOLS
 import kotlinx.coroutines.Dispatchers
@@ -353,13 +352,19 @@ data object NetworkStreamsScreen : Screen {
                   },
                   modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
                 ) {
-                  Icon(Icons.Default.ContentCopy, contentDescription = null)
+                  Icon(
+                    Icons.Default.ContentCopy,
+                    contentDescription = stringResource(R.string.network_stream_copy_url),
+                  )
                 }
                 IconButton(
                   onClick = { persistStreams(savedStreams.filterNot { it.id == stream.id }) },
                   modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
                 ) {
-                  Icon(Icons.Default.Delete, contentDescription = null)
+                  Icon(
+                    Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.network_stream_delete),
+                  )
                 }
               }
             }

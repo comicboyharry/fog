@@ -52,6 +52,9 @@
     <string name="library_play_video">Play video</string>
     <string name="library_expand_folder">Expand folder</string>
     <string name="library_collapse_folder">Collapse folder</string>
+    <string name="library_partial_access_message">Showing selected videos</string>
+    <string name="library_partial_access_select_more">Select more</string>
+    <string name="library_partial_access_dismiss">Dismiss</string>
 
     <!-- Media Info Sheet -->
     <string name="media_info_title">Media info</string>
@@ -84,10 +87,20 @@
     <string name="media_info_audio_bitrate">Audio bitrate</string>
     <string name="media_info_sample_rate">Sample rate</string>
     <string name="media_info_subtitle_tracks">Embedded tracks</string>
+    <string name="media_info_subtitle_codecs">Codecs</string>
+    <string name="media_info_max_cll_fall">MaxCLL / MaxFALL</string>
+    <string name="media_info_max_cll">MaxCLL</string>
+    <string name="media_info_max_fall">MaxFALL</string>
+    <string name="media_info_nits_value">%1$d nits</string>
+    <string name="media_info_max_cll_fall_value">%1$d / %2$d nits</string>
     <string name="media_info_bit_depth_value">%1$d-bit</string>
     <string name="media_info_unknown">Unknown</string>
     <string name="media_info_none">None</string>
     <string name="media_info_not_started">Not started</string>
     <string name="media_info_show_more">Show full technical details</string>
     <string name="media_info_show_less">Hide details</string>
+
+    <!-- Network Streams -->
+    <string name="network_stream_copy_url">Copy stream URL</string>
+    <string name="network_stream_delete">Delete saved stream</string>
 </resources>

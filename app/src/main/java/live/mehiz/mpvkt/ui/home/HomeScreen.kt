@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -64,7 +63,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import `is`.xyz.mpv.Utils.PROTOCOLS
 import kotlinx.serialization.Serializable
@@ -247,8 +245,8 @@ private fun BrowseTabContent(
     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.padding(horizontal = FogSpacing.XSmall, vertical = FogSpacing.XSmall),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
     ) {
       Text(
         text = stringResource(R.string.home_browse_title),
@@ -262,7 +260,7 @@ private fun BrowseTabContent(
       )
     }
 
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(FogSpacing.XSmall))
 
     BrowseActionCard(
       icon = Icons.Rounded.FileOpen,
@@ -366,8 +364,8 @@ private fun StreamTabContent(
     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.padding(horizontal = FogSpacing.XSmall, vertical = FogSpacing.XSmall),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
     ) {
       Text(
         text = stringResource(R.string.home_stream_title),
