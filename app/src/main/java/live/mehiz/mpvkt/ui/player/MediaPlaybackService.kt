@@ -103,7 +103,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private var playIntent: Intent? = null
   private var pendingFile: String? = null
   private var hasSurface = false
-  private var savedVid: String? = null
   private var voInUse = "gpu-next"
   private var isForeground = false
   private var isStopping = false
@@ -128,11 +127,34 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
   private var audioFocusRequest: AudioFocusRequestCompat? = null
-  private var restoreAudioFocus: () -> Unit = {}
+  private var hasAudioFocus = false
+  private var resumeOnFocusGain = false
+  private var isDucked = false
+  private var preDuckVolume: Double? = null
+  private var noisyRegistered = false
 
   private val noisyReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
-      if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) paused = true
+      if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && ::mpv.isInitialized && mpv.isInitialized) {
+        setPausedWithFocus(true)
+      }
+    }
+  }
+
+  private fun setNoisyReceiverRegistered(registered: Boolean) {
+    if (registered && !noisyRegistered) {
+      runCatching {
+        ContextCompat.registerReceiver(
+          this,
+          noisyReceiver,
+          IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+          ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        noisyRegistered = true
+      }
+    } else if (!registered && noisyRegistered) {
+      noisyRegistered = false
+      runCatching { unregisterReceiver(noisyReceiver) }
     }
   }
 
@@ -141,15 +163,15 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     setupMPV()
     setupMediaSession()
     createNotificationChannel()
-    ContextCompat.registerReceiver(
-      this,
-      noisyReceiver,
-      IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-      ContextCompat.RECEIVER_NOT_EXPORTED,
-    )
 
     mpv.propFlow<Boolean>("pause")
-      .onEach {
+      .onEach { isPaused ->
+        if (isPaused == false) {
+          setNoisyReceiverRegistered(true)
+          if (!hasAudioFocus) requestAudioFocus()
+        } else {
+          setNoisyReceiverRegistered(false)
+        }
         updatePlaybackState()
         updateNotification()
       }
@@ -179,8 +201,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     MediaButtonReceiver.handleIntent(mediaSession, intent)
     when (intent?.action) {
-      ACTION_PLAY -> paused = false
-      ACTION_PAUSE -> paused = true
+      ACTION_PLAY -> setPausedWithFocus(false)
+      ACTION_PAUSE -> setPausedWithFocus(true)
       ACTION_STOP -> stopPlayback(fromOutside = true)
       ACTION_SKIP_FORWARD -> seekBy(1)
       ACTION_SKIP_BACKWARD -> seekBy(-1)
@@ -203,11 +225,11 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   override fun onDestroy() {
     scope.cancel()
-    unregisterReceiver(noisyReceiver)
+    setNoisyReceiverRegistered(false)
     mediaSession.release()
     abandonAudioFocus()
-    playerManager.thumbnailer.close()
-    mpv.close()
+    if (::playerManager.isInitialized) playerManager.thumbnailer.close()
+    if (::mpv.isInitialized) mpv.close()
     super.onDestroy()
   }
 
@@ -258,11 +280,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     hasSurface = true
     mpv.attachSurface(surface)
     mpv.setOptionString("force-window", "yes")
-    mpv.setPropertyString("vo", voInUse)
-    savedVid?.let { mpv.setPropertyString("vid", it) }
-    savedVid = null
-    pendingFile?.let { mpv.command("loadfile", it) }
+    val pending = pendingFile
     pendingFile = null
+    if (pending != null) {
+      mpv.command("loadfile", pending)
+    } else {
+      mpv.setPropertyString("vo", voInUse)
+    }
   }
 
   fun resizeSurface(width: Int, height: Int) {
@@ -270,9 +294,6 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   fun detachSurface() {
-    // just to be safe
-    savedVid = mpv.getPropertyString("vid")
-    mpv.setPropertyString("vid", "no")
     hasSurface = false
     mpv.setPropertyString("vo", "null")
     mpv.setPropertyString("force-window", "no")
@@ -292,9 +313,15 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     val configDir = filesDir.path
     mpv.setConfigDir(configDir)
     mpv.setCacheDir(cacheDir.path)
-    File(configDir, "mpv.conf").takeIf { it.exists() }?.let { mpv.command("load-config-file", it.path) }
-    File(configDir, "input.conf").takeIf { it.exists() }?.let { mpv.command("load-input-conf", it.path) }
     initOptions()
+    File(configDir, "mpv.conf").takeIf { it.exists() && it.length() > 0L }?.let { file ->
+      runCatching { mpv.command("load-config-file", file.path) }
+        .onFailure { Log.w(TAG, "Failed to load user mpv.conf: ${it.message}") }
+    }
+    File(configDir, "input.conf").takeIf { it.exists() && it.length() > 0L }?.let { file ->
+      runCatching { mpv.command("load-input-conf", file.path) }
+        .onFailure { Log.w(TAG, "Failed to load user input.conf: ${it.message}") }
+    }
     postInitOptions()
     // could mess up VO init before a surface is attached
     mpv.setOptionString("force-window", "no")
@@ -305,21 +332,43 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private fun initOptions() {
     voInUse = if (decoderPreferences.gpuNext.get()) "gpu-next" else "gpu"
     mpv.setOptionString("vo", voInUse)
+    setOptionalMpvOption("gpu-shader-cache-dir", cacheDir.path)
+    setOptionalMpvOption("icc-cache-dir", cacheDir.path)
     if (decoderPreferences.useVulkan.get()) {
       setOptionalMpvOption("gpu-api", "vulkan,opengl")
       setOptionalMpvOption("gpu-context", "androidvk,android")
+      setOptionalMpvOption("vulkan-queue-count", "1")
     } else {
       setOptionalMpvOption("gpu-api", "opengl")
       setOptionalMpvOption("gpu-context", "android")
+      setOptionalMpvOption("opengl-es", "yes")
     }
     mpv.setOptionString("profile", "fast")
     val hwdec = if (decoderPreferences.tryHWDecoding.get()) {
-      decoderPreferences.defaultDecoder.get().value
+      val selected = decoderPreferences.defaultDecoder.get()
+      when (selected) {
+        Decoder.AutoCopy, Decoder.Auto -> Decoder.HW_FALLBACK_CHAIN
+        Decoder.SW -> Decoder.SW.value
+        else -> if (selected.value.endsWith(",no")) selected.value else "${selected.value},no"
+      }
     } else {
       Decoder.SW.value
     }
     mpv.setOptionString("hwdec", hwdec)
-    setOptionalMpvOption("hwdec-codecs", "all")
+    setOptionalMpvOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+
+    runCatching {
+      val refreshRate = ContextCompat.getDisplayOrDefault(this).mode.refreshRate
+      if (refreshRate > 0f && refreshRate.isFinite()) {
+        setOptionalMpvOption("display-fps-override", refreshRate.toString())
+      }
+    }
+    setOptionalMpvOption("video-sync", "display-resample")
+    setOptionalMpvOption("flatten-editions", "yes")
+    setOptionalMpvOption("save-position-on-quit", "no")
+    val preciseSeeking = playerPreferences.preciseSeeking.get()
+    setOptionalMpvOption("hr-seek", if (preciseSeeking) "yes" else "no")
+    setOptionalMpvOption("hr-seek-framedrop", if (preciseSeeking) "yes" else "no")
 
     // Only force yuv420p when explicitly opted in; it destroys 10-bit HDR color
     if (decoderPreferences.useYUV420P.get()) mpv.setOptionString("vf", "format=yuv420p")
@@ -397,6 +446,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun setupAudioOptions() {
+    setOptionalMpvOption("ao", "audiotrack,opensles")
+    setOptionalMpvOption("audio-set-media-role", "yes")
+    val audioSessionId = runCatching { audioManager.generateAudioSessionId() }.getOrDefault(AudioManager.ERROR)
+    if (audioSessionId != AudioManager.ERROR) {
+      setOptionalMpvOption("audiotrack-session-id", audioSessionId.toString())
+      setOptionalMpvOption("aaudio-session-id", audioSessionId.toString())
+    }
     mpv.setOptionString("alang", audioPreferences.preferredLanguages.get())
     mpv.setOptionString("audio-delay", (audioPreferences.defaultAudioDelay.get() / 1000.0).toString())
     mpv.setOptionString("audio-pitch-correction", audioPreferences.audioPitchCorrection.get().toString())
@@ -442,6 +498,21 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     mpv.setOptionString("sub-shadow-offset", subtitlesPreferences.shadowOffset.get().toString())
     mpv.setOptionString("sub-pos", subtitlesPreferences.subPos.get().toString())
     mpv.setOptionString("sub-scale", subtitlesPreferences.subScale.get().toString())
+
+    // Mirror typography onto secondary subtitles (pattern adapted from mpvEx, Apache-2.0)
+    setOptionalMpvOption("secondary-sub-font", subtitlesPreferences.font.get())
+    setOptionalMpvOption("secondary-sub-font-size", subtitlesPreferences.fontSize.get().toString())
+    setOptionalMpvOption("secondary-sub-bold", if (subtitlesPreferences.bold.get()) "yes" else "no")
+    setOptionalMpvOption("secondary-sub-italic", if (subtitlesPreferences.italic.get()) "yes" else "no")
+    setOptionalMpvOption("secondary-sub-justify", subtitlesPreferences.justification.get().value)
+    setOptionalMpvOption("secondary-sub-color", subtitlesPreferences.textColor.get().toColorHexString())
+    setOptionalMpvOption("secondary-sub-back-color", subtitlesPreferences.backgroundColor.get().toColorHexString())
+    setOptionalMpvOption("secondary-sub-border-color", subtitlesPreferences.borderColor.get().toColorHexString())
+    setOptionalMpvOption("secondary-sub-border-size", subtitlesPreferences.borderSize.get().toString())
+    setOptionalMpvOption("secondary-sub-border-style", subtitlesPreferences.borderStyle.get().value)
+    setOptionalMpvOption("secondary-sub-shadow-offset", subtitlesPreferences.shadowOffset.get().toString())
+    setOptionalMpvOption("secondary-sub-scale", subtitlesPreferences.subScale.get().toString())
+    setOptionalMpvOption("secondary-sub-pos", "10")
   }
 
   private fun copyMPVConfigFiles() {
@@ -555,6 +626,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun onFileLoaded() {
+    if (::playerManager.isInitialized) playerManager.asyncWriter.resetDeduplication()
     val intent = playIntent ?: return
     fileName = getFileName(intent)
     setIntentExtras(intent.extras)
@@ -592,30 +664,39 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
   fun saveState() {
     val name = fileName
-    if (name.isBlank() || !mpv.isInitialized) return
-    val pos = mpv.prop["time-pos"] ?: 0
-    val duration = mpv.prop["duration"] ?: 0
-    val snapshot = PlaybackStateEntity(
-      mediaTitle = name,
-      lastPosition = if (pos < duration - 1) pos else 0,
-      playbackSpeed = mpv.prop["speed"] ?: 1.0,
-      sid = mpv.prop["sid"] ?: 0,
-      subDelay = delayMs("sub-delay"),
-      subSpeed = mpv.prop["sub-speed"] ?: 1.0,
-      secondarySid = mpv.prop["secondary-sid"] ?: 0,
-      secondarySubDelay = delayMs("secondary-sub-delay"),
-      aid = mpv.prop["aid"] ?: 0,
-      audioDelay = delayMs("audio-delay"),
-    )
+    if (name.isBlank() || !::mpv.isInitialized || !mpv.isInitialized) return
+    val snapshot = runCatching {
+      val pos = mpv.prop["time-pos"] ?: 0
+      val duration = mpv.prop["duration"] ?: 0
+      PlaybackStateEntity(
+        mediaTitle = name,
+        lastPosition = if (pos < duration - 1) pos else 0,
+        playbackSpeed = mpv.prop["speed"] ?: 1.0,
+        sid = mpv.prop["sid"] ?: 0,
+        subDelay = delayMs("sub-delay"),
+        subSpeed = mpv.prop["sub-speed"] ?: 1.0,
+        secondarySid = mpv.prop["secondary-sid"] ?: 0,
+        secondarySubDelay = delayMs("secondary-sub-delay"),
+        aid = mpv.prop["aid"] ?: 0,
+        audioDelay = delayMs("audio-delay"),
+      )
+    }.getOrElse { error ->
+      Log.w(TAG, "Skipped playback state snapshot: ${error.message}")
+      return
+    }
     ioScope.launch {
-      val keepOld = !playerPreferences.savePositionOnQuit.get()
-      val state = if (keepOld) {
-        snapshot.copy(lastPosition = playbackStateRepository.getVideoDataByTitle(name)?.lastPosition ?: 0)
-      } else {
-        snapshot
+      runCatching {
+        val keepOld = !playerPreferences.savePositionOnQuit.get()
+        val state = if (keepOld) {
+          snapshot.copy(lastPosition = playbackStateRepository.getVideoDataByTitle(name)?.lastPosition ?: 0)
+        } else {
+          snapshot
+        }
+        Log.d(TAG, "Saving playback state")
+        playbackStateRepository.upsert(state)
+      }.onFailure { error ->
+        Log.w(TAG, "Failed to save playback state: ${error.message}")
       }
-      Log.d(TAG, "Saving playback state")
-      playbackStateRepository.upsert(state)
     }
   }
 
@@ -645,35 +726,49 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     mpv.prop("sub-speed", state?.subSpeed ?: subtitlesPreferences.defaultSubSpeed.get().toDouble())
   }
 
-  private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener {
-    when (it) {
-      AudioManager.AUDIOFOCUS_LOSS,
-      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-      -> {
-        val oldRestore = restoreAudioFocus
-        val wasPaused = paused
+  private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+    if (!::mpv.isInitialized || !mpv.isInitialized) return@OnAudioFocusChangeListener
+    when (focusChange) {
+      AudioManager.AUDIOFOCUS_LOSS -> {
+        hasAudioFocus = false
+        resumeOnFocusGain = false
         paused = true
-        restoreAudioFocus = {
-          oldRestore()
-          if (!wasPaused) paused = false
-        }
+        abandonAudioFocus()
+      }
+
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        hasAudioFocus = false
+        resumeOnFocusGain = !paused
+        paused = true
       }
 
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-        mpv.command("multiply", "volume", "0.5")
-        restoreAudioFocus = { mpv.command("multiply", "volume", "2") }
+        if (!isDucked) {
+          val currentVolume = mpv.getPropertyDouble("volume") ?: 100.0
+          preDuckVolume = currentVolume
+          isDucked = true
+          mpv.setPropertyDouble("volume", (currentVolume * 0.5).coerceAtLeast(0.0))
+        }
       }
 
       AudioManager.AUDIOFOCUS_GAIN -> {
-        restoreAudioFocus()
-        restoreAudioFocus = {}
+        hasAudioFocus = true
+        if (isDucked) {
+          preDuckVolume?.let { mpv.setPropertyDouble("volume", it) }
+          preDuckVolume = null
+          isDucked = false
+        }
+        if (resumeOnFocusGain) {
+          resumeOnFocusGain = false
+          paused = false
+        }
       }
     }
   }
 
-  private fun requestAudioFocus() {
-    if (audioFocusRequest != null) return
-    val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
+  private fun requestAudioFocus(): Boolean {
+    if (hasAudioFocus) return true
+    val request = audioFocusRequest ?: AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
       .setAudioAttributes(
         AudioAttributesCompat.Builder()
           .setUsage(AudioAttributesCompat.USAGE_MEDIA)
@@ -682,23 +777,64 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       )
       .setOnAudioFocusChangeListener(audioFocusChangeListener)
       .build()
-    if (AudioManagerCompat.requestAudioFocus(audioManager, request) != AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
-      audioFocusRequest = request
-    } else {
-      Log.d(TAG, "didn't get audio focus")
+      .also { audioFocusRequest = it }
+
+    return when (AudioManagerCompat.requestAudioFocus(audioManager, request)) {
+      AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+        hasAudioFocus = true
+        true
+      }
+
+      AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+        hasAudioFocus = false
+        resumeOnFocusGain = true
+        paused = true
+        Log.d(TAG, "Audio focus request delayed")
+        false
+      }
+
+      else -> {
+        hasAudioFocus = false
+        resumeOnFocusGain = false
+        paused = true
+        Log.d(TAG, "Audio focus request failed")
+        false
+      }
     }
   }
 
   private fun abandonAudioFocus() {
-    audioFocusRequest?.let { AudioManagerCompat.abandonAudioFocusRequest(audioManager, it) }
+    audioFocusRequest?.let {
+      runCatching { AudioManagerCompat.abandonAudioFocusRequest(audioManager, it) }
+    }
     audioFocusRequest = null
+    hasAudioFocus = false
+    resumeOnFocusGain = false
+    if (isDucked) {
+      preDuckVolume?.let { volume ->
+        if (::mpv.isInitialized && mpv.isInitialized) {
+          runCatching { mpv.setPropertyDouble("volume", volume) }
+        }
+      }
+      preDuckVolume = null
+      isDucked = false
+    }
+  }
+
+  private fun setPausedWithFocus(pause: Boolean) {
+    if (pause) {
+      resumeOnFocusGain = false
+      paused = true
+    } else if (requestAudioFocus()) {
+      paused = false
+    }
   }
 
   private fun runGesture(gesture: SingleActionGesture, direction: Int, key: CustomKeyCodes) {
     when (gesture) {
       SingleActionGesture.None -> {}
       SingleActionGesture.Seek -> if (direction != 0) seekBy(direction)
-      SingleActionGesture.PlayPause -> paused = !paused
+      SingleActionGesture.PlayPause -> setPausedWithFocus(!paused)
       SingleActionGesture.Custom -> mpv.command("keypress", key.keyCode)
     }
   }
@@ -706,7 +842,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   // play and pause are separate session calls, so PlayPause sets instead of toggling
   private fun playOrPause(pause: Boolean) {
     val gesture = gesturePreferences.mediaPlayGesture.get()
-    if (gesture == SingleActionGesture.PlayPause) paused = pause else runGesture(gesture, 0, CustomKeyCodes.MediaPlay)
+    if (gesture == SingleActionGesture.PlayPause) setPausedWithFocus(pause) else runGesture(gesture, 0, CustomKeyCodes.MediaPlay)
   }
 
   private fun setupMediaSession() {

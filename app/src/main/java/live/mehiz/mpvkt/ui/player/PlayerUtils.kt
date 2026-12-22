@@ -14,10 +14,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.Json
 
 internal fun Uri.openContentFd(context: Context): String? =
-  context.contentResolver.openFileDescriptor(this, "r")?.detachFd()?.let {
-    Utils.findRealPath(it)?.also { _ ->
-      ParcelFileDescriptor.adoptFd(it).close()
-    } ?: "fd://$it"
+  try {
+    context.contentResolver.openFileDescriptor(this, "r")?.detachFd()?.let { fd ->
+      Utils.findRealPath(fd)?.also {
+        runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+      } ?: "fd://$fd"
+    }
+  } catch (e: Exception) {
+    Log.w(TAG, "Failed to open content descriptor for $this: ${e.message}")
+    null
   }
 
 internal fun Uri.resolveUri(context: Context): String? {

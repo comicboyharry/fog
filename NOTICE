@@ -8,9 +8,14 @@ This product includes software derived from:
   Licensed under the Apache License, Version 2.0.
 - io.github.abdallahmehiz:mpv-android-lib (https://github.com/abdallahmehiz/mpv-android)
   Licensed under the MIT License.
+- mpv-android/mpv-android (https://github.com/mpv-android/mpv-android)
+  Licensed under the MIT License.
 - io.github.marlboro-advance:mediainfo-android (https://github.com/marlboro-advance/mediainfoAndroid)
   Licensed under the BSD 2-Clause License.
 
-Metadata parsing and formatting patterns adapted from:
+Metadata parsing, caching, MediaInfo, PiP, and secondary subtitle patterns adapted from:
 - marlboro-advance/mpvEx (https://github.com/marlboro-advance/mpvEx)
   Licensed under the Apache License, Version 2.0.
+
+Slider throttling, property deduplication, and async JNI pipeline patterns are clean-room
+implementations licensed under the Apache License, Version 2.0 (zero AGPL code copied).

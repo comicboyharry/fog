@@ -11,7 +11,15 @@ const val TONE_MAPPING_PARAM_MAX = 4f
 const val HDR_CONTRAST_RECOVERY_MIN = 0f
 const val HDR_CONTRAST_RECOVERY_MAX = 2f
 
-val HDR_PEAK_PRESETS = listOf(0, 200, 400, 600, 1000, 1500, 2000)
+val HDR_PEAK_PRESETS = listOf(0, 200, 400, 600, 1000, 1200, 1500, 2000)
+
+fun hdrPeakPresetLabel(nits: Int): String = when (nits) {
+  0 -> "Auto"
+  1500 -> "1500 Peak"
+  1200 -> "1200 HBM"
+  600 -> "600 Typ"
+  else -> nits.toString()
+}
 
 enum class ToneMappingAlgorithm(val mpvValue: String, val label: String, val description: String) {
   Auto(
@@ -82,7 +90,7 @@ enum class VideoPreset(
   ),
   CinemaHdr(
     title = "Cinema HDR",
-    targetPeak = 1000,
+    targetPeak = 1500,
     toneMapping = ToneMappingAlgorithm.BT2446A,
     toneMappingParam = 0.0f,
     contrastRecovery = 0.3f,

@@ -37,12 +37,12 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
   /**
    * Returns the video aspect ratio. Rotation is taken into account.
    */
-  fun getVideoOutAspect(): Double? {
-    return mpv.getPropertyDouble("video-params/aspect")?.let {
-      if (it < 0.001) return 0.0
+  fun getVideoOutAspect(): Double? = runCatching {
+    mpv.getPropertyDouble("video-params/aspect")?.let {
+      if (it < 0.001) return@let 0.0
       if ((mpv.getPropertyInt("video-params/rotate") ?: 0) % 180 == 90) 1.0 / it else it
     }
-  }
+  }.getOrNull()
 
   @Suppress("ReturnCount")
   fun onKey(event: KeyEvent): Boolean {
@@ -79,7 +79,7 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
 
     val action = if (event.action == KeyEvent.ACTION_DOWN) "keydown" else "keyup"
     mod.add(mapped)
-    mpv.command(action, mod.joinToString("+"))
+    service.playerManager.asyncWriter.submitCommand(action, mod.joinToString("+"))
 
     return true
   }

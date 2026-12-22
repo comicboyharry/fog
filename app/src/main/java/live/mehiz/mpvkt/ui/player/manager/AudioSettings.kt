@@ -42,7 +42,8 @@ class AudioSettings(
   private val _streamVolume = MutableStateFlow(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
   val streamVolume = _streamVolume.asStateFlow()
   val mpvVolume: StateFlow<Int> = mpv.propFlow("volume", 100)
-  private val boostCap: Int get() = (mpv.getPropertyInt("volume-max") ?: (preferences.volumeBoostCap.get() + 100)) - 100
+  private val maxMpvVolume: StateFlow<Int> = mpv.propFlow("volume-max", preferences.volumeBoostCap.get() + 100)
+  private val boostCap: Int get() = (maxMpvVolume.value - 100).coerceAtLeast(0)
 
   fun changeVolumeBy(change: Int) {
     if (boostCap > 0 && streamVolume.value == maxVolume) {

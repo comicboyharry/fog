@@ -121,26 +121,32 @@ class SubtitleSettings(
   }
 
   fun resetColor(type: SubColorType) {
-    asyncWriter.setString(type.property, type.preference(preferences).deleteAndGet().toColorHexString())
+    asyncWriter.runOffMain {
+      asyncWriter.setString(type.property, type.preference(preferences).deleteAndGet().toColorHexString())
+    }
   }
 
   fun resetTypography() {
-    asyncWriter.setBoolean("sub-bold", preferences.bold.deleteAndGet())
-    asyncWriter.setBoolean("sub-italic", preferences.italic.deleteAndGet())
-    asyncWriter.setBoolean("sub-ass-justify", preferences.overrideAssSubs.deleteAndGet())
-    asyncWriter.setString("sub-justify", preferences.justification.deleteAndGet().value)
-    asyncWriter.setString("sub-font", preferences.font.deleteAndGet())
-    asyncWriter.setInt("sub-font-size", preferences.fontSize.deleteAndGet())
-    asyncWriter.setInt("sub-border-size", preferences.borderSize.deleteAndGet())
-    asyncWriter.setInt("sub-shadow-offset", preferences.shadowOffset.deleteAndGet())
-    asyncWriter.setString("sub-border-style", preferences.borderStyle.deleteAndGet().value)
+    asyncWriter.runOffMain {
+      asyncWriter.setBoolean("sub-bold", preferences.bold.deleteAndGet())
+      asyncWriter.setBoolean("sub-italic", preferences.italic.deleteAndGet())
+      asyncWriter.setBoolean("sub-ass-justify", preferences.overrideAssSubs.deleteAndGet())
+      asyncWriter.setString("sub-justify", preferences.justification.deleteAndGet().value)
+      asyncWriter.setString("sub-font", preferences.font.deleteAndGet())
+      asyncWriter.setInt("sub-font-size", preferences.fontSize.deleteAndGet())
+      asyncWriter.setInt("sub-border-size", preferences.borderSize.deleteAndGet())
+      asyncWriter.setInt("sub-shadow-offset", preferences.shadowOffset.deleteAndGet())
+      asyncWriter.setString("sub-border-style", preferences.borderStyle.deleteAndGet().value)
+    }
   }
 
   fun resetMisc() {
-    asyncWriter.setInt("sub-pos", preferences.subPos.deleteAndGet())
-    asyncWriter.setFloat("sub-scale", preferences.subScale.deleteAndGet())
-    preferences.overrideAssSubs.delete()
-    asyncWriter.setString("sub-ass-override", "scale")
+    asyncWriter.runOffMain {
+      asyncWriter.setInt("sub-pos", preferences.subPos.deleteAndGet())
+      asyncWriter.setFloat("sub-scale", preferences.subScale.deleteAndGet())
+      preferences.overrideAssSubs.delete()
+      asyncWriter.setString("sub-ass-override", "scale")
+    }
   }
 
   fun setDelay(ms: Int) {

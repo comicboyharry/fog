@@ -29,6 +29,8 @@ import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,11 +112,6 @@ class PlayerActivity : AppCompatActivity() {
     setOrientation()
     setContent {
       MpvKtTheme {
-        var showMediaInfo by remember { mutableStateOf(false) }
-        val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
-        val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
-        val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
-
         Box(modifier = Modifier.fillMaxSize()) {
           AndroidView(
             factory = { player },
@@ -122,53 +119,7 @@ class PlayerActivity : AppCompatActivity() {
               pipRect = it.boundsInWindow().toAndroidRect()
             },
           )
-          PlayerControls(
-            viewModel = viewModel,
-            onBackPress = ::finish,
-            onOpenHdrCalibration = {
-              viewModel.sheetShown.update { Sheets.None }
-              viewModel.hideControls()
-              viewModel.panelShown.update { Panels.HdrCalibration }
-            },
-            onOpenMediaInfo = {
-              viewModel.sheetShown.update { Sheets.None }
-              viewModel.hideControls()
-              showMediaInfo = true
-            },
-            onFrameStep = service.playerManager.playback::frameStep,
-            onFrameBackStep = service.playerManager.playback::frameBackStep,
-            onToggleAbLoop = service.playerManager.playback::cycleAbLoop,
-            isHdrPassthroughActive = hdrPassthrough && isHdrContent,
-            abLoopLabel = abLoopLabel,
-          )
-          if (showMediaInfo) {
-            val positionSec by service.playerManager.playback.position.collectAsState()
-            val videoTracks by service.playerManager.tracks.video.collectAsState()
-            val audioTracks by service.playerManager.tracks.audio.collectAsState()
-            val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
-            val activeUri = remember(intent, service.fileName) {
-              intent.data
-                ?: intent.getStringExtra("uri")?.toUri()
-                ?: service.mpv.getPropertyString("path")?.toUri()
-            }
-            val liveSnapshot = remember(videoTracks, audioTracks, subtitleTracks) {
-              captureLiveMediaSnapshot(
-                mpv = service.mpv,
-                videoTracks = videoTracks,
-                audioTracks = audioTracks,
-                subtitleTracks = subtitleTracks,
-              )
-            }
-            if (activeUri != null) {
-              MediaInfoSheet(
-                uri = activeUri,
-                fallbackTitle = service.fileName,
-                playedPositionMs = positionSec * 1000L,
-                liveSnapshot = liveSnapshot,
-                onDismissRequest = { showMediaInfo = false },
-              )
-            }
-          }
+          PlayerOverlay(service = service)
         }
       }
     }
@@ -204,6 +155,77 @@ class PlayerActivity : AppCompatActivity() {
       service.exitBackground()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isPipSupported) {
         setPictureInPictureParams(createPipParams())
+      }
+    }
+  }
+
+  @Composable
+  private fun PlayerOverlay(service: MediaPlaybackService) {
+    var showMediaInfo by remember { mutableStateOf(false) }
+    val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
+    val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
+    val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      LaunchedEffect(hdrPassthrough, isHdrContent) {
+        val desiredMode = if (hdrPassthrough && isHdrContent) {
+          ActivityInfo.COLOR_MODE_HDR
+        } else {
+          ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        }
+        runCatching {
+          window.colorMode = desiredMode
+        }.onFailure {
+          runCatching { window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
+        }
+      }
+    }
+
+    PlayerControls(
+      viewModel = viewModel,
+      onBackPress = ::finish,
+      onOpenHdrCalibration = {
+        viewModel.sheetShown.update { Sheets.None }
+        viewModel.hideControls()
+        viewModel.panelShown.update { Panels.HdrCalibration }
+      },
+      onOpenMediaInfo = {
+        viewModel.sheetShown.update { Sheets.None }
+        viewModel.hideControls()
+        showMediaInfo = true
+      },
+      onFrameStep = service.playerManager.playback::frameStep,
+      onFrameBackStep = service.playerManager.playback::frameBackStep,
+      onToggleAbLoop = service.playerManager.playback::cycleAbLoop,
+      isHdrPassthroughActive = hdrPassthrough && isHdrContent,
+      abLoopLabel = abLoopLabel,
+    )
+    if (showMediaInfo) {
+      val positionSec by service.playerManager.playback.position.collectAsState()
+      val videoTracks by service.playerManager.tracks.video.collectAsState()
+      val audioTracks by service.playerManager.tracks.audio.collectAsState()
+      val subtitleTracks by service.playerManager.tracks.subtitles.collectAsState()
+      val activeUri = remember(intent, service.fileName) {
+        intent.data
+          ?: intent.getStringExtra("uri")?.toUri()
+          ?: service.mpv.getPropertyString("path")?.toUri()
+      }
+      val liveSnapshot = remember(videoTracks, audioTracks, subtitleTracks) {
+        captureLiveMediaSnapshot(
+          mpv = service.mpv,
+          videoTracks = videoTracks,
+          audioTracks = audioTracks,
+          subtitleTracks = subtitleTracks,
+        )
+      }
+      if (activeUri != null) {
+        MediaInfoSheet(
+          uri = activeUri,
+          fallbackTitle = service.fileName,
+          playedPositionMs = positionSec * 1000L,
+          liveSnapshot = liveSnapshot,
+          onDismissRequest = { showMediaInfo = false },
+        )
       }
     }
   }
@@ -309,6 +331,10 @@ class PlayerActivity : AppCompatActivity() {
 
   override fun onDestroy() {
     Log.d(TAG, "Exiting")
+    pipReceiver?.let {
+      runCatching { unregisterReceiver(it) }
+      pipReceiver = null
+    }
     if (isFinishing) service?.stopPlayback()
     unbindService(serviceConnection)
     service = null
@@ -437,20 +463,58 @@ class PlayerActivity : AppCompatActivity() {
       builder.setSeamlessResizeEnabled(playing && autoEnter)
     }
     builder.setActions(createPipActions(this, playerManager.playback.paused.value))
-    builder.setSourceRectHint(pipRect)
-    mpv.getPropertyInt("video-params/h")?.let { height ->
-      val width = height * (player.getVideoOutAspect() ?: return@let)
-      val rational = Rational(height, width.toInt()).toFloat()
-      if (rational in 0.42..2.38) builder.setAspectRatio(Rational(width.toInt(), height))
+    val videoWidth = mpv.getPropertyInt("video-out-params/dw")?.takeIf { it > 0 }
+    val videoHeight = mpv.getPropertyInt("video-out-params/dh")?.takeIf { it > 0 }
+    val pipAspect: Pair<Int, Int>? = if (videoWidth != null && videoHeight != null) {
+      val rot = mpv.getPropertyInt("video-params/rotate") ?: 0
+      if (rot % 180 == 90) videoHeight to videoWidth else videoWidth to videoHeight
+    } else {
+      mpv.getPropertyInt("video-params/h")?.takeIf { it > 0 }?.let { height ->
+        val aspect = player.getVideoOutAspect() ?: return@let null
+        if (aspect <= 0.0) return@let null
+        (height * aspect).toInt().takeIf { it > 0 }?.let { it to height }
+      }
     }
+    var sourceHint = pipRect
+    if (pipAspect != null) {
+      val (w, h) = pipAspect
+      val ratio = Rational(w, h)
+      val ratioFloat = ratio.toFloat()
+      if (ratioFloat in 0.42f..2.38f) {
+        builder.setAspectRatio(ratio)
+        pipRect?.let { rect ->
+          val rectW = rect.width()
+          val rectH = rect.height()
+          if (rectW > 0 && rectH > 0) {
+            val containerAspect = rectW.toFloat() / rectH.toFloat()
+            sourceHint = if (ratioFloat > containerAspect) {
+              val targetH = (rectW / ratioFloat).toInt().coerceIn(1, rectH)
+              val top = rect.top + (rectH - targetH) / 2
+              android.graphics.Rect(rect.left, top, rect.right, top + targetH)
+            } else {
+              val targetW = (rectH * ratioFloat).toInt().coerceIn(1, rectW)
+              val left = rect.left + (rectW - targetW) / 2
+              android.graphics.Rect(left, rect.top, left + targetW, rect.bottom)
+            }
+          }
+        }
+      }
+    }
+    sourceHint?.takeIf { !it.isEmpty }?.let { builder.setSourceRectHint(it) }
     return builder.build()
   }
 
   override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
     if (!isInPictureInPictureMode) {
       pipReceiver?.let {
-        unregisterReceiver(it)
+        runCatching { unregisterReceiver(it) }
         pipReceiver = null
+      }
+      if (isFinishing || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        service?.saveState()
+        if (isFinishing) {
+          service?.stopPlayback()
+        }
       }
       super.onPictureInPictureModeChanged(false, newConfig)
       return
@@ -458,6 +522,10 @@ class PlayerActivity : AppCompatActivity() {
     if (service == null) {
       super.onPictureInPictureModeChanged(true, newConfig)
       return
+    }
+    pipReceiver?.let {
+      runCatching { unregisterReceiver(it) }
+      pipReceiver = null
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       setPictureInPictureParams(createPipParams())
