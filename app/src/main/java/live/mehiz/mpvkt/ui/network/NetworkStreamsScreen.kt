@@ -44,9 +44,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import `is`.xyz.mpv.Utils.PROTOCOLS
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import live.mehiz.mpvkt.App
@@ -81,8 +86,18 @@ data object NetworkStreamsScreen : Screen {
     val json = App.graph.json
     val prefStore = remember { App.graph.context.getSharedPreferences("fog_network", Context.MODE_PRIVATE) }
 
-    var savedStreams by remember {
-      mutableStateOf(loadSavedStreams(prefStore.getString(PREF_SAVED_STREAMS, null), json))
+    var savedStreams by remember { mutableStateOf<List<SavedNetworkStream>>(emptyList()) }
+    var streamsLoaded by remember { mutableStateOf(false) }
+    val ioScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+      val loaded = withContext(Dispatchers.IO) {
+        loadSavedStreams(prefStore.getString(PREF_SAVED_STREAMS, null), json)
+      }
+      if (!streamsLoaded) {
+        savedStreams = loaded
+        streamsLoaded = true
+      }
     }
     var selectedProtocol by remember { mutableStateOf(StreamProtocol.Direct) }
     var titleInput by remember { mutableStateOf("") }
@@ -97,8 +112,11 @@ data object NetworkStreamsScreen : Screen {
 
     fun persistStreams(next: List<SavedNetworkStream>) {
       savedStreams = next
-      val encoded = runCatching { json.encodeToString(next) }.getOrDefault("[]")
-      prefStore.edit().putString(PREF_SAVED_STREAMS, encoded).apply()
+      streamsLoaded = true
+      ioScope.launch(Dispatchers.IO) {
+        val encoded = runCatching { json.encodeToString(next) }.getOrDefault("[]")
+        prefStore.edit().putString(PREF_SAVED_STREAMS, encoded).apply()
+      }
     }
 
     Scaffold(
@@ -141,6 +159,7 @@ data object NetworkStreamsScreen : Screen {
                   }
                 },
                 label = { Text(proto.label) },
+                modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
               )
             }
           }
@@ -332,11 +351,13 @@ data object NetworkStreamsScreen : Screen {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("stream_url", stream.url))
                   },
+                  modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
                 ) {
                   Icon(Icons.Default.ContentCopy, contentDescription = null)
                 }
                 IconButton(
                   onClick = { persistStreams(savedStreams.filterNot { it.id == stream.id }) },
+                  modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
                 ) {
                   Icon(Icons.Default.Delete, contentDescription = null)
                 }

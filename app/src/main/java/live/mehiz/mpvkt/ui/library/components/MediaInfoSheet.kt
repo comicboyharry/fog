@@ -3,11 +3,15 @@ package live.mehiz.mpvkt.ui.library.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +19,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -56,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -68,6 +77,7 @@ import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogRadii
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -93,6 +103,7 @@ fun MediaInfoSheet(
   fallbackTitle: String = "",
   playedPositionMs: Long = 0L,
   liveSnapshot: LiveMediaSnapshot? = null,
+  useAdaptivePlayerChrome: Boolean = false,
 ) {
   val context = LocalContext.current
   // Key only by uri so live playback position updates never reset the sheet to a loading spinner.
@@ -118,7 +129,10 @@ fun MediaInfoSheet(
       video = video,
       onDismissRequest = onDismissRequest,
       modifier = modifier,
+      useAdaptivePlayerChrome = useAdaptivePlayerChrome,
     )
+  } else if (rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome)) {
+    AdaptiveMediaInfoLoading(onDismissRequest = onDismissRequest, modifier = modifier)
   } else {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(
@@ -149,6 +163,115 @@ fun MediaInfoSheet(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome: Boolean): Boolean {
+  val configuration = LocalConfiguration.current
+  val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val activity = LocalActivity.current
+  val isInPlayer = activity?.javaClass?.simpleName == "PlayerActivity"
+  return useAdaptivePlayerChrome || isLandscape || isInPlayer
+}
+
+@Composable
+private fun AdaptiveMediaInfoLoading(
+  onDismissRequest: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val configuration = LocalConfiguration.current
+  val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  BackHandler(onBack = onDismissRequest)
+  Box(modifier = modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismissRequest,
+        ),
+    )
+    Surface(
+      modifier = if (isLandscape) {
+        Modifier
+          .align(Alignment.CenterEnd)
+          .width((configuration.screenWidthDp.dp * 0.36f).coerceIn(280.dp, 400.dp))
+          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+      } else {
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+      },
+      shape = if (isLandscape) {
+        RoundedCornerShape(topStart = FogRadii.Sheet, bottomStart = FogRadii.Sheet)
+      } else {
+        FogShapes.SheetTop
+      },
+      color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
+      contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+      ) {
+        CircularProgressIndicator(modifier = Modifier.size(FogDimensions.IconDefault))
+        Text(
+          text = stringResource(R.string.media_info_title),
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdaptiveMediaInfoContainer(
+  onDismissRequest: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val configuration = LocalConfiguration.current
+  val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+  BackHandler(onBack = onDismissRequest)
+  Box(modifier = modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismissRequest,
+        ),
+    )
+    Surface(
+      modifier = if (isLandscape) {
+        Modifier
+          .align(Alignment.CenterEnd)
+          .width((configuration.screenWidthDp.dp * 0.36f).coerceIn(280.dp, 400.dp))
+          .fillMaxHeight()
+          .padding(vertical = FogSpacing.Small)
+      } else {
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .heightIn(max = configuration.screenHeightDp.dp * 0.38f)
+      },
+      shape = if (isLandscape) {
+        RoundedCornerShape(topStart = FogRadii.Sheet, bottomStart = FogRadii.Sheet)
+      } else {
+        FogShapes.SheetTop
+      },
+      color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = FogAlpha.PanelDefault),
+      contentColor = MaterialTheme.colorScheme.onSurface,
+      content = content,
+    )
   }
 }
 
@@ -220,6 +343,7 @@ fun MediaInfoSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
   onPlayClick: (() -> Unit)? = null,
+  useAdaptivePlayerChrome: Boolean = false,
 ) {
   val context = LocalContext.current
   val motionScheme = MaterialTheme.motionScheme
@@ -265,14 +389,8 @@ fun MediaInfoSheet(
     }
   }
 
-  ModalBottomSheet(
-    onDismissRequest = onDismissRequest,
-    sheetState = sheetState,
-    shape = FogShapes.SheetTop,
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    scrimColor = FogColors.SheetBackdrop,
-    modifier = modifier,
-  ) {
+  val isAdaptive = rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome)
+  val sheetContent: @Composable () -> Unit = {
     Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -296,6 +414,11 @@ fun MediaInfoSheet(
           .fillMaxWidth()
           .aspectRatio(16f / 9f)
           .clip(FogShapes.Thumbnail),
+        badges = enrichedVideo.badges,
+        width = enrichedVideo.width,
+        height = enrichedVideo.height,
+        videoCodec = enrichedVideo.videoCodec,
+        hdrFormat = enrichedVideo.hdrFormat,
       )
 
       // Title + Badges
@@ -534,6 +657,23 @@ fun MediaInfoSheet(
       }
     }
   }
+
+  if (isAdaptive) {
+    AdaptiveMediaInfoContainer(onDismissRequest = onDismissRequest, modifier = modifier) {
+      sheetContent()
+    }
+  } else {
+    ModalBottomSheet(
+      onDismissRequest = onDismissRequest,
+      sheetState = sheetState,
+      shape = FogShapes.SheetTop,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      scrimColor = FogColors.SheetBackdrop,
+      modifier = modifier,
+    ) {
+      sheetContent()
+    }
+  }
 }
 
 @Composable
@@ -576,7 +716,7 @@ private fun MetadataSectionCard(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = FogSpacing.Small),
+            .padding(vertical = FogSpacing.XSmall),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
