@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -120,7 +119,7 @@ internal fun AdaptiveDelayPanelContainer(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .padding(horizontal = FogDimensions.CurvedEdgeSafety),
         ) {
           Box(
@@ -197,7 +196,7 @@ fun AudioDelayCardTitle(onClose: () -> Unit, modifier: Modifier = Modifier) {
     ) {
       Icon(
         Icons.Default.Close,
-        contentDescription = null,
+        contentDescription = stringResource(R.string.generic_cancel),
         modifier = Modifier.size(FogDimensions.IconMedium),
       )
     }

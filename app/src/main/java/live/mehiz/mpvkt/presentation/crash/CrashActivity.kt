@@ -41,7 +41,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,13 +78,14 @@ import java.io.InputStreamReader
 class CrashActivity : ComponentActivity() {
 
   private val clipboardManager by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
-  private lateinit var logcat: String
+  private var logcat by mutableStateOf("")
   private val appearancePreferences = App.graph.appearancePreferences
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     lifecycle.coroutineScope.launch {
-      logcat = collectLogcat()
+      val collected = withContext(Dispatchers.IO) { collectLogcat() }
+      logcat = collected
     }
     setContent {
       val dark by appearancePreferences.darkMode.collectAsState()
@@ -130,18 +133,18 @@ class CrashActivity : ComponentActivity() {
       appendLine(logcat)
     }.toString()
 
-    fun collectLogcat(): String {
-      val process = Runtime.getRuntime()
-      val reader = BufferedReader(InputStreamReader(process.exec("logcat -d").inputStream))
+    fun collectLogcat(): String = runCatching {
+      val process = Runtime.getRuntime().exec("logcat -d")
       val logcat = StringBuilder()
-      // reader.lines() looks much nicer so why not use it on devices that support it?
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        reader.lines().forEach(logcat::appendLine)
-      } else {
-        reader.readLines().forEach(logcat::appendLine)
+      BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          reader.lines().forEach(logcat::appendLine)
+        } else {
+          reader.readLines().forEach(logcat::appendLine)
+        }
       }
-      return logcat.toString()
-    }
+      logcat.toString()
+    }.getOrDefault("")
 
     fun collectDeviceInfo(): String = """
       App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})
@@ -198,7 +201,10 @@ class CrashActivity : ComponentActivity() {
                 )
               },
             ) {
-              Icon(Icons.Default.ContentCopy, null)
+              Icon(
+                Icons.Default.ContentCopy,
+                contentDescription = stringResource(android.R.string.copy),
+              )
             }
           }
           OutlinedButton(
@@ -220,7 +226,7 @@ class CrashActivity : ComponentActivity() {
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.medium),
       ) {
-        Spacer(Modifier.height(paddingValues.calculateTopPadding()))
+        Spacer(Modifier.height(MaterialTheme.spacing.small))
         Icon(
           Icons.Outlined.BugReport,
           null,

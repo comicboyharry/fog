@@ -104,7 +104,7 @@ object SubtitlesPreferencesScreen : Screen {
             iconButtonIcon = {
               Icon(
                 Icons.Default.Clear,
-                contentDescription = stringResource(R.string.generic_reset),
+                contentDescription = stringResource(R.string.generic_clear),
               )
             },
             onIconButtonClick = { preferences.fontsFolder.delete() },

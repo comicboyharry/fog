@@ -15,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -165,22 +168,30 @@ object PlayerPreferencesScreen : Screen {
             title = { Text(stringResource(R.string.pref_player_gestures_volume)) },
           )
           val holdForMultipleSpeed by preferences.holdForMultipleSpeed.collectAsState()
+          var holdForMultipleSpeedPreview by remember(holdForMultipleSpeed) {
+            mutableFloatStateOf(holdForMultipleSpeed)
+          }
           SliderPreference(
             value = holdForMultipleSpeed,
-            onValueChange = { preferences.holdForMultipleSpeed.set(it.toFixed(2)) },
+            onValueChange = {
+              val committed = it.toFixed(2)
+              holdForMultipleSpeedPreview = committed
+              preferences.holdForMultipleSpeed.set(committed)
+            },
             title = { Text(stringResource(R.string.pref_player_gestures_hold_for_multiple_speed)) },
             valueRange = 0f..6f,
             summary = {
+              val previewSpeed = holdForMultipleSpeedPreview.toFixed(2)
               Text(
-                if (holdForMultipleSpeed == 0F) {
+                if (previewSpeed == 0F) {
                   stringResource(R.string.generic_disabled)
                 } else {
-                  "%.2fx".format(holdForMultipleSpeed)
+                  "%.2fx".format(previewSpeed)
                 },
               )
             },
-            onSliderValueChange = { preferences.holdForMultipleSpeed.set(it.toFixed(2)) },
-            sliderValue = holdForMultipleSpeed,
+            onSliderValueChange = { holdForMultipleSpeedPreview = it },
+            sliderValue = holdForMultipleSpeedPreview,
           )
           PreferenceCategory(
             title = { Text(stringResource(R.string.pref_player_controls)) },
@@ -250,21 +261,27 @@ object PlayerPreferencesScreen : Screen {
             summary = { Text(text = "$playerTimeToDisappear ms") },
           )
           val panelTransparency by preferences.panelTransparency.collectAsState()
+          var panelTransparencyPreview by remember(panelTransparency) {
+            mutableFloatStateOf(panelTransparency)
+          }
           SliderPreference(
             value = panelTransparency,
-            onValueChange = { preferences.panelTransparency.set(it) },
+            onValueChange = {
+              panelTransparencyPreview = it
+              preferences.panelTransparency.set(it)
+            },
             title = { Text(stringResource(R.string.pref_player_display_panel_opacity)) },
             valueRange = 0f..1f,
             summary = {
               Text(
                 text = stringResource(
                   id = R.string.pref_player_display_panel_transparency_summary,
-                  panelTransparency.times(100).toInt(),
+                  panelTransparencyPreview.times(100).toInt(),
                 ),
               )
             },
-            onSliderValueChange = { preferences.panelTransparency.set(it) },
-            sliderValue = panelTransparency,
+            onSliderValueChange = { panelTransparencyPreview = it },
+            sliderValue = panelTransparencyPreview,
           )
         }
       }

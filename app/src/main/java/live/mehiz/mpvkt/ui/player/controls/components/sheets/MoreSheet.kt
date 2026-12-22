@@ -3,6 +3,7 @@ package live.mehiz.mpvkt.ui.player.controls.components.sheets
 import android.text.format.DateUtils
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -124,6 +127,8 @@ fun MoreSheet(
             text = stringResource(id = R.string.player_sheets_more_title),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
           IconToggleButton(
             checked = backgroundPlayback,
@@ -158,14 +163,14 @@ fun MoreSheet(
                 },
                 style = MaterialTheme.typography.labelLarge.tabularNums(),
               )
-              if (isSleepTimerDialogShown) {
-                TimePickerDialog(
-                  remainingTime = remainingTime,
-                  onDismissRequest = { isSleepTimerDialogShown = false },
-                  onTimeSelect = onStartTimer,
-                )
-              }
             }
+          }
+          if (isSleepTimerDialogShown) {
+            TimePickerDialog(
+              remainingTime = remainingTime,
+              onDismissRequest = { isSleepTimerDialogShown = false },
+              onTimeSelect = onStartTimer,
+            )
           }
           TextButton(onClick = onEnterFiltersPanel) {
             Row(
@@ -220,7 +225,7 @@ fun MoreSheet(
                   Icon(
                     Icons.Default.Clear,
                     contentDescription = stringResource(R.string.power_ab_loop_clear),
-                    modifier = Modifier.combinedClickable(onClick = onClearAbLoop),
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onClearAbLoop),
                   )
                 }
               } else {
@@ -304,10 +309,11 @@ fun MoreSheet(
           FilterChip(
             label = {
               Text(
-                text = stringResource(
-                  if (page == 0) R.string.player_sheets_tracks_off else R.string.player_sheets_stats_page_chip,
-                  page,
-                ),
+                text = if (page == 0) {
+                  stringResource(R.string.player_sheets_tracks_off)
+                } else {
+                  stringResource(R.string.player_sheets_stats_page_chip, page)
+                },
                 style = MaterialTheme.typography.labelLarge.tabularNums(),
               )
             },
@@ -318,7 +324,10 @@ fun MoreSheet(
       }
 
       if (customButtons.isNotEmpty()) {
-        Text(text = stringResource(id = R.string.player_sheets_custom_buttons_title))
+        Text(
+          text = stringResource(id = R.string.player_sheets_custom_buttons_title),
+          style = MaterialTheme.typography.titleSmall,
+        )
         FlowRow(
           verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
           horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),

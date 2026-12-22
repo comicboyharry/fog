@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name" translatable="false">mpvKt</string>
 
     <string name="generic_reset">Redefinir</string>
     <string name="generic_share">Compartilhar</string>
@@ -170,7 +169,7 @@
     <string name="player_sheets_speed_slider_label">Velocidade</string>
     <string name="player_sheets_speed_make_default">Definir velocidade padrão</string>
 
-    <string name="player_sheets_decoder_formatted">%s (%s)</string>
+    <string name="player_sheets_decoder_formatted">%1$s (%2$s)</string>
 
     <string name="numeric_chooser_value_too_big">Valor muito grande</string>
     <string name="numeric_chooser_value_too_small">Valor muito pequeno</string>
@@ -207,7 +206,7 @@
     <string name="value_percentage_int" translatable="false">%d%%</string>
     <string name="value_percentage_float" translatable="false">%.2f\%%</string>
 
-    <string name="github_repo_url" translatable="false">https://github.com/abdallahmehiz/mpvKt</string>
+    <string name="github_repo_url" translatable="false">https://github.com/comicboyharry/fog</string>
 
     <plurals name="plural_items">
         <item quantity="one">%1$d item</item>

@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import dev.vivvvek.seeker.Segment
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.toImmutableList
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
 import live.mehiz.mpvkt.preferences.AudioChannels
 import live.mehiz.mpvkt.ui.player.Decoder
@@ -92,7 +91,7 @@ fun PlayerSheets(
         onAddSubtitle(it)
       }
       SubtitlesSheet(
-        tracks = subtitles.toImmutableList(),
+        tracks = subtitles,
         onSelect = onSelectSubtitle,
         onAddSubtitle = { subtitlesPicker.launch(arrayOf("*/*")) },
         onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },

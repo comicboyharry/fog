@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
@@ -110,7 +111,10 @@ fun PlaybackSpeedSheet(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
         FilledTonalIconButton(onClick = onResetPresets) {
-          Icon(Icons.Default.RestartAlt, null)
+          Icon(
+            Icons.Default.RestartAlt,
+            contentDescription = stringResource(R.string.generic_reset),
+          )
         }
         LazyRow(
           modifier = Modifier.weight(1f),
@@ -122,7 +126,7 @@ fun PlaybackSpeedSheet(
             contentType = { "custom_speed_preset" },
           ) { preset ->
             InputChip(
-              selected = speed == preset,
+              selected = abs(speed - preset) < 0.01f,
               onClick = { onSpeedChange(preset) },
               label = {
                 Text(
@@ -134,17 +138,20 @@ fun PlaybackSpeedSheet(
               trailingIcon = {
                 Icon(
                   Icons.Default.Close,
-                  contentDescription = null,
+                  contentDescription = stringResource(R.string.generic_remove),
                   modifier = Modifier
                     .size(FogDimensions.IconMedium)
-                    .clickable { onRemoveSpeedPreset(preset.toFixed(2)) },
+                    .clickable(role = Role.Button) { onRemoveSpeedPreset(preset.toFixed(2)) },
                 )
               },
             )
           }
         }
         FilledTonalIconButton(onClick = { onAddSpeedPreset(speed.toFixed(2)) }) {
-          Icon(Icons.Default.Add, null)
+          Icon(
+            Icons.Default.Add,
+            contentDescription = stringResource(R.string.generic_add),
+          )
         }
       }
       ProvidePreferenceLocals {
@@ -169,7 +176,10 @@ fun PlaybackSpeedSheet(
           Text(text = stringResource(id = R.string.player_sheets_speed_make_default))
         }
         FilledIconButton(onClick = onResetDefault) {
-          Icon(imageVector = Icons.Default.RestartAlt, contentDescription = null)
+          Icon(
+            imageVector = Icons.Default.RestartAlt,
+            contentDescription = stringResource(R.string.generic_reset),
+          )
         }
       }
     }

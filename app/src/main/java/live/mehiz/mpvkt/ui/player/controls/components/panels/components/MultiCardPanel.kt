@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -83,7 +83,7 @@ fun MultiCardPanel(
   val config = LocalConfiguration.current
   val isPortrait = config.orientation == ORIENTATION_PORTRAIT
   val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-  val cardsContent = remember { movableContentOf { index: Int, cardModifier: Modifier -> cards(index, cardModifier) } }
+  val currentCards by rememberUpdatedState(cards)
   val scrimColor = if (isPortrait) {
     FogColors.PlayerSheetBackdropPortrait
   } else {
@@ -93,6 +93,15 @@ fun MultiCardPanel(
   var activeCardIndex by rememberSaveable(cardCount) { mutableIntStateOf(0) }
   val safeCardIndex = activeCardIndex.coerceIn(0, (cardCount - 1).coerceAtLeast(0))
   val saveableStateHolder = rememberSaveableStateHolder()
+  val cardMovables = remember(cardCount, saveableStateHolder) {
+    List(cardCount) { index ->
+      movableContentOf { cardModifier: Modifier ->
+        saveableStateHolder.SaveableStateProvider(key = "panel_card_$index") {
+          currentCards(index, cardModifier)
+        }
+      }
+    }
+  }
 
   Box(
     modifier = modifier
@@ -123,7 +132,7 @@ fun MultiCardPanel(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .padding(horizontal = FogDimensions.CurvedEdgeSafety),
         ) {
           // Slim drag handle indicator
@@ -222,9 +231,7 @@ fun MultiCardPanel(
             verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
           ) {
             if (cardCount > 0) {
-              saveableStateHolder.SaveableStateProvider(key = "panel_card_$safeCardIndex") {
-                cardsContent(safeCardIndex, Modifier.fillMaxWidth())
-              }
+              cardMovables[safeCardIndex](Modifier.fillMaxWidth())
             }
           }
         }
@@ -291,9 +298,7 @@ fun MultiCardPanel(
             verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
           ) {
             repeat(cardCount) { index ->
-              saveableStateHolder.SaveableStateProvider(key = "panel_card_$index") {
-                cardsContent(index, Modifier.fillMaxWidth())
-              }
+              cardMovables[index](Modifier.fillMaxWidth())
             }
           }
         }
