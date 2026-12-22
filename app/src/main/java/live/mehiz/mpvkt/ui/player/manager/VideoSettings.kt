@@ -50,8 +50,35 @@ class VideoSettings(
     isLenient = true
   }
 
-  val decoder: StateFlow<Decoder> = mpv.propFlow<String>("hwdec-current")
-    .mapState(scope, { decoderPreferences.defaultDecoder.get() }, Decoder::getDecoderFromValue)
+  val decoder: StateFlow<Decoder> = combine(
+    mpv.propFlow<String>("hwdec-current"),
+    decoderPreferences.defaultDecoder.changes(),
+    decoderPreferences.tryHWDecoding.changes(),
+  ) { current, configured, tryHw ->
+    Decoder.getActiveDecoderFromHwdecCurrent(
+      current = current.orEmpty(),
+      configured = configured,
+      tryHw = tryHw,
+    )
+  }.stateIn(
+    scope,
+    SharingStarted.Eagerly,
+    Decoder.getActiveDecoderFromHwdecCurrent(
+      current = "",
+      configured = decoderPreferences.defaultDecoder.get(),
+      tryHw = decoderPreferences.tryHWDecoding.get(),
+    ),
+  )
+  val isHwdecFallbackToSw: StateFlow<Boolean> = combine(
+    mpv.propFlow<String>("hwdec-current"),
+    decoderPreferences.tryHWDecoding.changes(),
+  ) { current, tryHw ->
+    tryHw && current == "no"
+  }.stateIn(
+    scope,
+    SharingStarted.Eagerly,
+    false,
+  )
   val isGpuNext: StateFlow<Boolean> = mpv.propFlow<String>("vo").mapState(scope, { false }) { it == "gpu-next" }
   val debanding: StateFlow<Debanding> = decoderPreferences.debanding.stateIn(scope)
   val debandSettings: Map<DebandSettings, StateFlow<Int>> =
@@ -138,7 +165,11 @@ class VideoSettings(
   }
 
   fun setDecoder(decoder: Decoder) {
-    asyncWriter.setString("hwdec", decoder.value)
+    val hwdecValue = when (decoder) {
+      Decoder.AutoCopy, Decoder.Auto -> Decoder.HW_FALLBACK_CHAIN
+      else -> decoder.value
+    }
+    asyncWriter.setString("hwdec", hwdecValue)
     asyncWriter.runOffMain {
       decoderPreferences.defaultDecoder.set(decoder)
       decoderPreferences.tryHWDecoding.set(decoder != Decoder.SW)
@@ -148,9 +179,9 @@ class VideoSettings(
   fun cycleDecoder() {
     setDecoder(
       when (decoder.value) {
-        Decoder.AutoCopy, Decoder.Auto -> Decoder.HW
-        Decoder.HW -> Decoder.HWPlus
-        Decoder.HWPlus -> Decoder.SW
+        Decoder.AutoCopy, Decoder.Auto -> Decoder.HWPlus
+        Decoder.HWPlus -> Decoder.HW
+        Decoder.HW -> Decoder.SW
         Decoder.SW -> Decoder.AutoCopy
       },
     )

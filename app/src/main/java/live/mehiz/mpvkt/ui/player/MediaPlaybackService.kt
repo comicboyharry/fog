@@ -17,6 +17,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -69,13 +70,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     private const val NOTIFICATION_ID = 69420
     private const val NOTIFICATION_CHANNEL_ID = "mpvkt_playback_channel"
 
-    private const val HWDEC_MODE_COPY = "mediacodec-copy"
     private const val HWDEC_MODE_DIRECT = "mediacodec"
+    private const val HWDEC_MODE_COPY = "mediacodec-copy"
     private const val HWDEC_MODE_SW = "no"
     private const val HWDEC_FLAG_COPY = 1 shl 0
     private const val HWDEC_FLAG_DIRECT = 1 shl 1
     private const val HWDEC_FLAG_SW = 1 shl 2
-    private const val HWDEC_FALLBACK_DEBOUNCE_MS = 1800L
+    private const val HWDEC_FALLBACK_DEBOUNCE_MS = 3000L
     private const val HWDEC_MAX_TRANSITIONS_PER_FILE = 2
 
     const val ACTION_PLAY = "live.mehiz.mpvkt.action.PLAY"
@@ -145,6 +146,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private val _isFileLoaded = MutableStateFlow(false)
   private val _surfaceAttached = MutableStateFlow(false)
   private val _hwdecCurrent = MutableStateFlow("")
+  private val _isSeeking = MutableStateFlow(false)
 
   private var paused: Boolean
     get() = if (::playerManager.isInitialized) playerManager.playback.paused.value else true
@@ -281,11 +283,17 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         scheduleHwdecFallbackCheck()
       }
       .launchIn(scope)
+    mpv.propFlow<Boolean>("seeking")
+      .onEach { seeking ->
+        _isSeeking.value = seeking == true
+        scheduleHwdecFallbackCheck()
+      }
+      .launchIn(scope)
     playerManager.playback.pausedForCache
       .onEach { scheduleHwdecFallbackCheck() }
       .launchIn(scope)
     playerManager.playback.position
-      .map { it > 0 }
+      .map { it >= 2 }
       .distinctUntilChanged()
       .onEach { scheduleHwdecFallbackCheck() }
       .launchIn(scope)
@@ -344,6 +352,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     resetHwdecFallback(fileLoadEpoch.incrementAndGet(), fileLoaded = false)
     if (restoreHwdec && ::playerManager.isInitialized) {
       playerManager.asyncWriter.setString("hwdec", userConfiguredHwdecOption)
+    }
+    if (::mpv.isInitialized && mpv.isInitialized) {
+      runCatching { mpv.setPropertyString("force-media-title", "") }
     }
     refreshDisplayFpsOverride()
     mediaThumbnail = null
@@ -427,8 +438,10 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun refreshDisplayFpsOverride() {
-    if (!::playerManager.isInitialized) return
+    if (!::playerManager.isInitialized || !::mpv.isInitialized || !mpv.isInitialized) return
     runCatching {
+      val sync = mpv.getPropertyString("video-sync").orEmpty()
+      if (!sync.startsWith("display-")) return@runCatching
       val refreshRate = ContextCompat.getDisplayOrDefault(this).mode.refreshRate
       if (refreshRate > 0f && refreshRate.isFinite() && kotlin.math.abs(refreshRate - lastDisplayRefreshRate) > 0.5f) {
         lastDisplayRefreshRate = refreshRate
@@ -486,10 +499,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       setOptionalMpvOption("gpu-context", "androidvk,android")
       setOptionalMpvOption("vulkan-queue-count", "1")
       setOptionalMpvOption("vulkan-swap-mode", "fifo")
+      setOptionalMpvOption("swapchain-depth", "3")
     } else {
       setOptionalMpvOption("gpu-api", "opengl")
       setOptionalMpvOption("gpu-context", "android")
       setOptionalMpvOption("opengl-es", "yes")
+      setOptionalMpvOption("opengl-pbo", "yes")
     }
     mpv.setOptionString("profile", "fast")
     setOptionalMpvOption("dscale", "bilinear")
@@ -507,16 +522,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     cachedHwdecOption = hwdec
     hwdecFallbackEchoes = emptySet()
     mpv.setOptionString("hwdec", hwdec)
-    setOptionalMpvOption("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+    setOptionalMpvOption("hwdec-codecs", "all")
 
-    runCatching {
-      val refreshRate = ContextCompat.getDisplayOrDefault(this).mode.refreshRate
-      if (refreshRate > 0f && refreshRate.isFinite()) {
-        lastDisplayRefreshRate = refreshRate
-        setOptionalMpvOption("display-fps-override", refreshRate.toString())
-      }
-    }
-    setOptionalMpvOption("video-sync", "display-resample")
+    // Audio-clocked sync avoids display-resample jitter on 120Hz panels when Surface.setFrameRate() handles pulldown.
+    setOptionalMpvOption("video-sync", "audio")
+    setOptionalMpvOption("framedrop", "vo")
+    setOptionalMpvOption("vd-lavc-threads", "0")
     setOptionalMpvOption("flatten-editions", "yes")
     setOptionalMpvOption("save-position-on-quit", "no")
     val preciseSeeking = playerPreferences.preciseSeeking.get()
@@ -536,6 +547,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
 
     // Limit demuxer cache since the defaults are too high for mobile devices
     val cacheMegs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
+    setOptionalMpvOption("cache", "yes")
+    setOptionalMpvOption("demuxer-readahead-secs", "20")
     mpv.setOptionString("demuxer-max-bytes", "${cacheMegs * 1024 * 1024}")
     mpv.setOptionString("demuxer-max-back-bytes", "${cacheMegs * 1024 * 1024}")
 
@@ -550,7 +563,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     }
 
     mpv.setOptionString("speed", playerPreferences.defaultSpeed.get().toString())
-    // workaround for <https://github.com/mpv-player/mpv/issues/14651>
+    // Keep CPU film-grain synthesis as crash workaround for <https://github.com/mpv-player/mpv/issues/14651> on Mali-G615
     mpv.setOptionString("vd-lavc-film-grain", "cpu")
 
     setupHdrOptions()
@@ -772,18 +785,57 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     else -> intent.getStringExtra("uri")
   }
 
+  private fun String?.isUsableTitle(): Boolean = !isNullOrBlank() && !trim().isDigitsOnly()
+
+  @Suppress("DEPRECATION")
   private fun getFileName(intent: Intent): String {
     val uri = if (intent.type == "text/plain") {
-      intent.getStringExtra(Intent.EXTRA_TEXT)!!.toUri()
+      intent.getStringExtra(Intent.EXTRA_TEXT)?.toUri()
     } else {
-      (intent.data ?: intent.getParcelableExtra(Intent.EXTRA_STREAM))
+      intent.data ?: intent.getParcelableExtra(Intent.EXTRA_STREAM)
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && uri != null) {
-      contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) return cursor.getString(0)
+    if (uri != null && uri.scheme == "content") {
+      runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val col = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val displayName = when {
+              col >= 0 -> cursor.getString(col)
+              cursor.columnCount > 0 -> cursor.getString(0)
+              else -> null
+            }
+            if (displayName != null && displayName.isUsableTitle()) return displayName
+          }
+        }
+      }
+      runCatching {
+        val projection = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.Video.Media.TITLE)
+        contentResolver.query(uri, projection, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+            val dataName = if (dataIdx >= 0) cursor.getString(dataIdx)?.substringAfterLast('/') else null
+            if (dataName != null && dataName.isUsableTitle()) return dataName
+            val titleIdx = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
+            val title = if (titleIdx >= 0) cursor.getString(titleIdx) else null
+            if (title != null && title.isUsableTitle()) return title
+          }
+        }
       }
     }
-    return uri?.lastPathSegment?.substringAfterLast("/") ?: uri?.path ?: ""
+    if (::mpv.isInitialized && mpv.isInitialized) {
+      runCatching {
+        val path = mpv.getPropertyString("path")
+        if (!path.isNullOrBlank() &&
+          !path.startsWith("fd://") &&
+          !path.startsWith("fdclose://") &&
+          !path.startsWith("content://")
+        ) {
+          val pathName = path.substringBefore('?').substringAfterLast('/')
+          if (pathName.isUsableTitle()) return pathName
+        }
+      }
+    }
+    return uri?.lastPathSegment?.substringAfterLast("/") ?: uri?.path?.substringAfterLast("/") ?: ""
   }
 
   private fun onFileLoaded() {
@@ -791,10 +843,19 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     resetHwdecFallback(loadEpoch, fileLoaded = true)
     if (::playerManager.isInitialized) playerManager.asyncWriter.resetDeduplication()
     val intent = playIntent ?: return
+    val extraTitle = intent.extras?.getString("title")?.takeIf { it.isUsableTitle() }
     fileName = getFileName(intent)
     setIntentExtras(intent.extras)
-    val title = mpv.getPropertyString("media-title")
-    if (title.isNullOrBlank() || title.isDigitsOnly()) mpv.setPropertyString("media-title", fileName)
+    val mpvTitle = mpv.getPropertyString("media-title")
+    val rawLastSegment = intent.data?.lastPathSegment
+    val isRawContentId = !rawLastSegment.isNullOrBlank() &&
+      mpvTitle == rawLastSegment &&
+      fileName != rawLastSegment
+    if (extraTitle == null && fileName.isUsableTitle() && (!mpvTitle.isUsableTitle() || isRawContentId)) {
+      mpv.setPropertyString("force-media-title", fileName)
+    } else if (extraTitle == null && !mpvTitle.isUsableTitle() && fileName.isNotBlank()) {
+      mpv.setPropertyString("force-media-title", fileName)
+    }
     val name = fileName
     ioScope.launch { loadVideoPlaybackState(name, loadEpoch) }
     scheduleHwdecFallbackCheck()
@@ -803,8 +864,8 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private fun resolveRequestedHwdecMode(raw: String?): String {
     val primary = raw?.substringBefore(',')?.trim().orEmpty()
     return when (primary) {
-      HWDEC_MODE_COPY, "auto-copy", "auto" -> HWDEC_MODE_COPY
-      HWDEC_MODE_DIRECT -> HWDEC_MODE_DIRECT
+      HWDEC_MODE_DIRECT, "auto", "auto-copy" -> HWDEC_MODE_DIRECT
+      HWDEC_MODE_COPY -> HWDEC_MODE_COPY
       else -> HWDEC_MODE_SW
     }
   }
@@ -817,13 +878,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun nextHwdecFallbackMode(currentMode: String): String? = when (currentMode) {
-    HWDEC_MODE_COPY -> {
-      if ((hwdecAttemptedMask and HWDEC_FLAG_DIRECT) == 0) HWDEC_MODE_DIRECT
+    HWDEC_MODE_DIRECT -> {
+      if ((hwdecAttemptedMask and HWDEC_FLAG_COPY) == 0) HWDEC_MODE_COPY
       else if ((hwdecAttemptedMask and HWDEC_FLAG_SW) == 0) HWDEC_MODE_SW
       else null
     }
 
-    HWDEC_MODE_DIRECT -> {
+    HWDEC_MODE_COPY -> {
       if ((hwdecAttemptedMask and HWDEC_FLAG_SW) == 0) HWDEC_MODE_SW
       else null
     }
@@ -846,14 +907,20 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     val epoch = fileLoadEpoch.get()
     val currentMode = hwdecActiveMode ?: resolveRequestedHwdecMode(userConfiguredHwdecOption)
     val hwdecCurrent = _hwdecCurrent.value
-    val isHwMode = currentMode == HWDEC_MODE_COPY || currentMode == HWDEC_MODE_DIRECT
+    val isHwMode = currentMode == HWDEC_MODE_DIRECT || currentMode == HWDEC_MODE_COPY
     val pausedForCache = ::playerManager.isInitialized && playerManager.playback.pausedForCache.value
     val position = if (::playerManager.isInitialized) playerManager.playback.position.value else 0
-    val isHwFailed = hwdecCurrent == HWDEC_MODE_SW || (hwdecCurrent.isEmpty() && position > 0)
+    val isChain = cachedHwdecOption == Decoder.HW_FALLBACK_CHAIN
+    val isHwFailed = if (isChain) {
+      hwdecCurrent == HWDEC_MODE_SW
+    } else {
+      hwdecCurrent == HWDEC_MODE_SW || (hwdecCurrent.isEmpty() && !_isSeeking.value && position >= 2)
+    }
     val shouldCheck = _isFileLoaded.value &&
       _surfaceAttached.value &&
       !paused &&
       !pausedForCache &&
+      !_isSeeking.value &&
       isHwMode &&
       isHwFailed &&
       hwdecTransitionsForEpoch < HWDEC_MAX_TRANSITIONS_PER_FILE
@@ -870,14 +937,19 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       if (epoch != fileLoadEpoch.get() || epoch != hwdecAttemptEpoch) return@launch
       val latestPausedForCache = ::playerManager.isInitialized && playerManager.playback.pausedForCache.value
       val latestPosition = if (::playerManager.isInitialized) playerManager.playback.position.value else 0
-      if (!_isFileLoaded.value || !_surfaceAttached.value || paused || latestPausedForCache) return@launch
+      if (!_isFileLoaded.value || !_surfaceAttached.value || paused || latestPausedForCache || _isSeeking.value) return@launch
       val latestCurrent = _hwdecCurrent.value
-      val latestHwFailed = latestCurrent == HWDEC_MODE_SW || (latestCurrent.isEmpty() && latestPosition > 0)
+      val latestIsChain = cachedHwdecOption == Decoder.HW_FALLBACK_CHAIN
+      val latestHwFailed = if (latestIsChain) {
+        latestCurrent == HWDEC_MODE_SW
+      } else {
+        latestCurrent == HWDEC_MODE_SW || (latestCurrent.isEmpty() && !_isSeeking.value && latestPosition >= 2)
+      }
       if (!latestHwFailed) return@launch
       if (hwdecTransitionsForEpoch >= HWDEC_MAX_TRANSITIONS_PER_FILE) return@launch
 
       val fromMode = hwdecActiveMode ?: return@launch
-      if (fromMode != HWDEC_MODE_COPY && fromMode != HWDEC_MODE_DIRECT) return@launch
+      if (fromMode != HWDEC_MODE_DIRECT && fromMode != HWDEC_MODE_COPY) return@launch
       val nextMode = nextHwdecFallbackMode(fromMode) ?: return@launch
 
       hwdecAttemptedMask = hwdecAttemptedMask or hwdecFlag(fromMode) or hwdecFlag(nextMode)
@@ -899,7 +971,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   private fun setIntentExtras(extras: android.os.Bundle?) {
     if (extras == null) return
 
-    extras.getString("title")?.let { mpv.setPropertyString("force-media-title", it) }
+    extras.getString("title")?.takeIf { it.isUsableTitle() }?.let { mpv.setPropertyString("force-media-title", it) }
     mpv.setPropertyInt("time-pos", extras.getInt("position", 0) / 1000)
 
     if (extras.containsKey("subs")) {

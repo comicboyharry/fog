@@ -26,9 +26,15 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
   val mpv
     get() = service.mpv
 
+  private var lastSurfaceWidth = -1
+  private var lastSurfaceHeight = -1
+  private var lastAppliedFrameRate = -1f
+
   fun applyDisplayFrameRate(targetFps: Float) {
     val activeSurface = holder.surface ?: return
-    if (!activeSurface.isValid || !targetFps.isFinite() || targetFps < 0f) return
+    if (!activeSurface.isValid || !targetFps.isFinite() || targetFps <= 0f) return
+    if (kotlin.math.abs(targetFps - lastAppliedFrameRate) < 0.01f) return
+    lastAppliedFrameRate = targetFps
     runCatching {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         activeSurface.setFrameRate(
@@ -45,12 +51,27 @@ class MPVView(context: Context, private val service: MediaPlaybackService) :
     }
   }
 
-  override fun surfaceCreated(holder: SurfaceHolder) = service.attachSurface(holder.surface)
+  override fun surfaceCreated(holder: SurfaceHolder) {
+    lastSurfaceWidth = -1
+    lastSurfaceHeight = -1
+    lastAppliedFrameRate = -1f
+    service.attachSurface(holder.surface)
+  }
 
-  override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+  override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    if (width <= 0 || height <= 0) return
+    if (width == lastSurfaceWidth && height == lastSurfaceHeight) return
+    lastSurfaceWidth = width
+    lastSurfaceHeight = height
     service.resizeSurface(width, height)
+  }
 
-  override fun surfaceDestroyed(holder: SurfaceHolder) = service.detachSurface()
+  override fun surfaceDestroyed(holder: SurfaceHolder) {
+    lastSurfaceWidth = -1
+    lastSurfaceHeight = -1
+    lastAppliedFrameRate = -1f
+    service.detachSurface()
+  }
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()

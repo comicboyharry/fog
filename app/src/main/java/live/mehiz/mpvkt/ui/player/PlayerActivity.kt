@@ -52,6 +52,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.propFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
@@ -315,6 +316,7 @@ class PlayerActivity : AppCompatActivity() {
 
         mpv.propFlow<Double>("video-params/aspect")
           .filterNotNull()
+          .distinctUntilChanged()
           .onEach { aspect ->
             cachedVideoAspect = aspect
             if (isPipSupported && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -325,6 +327,8 @@ class PlayerActivity : AppCompatActivity() {
 
         mpv.propFlow<Double>("container-fps")
           .filterNotNull()
+          .filter { it > 0.0 }
+          .distinctUntilChanged()
           .onEach { fps -> player.applyDisplayFrameRate(fps.toFloat()) }
           .launchIn(this)
 

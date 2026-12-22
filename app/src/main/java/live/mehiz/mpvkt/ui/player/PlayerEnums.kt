@@ -48,17 +48,38 @@ enum class Decoder(val title: String, val value: String) {
   ;
 
   companion object {
-    const val HW_FALLBACK_CHAIN = "mediacodec-copy,mediacodec,no"
+    const val HW_FALLBACK_CHAIN = "mediacodec,mediacodec-copy,no"
 
     fun getDecoderFromValue(value: String): Decoder =
       Decoder.entries.firstOrNull { it.value == value } ?: when {
-        value == HW_FALLBACK_CHAIN || value == "mediacodec-copy,no" || value == "auto-copy,no" -> AutoCopy
-        value == "mediacodec,mediacodec-copy" || value == "mediacodec,mediacodec-copy,no" -> HWPlus
+        value == HW_FALLBACK_CHAIN ||
+          value == "mediacodec-copy,mediacodec,no" ||
+          value == "mediacodec-copy,no" ||
+          value == "mediacodec,no" ||
+          value == "auto-copy,no" ||
+          value == "auto,no" -> AutoCopy
+        value == "mediacodec,mediacodec-copy" -> HWPlus
         value.startsWith("mediacodec-copy") -> HW
         value.startsWith("mediacodec") -> HWPlus
         value.isBlank() || value == "no" -> SW
         else -> AutoCopy
       }
+
+    fun getActiveDecoderFromHwdecCurrent(
+      current: String,
+      configured: Decoder,
+      tryHw: Boolean,
+    ): Decoder {
+      if (!tryHw) return SW
+      val trimmed = current.trim()
+      return when {
+        trimmed.isEmpty() -> if (configured != SW) configured else SW
+        trimmed == "no" -> SW
+        trimmed.startsWith("mediacodec-copy") -> HW
+        trimmed.startsWith("mediacodec") -> HWPlus
+        else -> getDecoderFromValue(trimmed)
+      }
+    }
   }
 }
 
