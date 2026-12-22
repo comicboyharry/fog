@@ -18,7 +18,7 @@ fun hdrPeakPresetLabel(nits: Int): String = when (nits) {
   1500 -> "1500 Peak"
   1200 -> "1200 HBM"
   600 -> "600 Typ"
-  else -> nits.toString()
+  else -> "$nits nits"
 }
 
 enum class ToneMappingAlgorithm(val mpvValue: String, val label: String, val description: String) {

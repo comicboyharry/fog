@@ -172,14 +172,9 @@ class PlayerActivity : AppCompatActivity() {
   @Composable
   private fun PlayerOverlay(service: MediaPlaybackService) {
     var showMediaInfo by remember { mutableStateOf(false) }
-    val hdrPassthrough by service.playerManager.video.hdrPassthrough.collectAsState()
-    val isHdrContent by service.playerManager.video.isHdrContent.collectAsState()
-    val videoColormatrix by service.playerManager.video.videoColormatrix.collectAsState()
+    val effectiveHdrPassthrough by service.playerManager.video.effectiveHdrPassthrough.collectAsState()
     val targetPeak by service.playerManager.video.targetPeak.collectAsState()
     val abLoopLabel by service.playerManager.playback.abLoopLabel.collectAsState()
-    // Devices without native Dolby Vision certification (e.g. Realme P3 Ultra) must tone-map DV P5 via libplacebo.
-    val isDolbyVision = videoColormatrix.equals("dolbyvision", ignoreCase = true)
-    val effectiveHdrPassthrough = hdrPassthrough && isHdrContent && !isDolbyVision
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       LaunchedEffect(effectiveHdrPassthrough) {
@@ -205,7 +200,7 @@ class PlayerActivity : AppCompatActivity() {
           runCatching {
             val headroom = if (effectiveHdrPassthrough) {
               val peakNits = if (targetPeak > 0) targetPeak.toFloat() else 1200f
-              (peakNits / 600f).coerceIn(1.5f, 2.5f)
+              (peakNits / 600f).coerceIn(1.0f, 2.5f)
             } else {
               0f
             }

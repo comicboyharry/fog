@@ -46,7 +46,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
@@ -73,7 +75,7 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     private const val HWDEC_FLAG_COPY = 1 shl 0
     private const val HWDEC_FLAG_DIRECT = 1 shl 1
     private const val HWDEC_FLAG_SW = 1 shl 2
-    private const val HWDEC_FALLBACK_DEBOUNCE_MS = 400L
+    private const val HWDEC_FALLBACK_DEBOUNCE_MS = 1800L
     private const val HWDEC_MAX_TRANSITIONS_PER_FILE = 2
 
     const val ACTION_PLAY = "live.mehiz.mpvkt.action.PLAY"
@@ -262,6 +264,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
         _hwdecCurrent.value = current.orEmpty()
         scheduleHwdecFallbackCheck()
       }
+      .launchIn(scope)
+    playerManager.playback.pausedForCache
+      .onEach { scheduleHwdecFallbackCheck() }
+      .launchIn(scope)
+    playerManager.playback.position
+      .map { it > 0 }
+      .distinctUntilChanged()
+      .onEach { scheduleHwdecFallbackCheck() }
       .launchIn(scope)
     mpv.eventFlow
       .onEach { (eventId, _) -> if (eventId == MPV.mpvEvent.MPV_EVENT_FILE_LOADED) onFileLoaded() }
@@ -518,8 +528,9 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
   }
 
   private fun setupHdrOptions() {
-    val hdrPassthrough = decoderPreferences.hdrPassthrough.get()
-    setOptionalMpvOption("target-colorspace-hint", if (hdrPassthrough) "yes" else "no")
+    // Initialize non-passthrough safely so SDR and DV P5 never flash target-colorspace-hint=yes before video-params arrive;
+    // VideoSettings.effectiveHdrPassthrough enables passthrough once HDR10/HLG is confirmed.
+    setOptionalMpvOption("target-colorspace-hint", "no")
     val targetPeak = decoderPreferences.hdrTargetPeak.get()
     setOptionalMpvOption("target-peak", if (targetPeak <= 0) "auto" else targetPeak.toString())
     setOptionalMpvOption("tone-mapping", decoderPreferences.toneMapping.get().mpvValue)
@@ -528,15 +539,14 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
       "tone-mapping-param",
       if (toneMappingParam <= 0f) "default" else formatMpvFloat(toneMappingParam),
     )
-    // Preserve native PQ curve & avoid Mali-G615 SSBO compute-peak stalls during HDR passthrough.
     setOptionalMpvOption(
       "hdr-contrast-recovery",
-      if (hdrPassthrough) "0.00" else formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
+      formatMpvFloat(decoderPreferences.hdrContrastRecovery.get()),
     )
     setOptionalMpvOption("hdr-contrast-smoothness", "3.5")
     setOptionalMpvOption(
       "hdr-compute-peak",
-      if (hdrPassthrough) "no" else if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
+      if (decoderPreferences.hdrComputePeak.get()) "auto" else "no",
     )
   }
 
@@ -798,10 +808,13 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     val currentMode = hwdecActiveMode ?: resolveRequestedHwdecMode(cachedHwdecOption)
     val hwdecCurrent = _hwdecCurrent.value
     val isHwMode = currentMode == HWDEC_MODE_COPY || currentMode == HWDEC_MODE_DIRECT
-    val isHwFailed = hwdecCurrent.isEmpty() || hwdecCurrent == HWDEC_MODE_SW
+    val pausedForCache = ::playerManager.isInitialized && playerManager.playback.pausedForCache.value
+    val position = if (::playerManager.isInitialized) playerManager.playback.position.value else 0
+    val isHwFailed = hwdecCurrent == HWDEC_MODE_SW || (hwdecCurrent.isEmpty() && position > 0)
     val shouldCheck = _isFileLoaded.value &&
       _surfaceAttached.value &&
       !paused &&
+      !pausedForCache &&
       isHwMode &&
       isHwFailed &&
       hwdecTransitionsForEpoch < HWDEC_MAX_TRANSITIONS_PER_FILE
@@ -816,9 +829,12 @@ class MediaPlaybackService : MediaBrowserServiceCompat() {
     hwdecFallbackJob = scope.launch {
       delay(HWDEC_FALLBACK_DEBOUNCE_MS)
       if (epoch != fileLoadEpoch.get() || epoch != hwdecAttemptEpoch) return@launch
-      if (!_isFileLoaded.value || !_surfaceAttached.value || paused) return@launch
+      val latestPausedForCache = ::playerManager.isInitialized && playerManager.playback.pausedForCache.value
+      val latestPosition = if (::playerManager.isInitialized) playerManager.playback.position.value else 0
+      if (!_isFileLoaded.value || !_surfaceAttached.value || paused || latestPausedForCache) return@launch
       val latestCurrent = _hwdecCurrent.value
-      if (latestCurrent.isNotEmpty() && latestCurrent != HWDEC_MODE_SW) return@launch
+      val latestHwFailed = latestCurrent == HWDEC_MODE_SW || (latestCurrent.isEmpty() && latestPosition > 0)
+      if (!latestHwFailed) return@launch
       if (hwdecTransitionsForEpoch >= HWDEC_MAX_TRANSITIONS_PER_FILE) return@launch
 
       val fromMode = hwdecActiveMode ?: return@launch

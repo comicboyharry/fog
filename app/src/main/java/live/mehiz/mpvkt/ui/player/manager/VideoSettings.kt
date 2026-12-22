@@ -6,7 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.json.Json
 import live.mehiz.mpvkt.preferences.AdvancedPreferences
@@ -96,6 +100,43 @@ class VideoSettings(
     ),
   )
 
+  val isDolbyVision: StateFlow<Boolean> = videoColormatrix
+    .map { it.equals("dolbyvision", ignoreCase = true) }
+    .stateIn(
+      scope,
+      SharingStarted.Eagerly,
+      videoColormatrix.value.equals("dolbyvision", ignoreCase = true),
+    )
+
+  val effectiveHdrPassthrough: StateFlow<Boolean> = combine(
+    hdrPassthrough,
+    isHdrContent,
+    isDolbyVision,
+  ) { pref, hdr, dv ->
+    pref && hdr && !dv
+  }.stateIn(
+    scope,
+    SharingStarted.Eagerly,
+    hdrPassthrough.value && isHdrContent.value && !isDolbyVision.value,
+  )
+
+  init {
+    effectiveHdrPassthrough
+      .drop(1)
+      .distinctUntilChanged()
+      .onEach { effective ->
+        asyncWriter.runOffMain {
+          applyEffectiveHdrPipeline(
+            passthrough = effective,
+            targetPeak = decoderPreferences.hdrTargetPeak.get(),
+            contrastRecovery = decoderPreferences.hdrContrastRecovery.get(),
+            computePeak = decoderPreferences.hdrComputePeak.get(),
+          )
+        }
+      }
+      .launchIn(scope)
+  }
+
   fun setDecoder(decoder: Decoder) {
     asyncWriter.setString("hwdec", decoder.value)
     asyncWriter.runOffMain {
@@ -151,7 +192,7 @@ class VideoSettings(
     val clamped = value.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
     asyncWriter.setString(
       "hdr-contrast-recovery",
-      if (hdrPassthrough.value) "0.00" else formatMpvFloat(clamped),
+      if (effectiveHdrPassthrough.value) "0.00" else formatMpvFloat(clamped),
     )
     if (persist) {
       asyncWriter.runOffMain {
@@ -378,9 +419,10 @@ class VideoSettings(
   }
 
   /**
-   * Applies effective HDR pipeline properties while enforcing the Mali-G615 SSBO-stall guard:
-   * - passthrough=true: disables compute-peak and forces contrast-recovery to 0.00.
-   * - passthrough=false: maps compute-peak to "auto"/"no" (never "yes") and applies contrast recovery.
+   * Applies effective HDR pipeline properties while enforcing the Mali-G615 SSBO-stall guard
+   * and disabling passthrough for SDR and Dolby Vision content:
+   * - effectivePassthrough=true: enables colorspace hint, disables compute-peak, forces contrast-recovery to 0.00.
+   * - effectivePassthrough=false: disables colorspace hint, maps compute-peak to "auto"/"no" (never "yes"), applies contrast recovery.
    */
   private fun applyEffectiveHdrPipeline(
     passthrough: Boolean,
@@ -388,12 +430,13 @@ class VideoSettings(
     contrastRecovery: Float,
     computePeak: Boolean,
   ) {
+    val effectivePassthrough = passthrough && isHdrContent.value && !isDolbyVision.value
     val normalizedPeak = if (targetPeak <= 0) 0 else targetPeak.coerceIn(HDR_PEAK_MIN, HDR_PEAK_MAX)
     val clampedRecovery = contrastRecovery.coerceIn(HDR_CONTRAST_RECOVERY_MIN, HDR_CONTRAST_RECOVERY_MAX)
-    asyncWriter.setString("target-colorspace-hint", if (passthrough) "yes" else "no")
+    asyncWriter.setString("target-colorspace-hint", if (effectivePassthrough) "yes" else "no")
     asyncWriter.setString("target-peak", if (normalizedPeak == 0) "auto" else normalizedPeak.toString())
     asyncWriter.setString("hdr-contrast-smoothness", "3.5")
-    if (passthrough) {
+    if (effectivePassthrough) {
       asyncWriter.setString("hdr-contrast-recovery", "0.00")
       asyncWriter.setString("hdr-compute-peak", "no")
     } else {
@@ -411,7 +454,8 @@ class VideoSettings(
       "hdr-contrast-smoothness",
       "hdr-compute-peak",
     )
-    asyncWriter.setString("target-colorspace-hint", if (enabled) "yes" else "no")
+    val effectivePassthrough = enabled && isHdrContent.value && !isDolbyVision.value
+    asyncWriter.setString("target-colorspace-hint", if (effectivePassthrough) "yes" else "no")
     asyncWriter.runOffMain {
       decoderPreferences.hdrPassthrough.set(enabled)
       if (syncDependentHdrProps) {
