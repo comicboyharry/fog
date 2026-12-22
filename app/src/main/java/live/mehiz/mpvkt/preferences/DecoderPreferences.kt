@@ -24,7 +24,7 @@ class DecoderPreferences(preferenceStore: PreferenceStore) {
   val hdrTargetPeak = preferenceStore.getInt("hdr_target_peak", 0)
   val toneMapping = preferenceStore.getEnum("hdr_tone_mapping", ToneMappingAlgorithm.BT2446A)
   val toneMappingParam = preferenceStore.getFloat("hdr_tone_mapping_param", 0f)
-  val hdrContrastRecovery = preferenceStore.getFloat("hdr_contrast_recovery", 0.3f)
+  val hdrContrastRecovery = preferenceStore.getFloat("hdr_contrast_recovery", 0.0f)
   val hdrComputePeak = preferenceStore.getBoolean("hdr_compute_peak", true)
   val activeVideoPreset = preferenceStore.getString("active_video_preset", VideoPreset.Default.name)
   val customHdrPresetJson = preferenceStore.getString("custom_hdr_preset_json", "")

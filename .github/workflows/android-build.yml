@@ -52,12 +52,29 @@ jobs:
         run: ./gradlew assembleArm64Debug --stacktrace --no-daemon
 
       - name: Verify APK output
-        run: ls -lh app/build/outputs/apk/arm64/debug/*.apk
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/arm64/debug/*.apk | head -n 1)
+          ls -lh "$APK"
+          unzip -t "$APK" > /dev/null && echo "ZIP integrity OK"
+          unzip -lv "$APK" resources.arsc | grep -q "Stored" && echo "resources.arsc Stored OK"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS"
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:|compileSdkVersion|native-code:|application-debuggable"
+          "$BUILD_TOOLS/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -E "compileSdkVersion|platformBuildVersion|localeConfig|authorities|extractNativeLibs" | head -n 25 || true
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 24 "$APK" | tee /tmp/apksig.txt
+          grep -q "Verified using v1 scheme.*: true" /tmp/apksig.txt
+          grep -q "Verified using v2 scheme.*: true" /tmp/apksig.txt
+          grep -q "Verified using v3 scheme.*: true" /tmp/apksig.txt
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK" && echo "zipalign 16KB OK"
+          sha256sum "$APK" | tee "${APK}.sha256"
 
       - name: Upload arm64-v8a debug APK
         uses: actions/upload-artifact@v4
         with:
           name: fog-arm64-v8a-debug-${{ env.SHORT_SHA }}
-          path: app/build/outputs/apk/arm64/debug/*.apk
+          path: |
+            app/build/outputs/apk/arm64/debug/*.apk
+            app/build/outputs/apk/arm64/debug/*.sha256
           if-no-files-found: error
           retention-days: 30

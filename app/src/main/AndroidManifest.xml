@@ -27,7 +27,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MpvKt"
         android:usesCleartextTraffic="true"
-        tools:targetApi="36">
+        tools:targetApi="35">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -62,19 +62,27 @@
 
                 <data android:mimeType="video/*" />
                 <data android:mimeType="audio/*" />
-                <data android:mimeType="*/rmvb" />
-                <data android:mimeType="*/avi" />
-                <data android:mimeType="*/mkv" />
-                <data android:mimeType="application/3gpp*" />
+                <data android:mimeType="video/x-matroska" />
+                <data android:mimeType="video/mkv" />
+                <data android:mimeType="video/avi" />
+                <data android:mimeType="video/x-msvideo" />
+                <data android:mimeType="video/3gpp" />
+                <data android:mimeType="video/3gpp2" />
+                <data android:mimeType="audio/3gpp" />
+                <data android:mimeType="audio/3gpp2" />
+                <data android:mimeType="video/mpeg" />
+                <data android:mimeType="audio/mpeg" />
                 <data android:mimeType="application/mp4" />
-                <data android:mimeType="application/mpeg*" />
+                <data android:mimeType="application/mpegurl" />
                 <data android:mimeType="application/ogg" />
                 <data android:mimeType="application/sdp" />
-                <data android:mimeType="application/vnd.3gp*" />
+                <data android:mimeType="application/dvd" />
+                <data android:mimeType="application/vnd.3gpp.pic-bw-large" />
                 <data android:mimeType="application/vnd.apple.mpegurl" />
-                <data android:mimeType="application/vnd.dvd*" />
-                <data android:mimeType="application/vnd.dolby*" />
-                <data android:mimeType="application/vnd.rn-realmedia*" />
+                <data android:mimeType="application/vnd.dolby.mlp" />
+                <data android:mimeType="application/vnd.dolby.dd-raw" />
+                <data android:mimeType="application/vnd.rn-realmedia" />
+                <data android:mimeType="application/vnd.rn-realmedia-vbr" />
                 <data android:mimeType="application/x-extension-mp4" />
                 <data android:mimeType="application/x-flac" />
                 <data android:mimeType="application/x-matroska" />
@@ -192,13 +200,21 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.ogg" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.ogg" />
 
-                <data android:pathPattern=".*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\..*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m3u8*" />
-                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u8*" />
+                <data android:pathPattern=".*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\..*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m3u8" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u8" />
+
+                <data android:pathPattern=".*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\..*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m3u" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u" />
             </intent-filter>
         </activity>
         <activity android:name=".presentation.crash.CrashActivity" />

@@ -27,7 +27,7 @@ android {
   defaultConfig {
     applicationId = "app.fog.player"
     minSdk = 24
-    targetSdk = 36
+    targetSdk = 35
     versionCode = 1
     versionName = "0.2.0"
 
@@ -49,6 +49,14 @@ android {
     }
   }
 
+  signingConfigs {
+    named("debug") {
+      enableV1Signing = true
+      enableV2Signing = true
+      enableV3Signing = true
+    }
+  }
+
   buildTypes {
     named("release") {
       isMinifyEnabled = true
@@ -66,6 +74,7 @@ android {
       versionNameSuffix = "-${getCommitCount()}"
     }
     named("debug") {
+      signingConfig = signingConfigs.getByName("debug")
       applicationIdSuffix = ".debug"
       versionNameSuffix = "-${getCommitCount()}"
     }
@@ -159,7 +168,6 @@ dependencies {
   ksp(libs.room.compiler)
   implementation(libs.room.ktx)
 
-  implementation(libs.detekt.gradle.plugin)
   detektPlugins(libs.detekt.rules.compose)
   detektPlugins(libs.detekt.formatter)
 
@@ -191,8 +199,12 @@ interface InjectedExecOps {
   @get:Inject val execOps: ExecOperations
 }
 
-fun getCommitCount(): String = runCatching { runCommand("git", "rev-list", "--count", "HEAD") }.getOrDefault("1")
-fun getCommitSha(): String = runCatching { runCommand("git", "rev-parse", "--short", "HEAD") }.getOrDefault("unknown")
+fun getCommitCount(): String = runCatching {
+  runCommand("git", "rev-list", "--count", "HEAD").trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "1"
+}.getOrDefault("1")
+fun getCommitSha(): String = runCatching {
+  runCommand("git", "rev-parse", "--short", "HEAD").trim().takeIf { it.isNotEmpty() } ?: "unknown"
+}.getOrDefault("unknown")
 
 fun runCommand(vararg command: String): String {
   val stdOut = ByteArrayOutputStream()
