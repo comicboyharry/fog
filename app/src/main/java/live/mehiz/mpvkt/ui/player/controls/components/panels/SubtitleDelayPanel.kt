@@ -271,7 +271,10 @@ fun DelayCard(
           enabled = isDirectionPositive == null,
           modifier = Modifier.size(FogDimensions.MinTouchTarget),
         ) {
-          Icon(Icons.Default.Refresh, contentDescription = null)
+          Icon(
+            Icons.Default.Refresh,
+            contentDescription = stringResource(R.string.generic_reset),
+          )
         }
       }
     }
@@ -339,7 +342,7 @@ fun SubtitleDelayTitle(
     ) {
       Icon(
         Icons.Default.Close,
-        contentDescription = null,
+        contentDescription = stringResource(R.string.generic_cancel),
         modifier = Modifier.size(FogDimensions.IconMedium),
       )
     }

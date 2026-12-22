@@ -76,7 +76,10 @@ object AdvancedPreferencesScreen : Screen {
           },
           navigationIcon = {
             IconButton(onClick = backStack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )
@@ -107,7 +110,12 @@ object AdvancedPreferencesScreen : Screen {
               }
             },
             onClick = { runCatching { locationPicker.launch(null) } },
-            iconButtonIcon = { Icon(Icons.Default.Clear, null) },
+            iconButtonIcon = {
+              Icon(
+                Icons.Default.Clear,
+                contentDescription = stringResource(R.string.generic_reset),
+              )
+            },
             onIconButtonClick = { preferences.mpvConfStorageUri.delete() },
             iconButtonEnabled = mpvConfStorageLocation.isNotBlank(),
           )

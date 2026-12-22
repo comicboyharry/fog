@@ -46,7 +46,10 @@ object PlayerPreferencesScreen : Screen {
           title = { Text(text = stringResource(id = R.string.pref_player)) },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )

@@ -67,10 +67,16 @@ fun SubtitlesSheet(
             }
           }
           IconButton(onClick = onOpenSubtitleSettings) {
-            Icon(Icons.Default.Palette, null)
+            Icon(
+              Icons.Default.Palette,
+              contentDescription = stringResource(R.string.player_sheets_subtitles_settings_title),
+            )
           }
           IconButton(onClick = onOpenSubtitleDelay) {
-            Icon(Icons.Default.MoreTime, null)
+            Icon(
+              Icons.Default.MoreTime,
+              contentDescription = stringResource(R.string.player_sheets_sub_delay_card_title),
+            )
           }
         },
       )

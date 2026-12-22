@@ -50,7 +50,10 @@ object SubtitlesPreferencesScreen : Screen {
           },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )
@@ -98,7 +101,12 @@ object SubtitlesPreferencesScreen : Screen {
               if (fontsFolder.isBlank()) return@TwoTargetIconButtonPreference
               Text(getSimplifiedPathFromUri(fontsFolder))
             },
-            iconButtonIcon = { Icon(Icons.Default.Clear, null) },
+            iconButtonIcon = {
+              Icon(
+                Icons.Default.Clear,
+                contentDescription = stringResource(R.string.generic_reset),
+              )
+            },
             onIconButtonClick = { preferences.fontsFolder.delete() },
             iconButtonEnabled = fontsFolder.isNotBlank(),
           )
