@@ -33,12 +33,13 @@ fun TopLeftPlayerControls(
   isHdrPassthroughActive: Boolean = false,
   onHdrBadgeClick: (() -> Unit)? = null,
 ) {
+  val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
   Surface(
     modifier = modifier.height(FogDimensions.HudPillHeight),
     shape = FogShapes.PillFull,
-    color = FogColors.PlayerHudPillContainer,
+    color = pillColor,
     contentColor = FogColors.PlayerContent,
-    border = BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder),
+    border = BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerSheenBorder),
   ) {
     Row(
       modifier = Modifier.padding(end = if (isHdrPassthroughActive) FogSpacing.XSmall else FogSpacing.Medium),
@@ -47,6 +48,7 @@ fun TopLeftPlayerControls(
     ) {
       ControlsButton(
         icon = Icons.AutoMirrored.Default.ArrowBack,
+        title = stringResource(R.string.player_controls_back),
         onClick = onBackClick,
       )
       Text(

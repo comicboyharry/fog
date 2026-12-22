@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.Icon
@@ -39,17 +40,20 @@ import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 
 @Composable
 fun CurrentChapter(chapter: Segment, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+  val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
   Box(
     modifier = modifier
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
+      .widthIn(min = FogDimensions.ChapterPillMinWidth, max = FogDimensions.ChapterPillMaxWidth)
+      .clip(FogShapes.Pill)
       .clickable(onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
     Box(
       modifier = Modifier
-        .clip(FogShapes.Chip)
-        .background(FogColors.PlayerHudPillContainer)
-        .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder), FogShapes.Chip)
+        .clip(FogShapes.Pill)
+        .background(pillColor)
+        .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerSheenBorder), FogShapes.Pill)
         .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Small),
     ) {
       AnimatedContent(

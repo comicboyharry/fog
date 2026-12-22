@@ -7,6 +7,15 @@
     <string name="pref_appearance_wavy_seekbar_title">Wavy progress seekbar</string>
     <string name="pref_appearance_wavy_seekbar_summary">Animate the seekbar track with a Material 3 Expressive wave during playback</string>
 
+    <string name="player_controls_back">Back</string>
+    <string name="player_controls_chapters">Chapters</string>
+    <string name="player_controls_pip">Picture-in-picture</string>
+    <string name="player_controls_more">More options</string>
+    <string name="player_controls_aspect">Aspect ratio</string>
+    <string name="player_controls_rotate">Rotate screen</string>
+    <string name="player_controls_audio">Audio track</string>
+    <string name="player_controls_subtitles">Subtitles</string>
+    <string name="player_controls_decoder_sw_warning">Software decoder active (may stutter)</string>
     <string name="player_controls_hdr_badge" translatable="false">HDR</string>
     <string name="player_controls_hdr_calibration">HDR calibration</string>
     <string name="player_controls_media_info">Media info</string>
