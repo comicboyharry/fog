@@ -16,7 +16,7 @@ Live scorecard and engineering log tracking FOG's Material 3 Expressive (`1.5.0`
 | **Media Info Sheet** | 7.2 / 10 | 8.9 / 10 | **9.2 / 10** | >= 9.0 |
 | **Slider & Scroll Performance** | 5.2 / 10 | 8.5 / 10 | **9.3 / 10** | >= 9.0 |
 
-*(Visual/runtime device sign-off and GitHub Actions APK verification for the latest local commits are pending GitHub authentication — see CI Gate section below.)*
+*(All polish commits are pushed to `origin/main` and verified green on GitHub Actions `50959710852` (`60af46e`). Live on-device visual inspection was not run in this Termux environment.)*
 
 ---
 
@@ -115,7 +115,23 @@ Top flaws identified across 125 Kotlin files before refactoring:
 
 ---
 
+## Iteration 4 — CI Build & Compiler Verification
+
+### Flaw Caught & Fixed
+- **Missing import in `CrashActivity.kt`**: GitHub Actions run `50959710852` predecessor (commit `983ed65`) failed `:app:compileArm64DebugKotlin` with a single error across all 127 Kotlin files: `Unresolved reference 'Alignment'` at `CrashActivity.kt:180`. Fixed in commit `60af46e` (`import androidx.compose.ui.Alignment`), re-scanned all Kotlin files for missing `Alignment` imports (0 hits), pushed, and watched CI to green.
+
+---
+
 ## GitHub Actions CI Gate
 
-- **Last verified green CI run (pre-polish baseline)**: Run `50861600343` (`5cfce64`) — `BUILD SUCCESSFUL`, artifact `fog-arm64-v8a-debug-5cfce64`.
-- **Current polish commits**: **Pending GitHub authentication.** `gh auth status` reports not logged in, T3 GitHub integration reports `"GitHub has no working credential for this host"`, and unauthenticated API calls to `comicboyharry/fog` return HTTP 404 (private repository). Once a GitHub token is supplied via `request_secret` (or `gh auth login`), push `main` and run `gh run watch` to confirm a green `arm64-v8a` debug APK build before finalizing `/goal`.
+- **Status**: **SUCCESS** (`Android Build (arm64-v8a Debug)`)
+- **Repository**: `https://github.com/comicboyharry/fog`
+- **Verified Commit**: `60af46e` (`60af46eb759d6f09677a4749cbc5efff2e43ba49`)
+- **Run ID**: [`50959710852`](https://github.com/comicboyharry/fog/actions/runs/50959710852) (`3m 43s`)
+- **Uploaded Artifact**: `fog-arm64-v8a-debug-60af46e`
+- **Artifact ID**: `17504789899`
+- **Artifact ZIP Size**: `56,521,275` bytes (~53.9 MiB)
+- **Expires**: `2027-01-21T03:07:42Z`
+- **Download URL (API)**: `https://api.github.com/repos/comicboyharry/fog/actions/artifacts/17504789899/zip`
+- **Previous baseline green run**: `50861600343` (`5cfce64`)
+- **Commit chain**: `a068a41` -> `68d4f47` -> `097449c` -> `d56f277` -> `983ed65` -> `60af46e`
