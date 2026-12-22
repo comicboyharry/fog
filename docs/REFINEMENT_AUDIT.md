@@ -90,10 +90,33 @@ Per user directive, cancelled remaining OpenCode work and dispatched **all 6 Ant
 - **`e467bd4` (`antigravity_2` / Always)**: Fixed P1 `hwdec` fallback poisoning (`userConfiguredHwdecOption` separated from runtime fallback), added dynamic `refreshDisplayFpsOverride()` (`> 0.5f` delta), aligned `CustomHdrPreset.contrastRecovery = 0.0f`, bounded `logcat -d -t 500` with `process.destroy()`, disabled `SubtitleDelayTitle` dropdown while live timing, added `minimumInteractiveComponentSize()` on `MultiCardPanel` step pills, removed unused `detekt-gradle-plugin` catalog entry, and switched CI signature assertion to `v2 + v3` (AGP omits v1 on `minSdk = 24`).
 - **`3645a5c` (`antigravity_2` / Always)**: Replaced `hwdecLastFallbackTarget` with `hwdecFallbackEchoes: Set<String>`, removed final sync `mpv.getProperty*` calls in `MPVView.getVideoOutAspect()` via `propFlow`-cached `cachedVideoAspect`/`cachedVideoRotate`, dimmed disabled `SubtitleDelayPanel` dropdown (`alpha = 0.38f`), and replaced `sort | head -n 15` with `awk 'NR<=15'` to eliminate `SIGPIPE`.
 
-### Final Verified CI Build & APK Artifact (`3645a5c`)
-- **Workflow Run**: **`50975834593`** — **SUCCESS** in 2m37s (`./gradlew assembleArm64Debug --stacktrace --no-daemon`).
-- **Artifact**: **`fog-arm64-v8a-debug-3645a5c`** (ID `17512836155`, compressed zip `56,515,671` bytes).
-- **APK SHA-256**: `306a23f558bb190f273d3475b0a81512cf460737509fa23bee7f0020bfdcb2e8` (`app-arm64-debug.apk`, ~88 MB).
-- **Verified CI Gates**: `ZIP integrity OK` · `resources.arsc Stored OK` · `package: app.fog.player.debug` (`versionCode='12'`, `versionName='0.2.0-53'`, `targetSdkVersion='35'`, `compileSdkVersion='37'`) · `Verified using v2 scheme: true` · `Verified using v3 scheme: true` · `zipalign 16KB OK`.
-- **Static Checks**: `HARD_ERRORS=0` across 127 Kotlin files, 479 strings, 2 plurals, 12 drawables (`0` XML/brace/import/resource/`MPVLib`/UI `mpv.*`/raw `Color`/off-grid `.dp`/missing `contentType` issues).
-- **Real-Device Parse Note (Realme P3 Ultra / Android 15)**: Because Realme UI 6.0 collapses several installer errors into `"There was a problem while parsing the package."`, verify the downloaded APK with `sha256sum app-arm64-debug.apk` (must match `306a23f558bb190f273d3475b0a81512cf460737509fa23bee7f0020bfdcb2e8`) and install via `adb install -r app-arm64-debug.apk` if the file manager still rejects it (to surface the exact `INSTALL_*` constant).
+### Final Verified CI Build & APK Artifact (`01e8f6c`)
+- **Workflow Run**: **`50981741068`** — **SUCCESS** in 2m44s (`./gradlew assembleArm64Debug --stacktrace --no-daemon`).
+- **Artifact**: **`fog-arm64-v8a-debug-01e8f6c`** (ID `17515805035`, compressed zip `56,559,367` bytes).
+- **APK SHA-256**: `62494b7087716a843f9f7042fa70457524d144f233b237a821f201508fc13469` (`app-arm64-debug.apk`, 88 MB).
+- **Verified CI Gates**: `ZIP integrity OK` · `resources.arsc Stored OK` · `package: app.fog.player.debug` (`versionCode='12'`, `versionName='0.2.0-61'`, `targetSdkVersion='35'`, `compileSdkVersion='37'`) · `Verified using v2 scheme: true` · `Verified using v3 scheme: true` · `zipalign 16KB OK`.
+- **Static Checks**: `HARD_ERRORS=0` across 128 Kotlin files, 488 strings, 2 plurals, 12 drawables (`0` XML/brace/import/resource/`MPVLib`/UI `mpv.*`/raw `Color`/off-grid `.dp`/missing `contentType` issues).
+
+### Iteration 4 — Real-Device Screenshot Overhaul (`1afb402` → `01e8f6c`, Antigravity-Only)
+Triggered by real-device Realme P3 Ultra playback screenshot showing **`[SW]`** lag, numeric title **`"207"`**, bottom controls pushed to y = 50% clipping **`Lock`**, fence-post seekbar ticks, and flat/low-contrast controls:
+- **Playback, Zero-Copy `HW+` & Thumbnailer (`18e0aa6` `antigravity`/Comic + `1afb402` + `01e8f6c`, research `adfdd5d4` Realme C11)**:
+  - Defaulted `DecoderPreferences.useVulkan = false` so upstream `mpv` `hwdec_aimagereader` uses true zero-copy `mediacodec` (`HW+`) on OpenGL ES `android` instead of falling back under `androidvk` (`mpv-player/mpv#18278`). *(Note: if upgrading over an install that explicitly toggled Vulkan on, turn off **Use Vulkan renderer** in Settings → Decoder.)*
+  - Reordered `Decoder.HW_FALLBACK_CHAIN` to `"mediacodec,mediacodec-copy,no"`, set `hwdec-codecs=all`, `video-sync=audio` (no hardcoded `display-fps-override=120.0`, pairing with `Surface.setFrameRate`), `framedrop=vo`, `cache=yes`, `demuxer-readahead-secs=30`, `ao=aaudio,audiotrack,opensles`, removed `vulkan-queue-count=1` and `opengl-pbo=yes`, and kept `vd-lavc-film-grain=cpu` for Mali-G615 `#14651` safety.
+  - Made `Thumbnailer` lazy and software-only (`hwdec=no`, lightweight OpenGL `vo=gpu`, `lowres=2`, `skiploopfilter=all`) so it never competes with the main 4K 10-bit HDR decoder.
+  - Fixed empty `hwdec-current` flashing `SW` via `getActiveDecoderFromHwdecCurrent(...)` and fixed `"207"` numeric content URI titles via `OpenableColumns.DISPLAY_NAME` + `force-media-title` (including `ACTION_SEND` `EXTRA_STREAM`).
+- **3-Zone Expressive HUD & Seekbar (`3f774a3` `antigravity_3`/harry12 + `1afb402` + `01e8f6c`)**:
+  - Removed the hidden `90dp` `TextureView` from the seekbar column so the bottom dock sits cleanly `8dp` above the seekbar and eliminated the slate-blue toolbar slab.
+  - Separated open floating center transport with a high-contrast `primary`/`onPrimary` morphing Hero Play/Pause button (`68dp` landscape / `64dp` portrait), zero clipping on `Lock` and `CurrentChapter`, and semantic `HW+`/`HW`/`SW` badge.
+  - Upgraded the seekbar to `8dp → 12dp` on drag (strict 4dp/8dp grid) with track-contained chapter dots, `inversePrimary` read-ahead, and `64dp` tabular timers.
+- **Expressive Sheets, Panels, Library & Streams (`066d052` + `01e8f6c`, spec `47656801` Realme C11)**:
+  - Added [ExpressiveControls.kt](file:///root/.t3/projects/fog/app/src/main/java/live/mehiz/mpvkt/presentation/components/ExpressiveControls.kt) with borderless tonal hierarchy, spring corner-radius morphing, `graphicsLayer` press-scale, connected segmented `Folders | Tree | List` switcher, and `tertiaryContainer` scoped strictly to HDR.
+  - Upgraded `MultiCardPanel`, `HdrCalibrationPanel`, `AudioDelayPanel`, `SubtitleDelayPanel`, `MoreSheet`, `PlaybackSpeedSheet`, `GenericTracksSheet`, `AudioTracksSheet`, `SubtitleTracksSheet`, `ChaptersSheet`, `MediaLibraryScreen` (including rationale/fallback/banner buttons), `HomeScreen`, and `NetworkStreamsScreen`.
+- **Cold Audit Follow-Up (`01e8f6c`, review `facab5ea` Comic on `1afb402`)**:
+  - Fixed P0 `ThumbnailPreview` ↔ `Thumbnailer` initialization deadlock (mount `TextureView` on `if (visible)` and combine `requested` with `surfaceReady`).
+  - Fixed P1 `A-B Loop` bottom-dock overflow (compact `"A-B"`/`"A"` chip on landscape, icon-only on portrait; hide `CurrentChapter` while `A-B` or custom button is active).
+  - Restored Mali-G615 `vd-lavc-film-grain=cpu` crash guard, removed `tertiary` leaks in legacy `Seeker` and `CurrentChapter`, fixed `MultiCardPanel` `2dp` step-pill connected seams (preserving `48dp` touch height), and updated stale `"Vulkan"` copy in `strings_hdr.xml`.
+  - **Prior CI build (`1afb402`)**: Run `50981038743` succeeded (artifact `fog-arm64-v8a-debug-1afb402`, ID `17514816574`).
+  - **Real-Device Verification Next**: Install `fog-arm64-v8a-debug-01e8f6c` on Realme P3 Ultra and verify smooth 4K 10-bit HDR playback (`HW+`/`HW` badge, real title, aligned controls, thumbnail scrub preview, and HDR10 passthrough under OpenGL ES `gpu-next`).
+
+### Previous Verified CI Build (`3645a5c`)
+- **Workflow Run**: **`50975834593`** — **SUCCESS** in 2m37s — artifact `fog-arm64-v8a-debug-3645a5c` (ID `17512836155`, zip `56,515,671` bytes, APK SHA-256 `306a23f558bb190f273d3475b0a81512cf460737509fa23bee7f0020bfdcb2e8`).
