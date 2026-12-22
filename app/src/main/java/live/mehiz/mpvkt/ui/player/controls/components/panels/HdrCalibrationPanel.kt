@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -242,7 +243,7 @@ private fun IsolatedHdrSignalPresetsCard(
   val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
   val activePreset by videoSettings.activePreset.collectAsState()
   val customPreset by videoSettings.customHdrPreset.collectAsState()
-  var isExpanded by remember { mutableStateOf(true) }
+  var isExpanded by rememberSaveable { mutableStateOf(true) }
 
   val signalBadgeText = remember(videoPrimaries, videoTransfer, videoColormatrix) {
     formatVideoSignalBadge(
@@ -329,7 +330,7 @@ private fun IsolatedHdrSignalPresetsCard(
           text = stringResource(R.string.hdr_sdr_content_note),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
       }
@@ -426,7 +427,7 @@ private fun IsolatedHdrToneMappingCard(
   val hdrPassthrough by videoSettings.hdrPassthrough.collectAsState()
   val toneMapping by videoSettings.toneMapping.collectAsState()
   val hdrComputePeak by videoSettings.hdrComputePeak.collectAsState()
-  var isExpanded by remember { mutableStateOf(true) }
+  var isExpanded by rememberSaveable { mutableStateOf(true) }
 
   ExpandableCard(
     isExpanded = isExpanded,
@@ -601,7 +602,7 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
         PEAK_TYP_NITS -> stringResource(R.string.hdr_peak_nits_typ, presetNits)
         PEAK_HBM_NITS -> stringResource(R.string.hdr_peak_nits_hbm, presetNits)
         PEAK_MAX_PANEL_NITS -> stringResource(R.string.hdr_peak_nits_peak, presetNits)
-        else -> presetNits.toString()
+        else -> stringResource(R.string.hdr_peak_nits, presetNits)
       }
       val border = when {
         selected -> null
@@ -663,7 +664,7 @@ private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
     valueFormatter = { v -> String.format(Locale.US, "%.2f", v) },
     onDragValue = { videoSettings.setHdrContrastRecovery(it, persist = false) },
     onCommitValue = { videoSettings.setHdrContrastRecovery(it, persist = true) },
-    defaultValue = 0.3f,
+    defaultValue = 0.0f,
   )
 }
 
@@ -674,7 +675,7 @@ private fun IsolatedHdrEqualizerCard(
 ) {
   val deband by videoSettings.debanding.collectAsState()
   val isGpuNextEnabled by videoSettings.isGpuNext.collectAsState()
-  var isExpanded by remember { mutableStateOf(true) }
+  var isExpanded by rememberSaveable { mutableStateOf(true) }
 
   ExpandableCard(
     isExpanded = isExpanded,
@@ -917,7 +918,7 @@ private fun IsolatedCalibrationFloatSlider(
           localValue = rounded
           if (rounded != lastSent) {
             lastSent = rounded
-            if (rounded == 0f || rounded == valueRange.endInclusive) {
+            if (rounded == defaultValue || rounded == valueRange.endInclusive) {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             onDragValue(rounded)
@@ -943,7 +944,7 @@ private fun IsolatedSliderHeader(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .height(FogDimensions.CompactSliderHeight),
+      .height(FogDimensions.MinTouchTarget),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
   ) {
@@ -967,17 +968,22 @@ private fun IsolatedSliderHeader(
       maxLines = 1,
       modifier = Modifier.widthIn(min = FogDimensions.SliderValueMinWidth),
     )
-    if (!isDefault) {
-      IconButton(
-        onClick = onReset,
-        modifier = Modifier.size(FogDimensions.CompactSliderHeight),
-      ) {
-        Icon(
-          imageVector = Icons.Default.RestartAlt,
-          contentDescription = stringResource(R.string.generic_reset),
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(FogDimensions.IconSmall),
-        )
+    Box(
+      modifier = Modifier.size(FogDimensions.MinTouchTarget),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (!isDefault) {
+        IconButton(
+          onClick = onReset,
+          modifier = Modifier.size(FogDimensions.MinTouchTarget),
+        ) {
+          Icon(
+            imageVector = Icons.Default.RestartAlt,
+            contentDescription = stringResource(R.string.generic_reset),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(FogDimensions.IconSmall),
+          )
+        }
       }
     }
   }

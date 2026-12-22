@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
+import java.util.Locale
 import me.zhanghai.compose.preference.ListPreference
 import me.zhanghai.compose.preference.ListPreferenceType
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
@@ -85,7 +87,7 @@ fun SubtitleSettingsTypographyCard(
   val context = LocalContext.current
   val preferences = App.graph.subtitlesPreferences
   val fileManager = App.graph.fileManager
-  var isExpanded by remember { mutableStateOf(true) }
+  var isExpanded by rememberSaveable { mutableStateOf(true) }
   var fonts by remember { mutableStateOf<ImmutableList<String>>(persistentListOf(preferences.font.defaultValue())) }
   var fontsLoadingIndicator: (@Composable () -> Unit)? by remember {
     val indicator: (@Composable () -> Unit) = {
@@ -99,19 +101,23 @@ fun SubtitleSettingsTypographyCard(
       return@LaunchedEffect
     }
     val loadedFonts = withContext(Dispatchers.IO) {
-      val folder = fileManager.fromUri(preferences.fontsFolder.get().toUri()) ?: return@withContext emptyList()
-      fileManager.listFiles(folder)
-        .filter {
-          fileManager.isFile(it) && fileManager.getName(it).lowercase().matches(".*\\.[ot]tf$".toRegex())
-        }
-        .mapNotNull {
-          runCatching {
-            fileManager.getInputStream(it)?.use { stream ->
-              TTFFile.open(stream).families.values.firstOrNull()
-            }
-          }.getOrNull()
-        }
-        .distinct()
+      runCatching {
+        val folder = fileManager.fromUri(preferences.fontsFolder.get().toUri()) ?: return@runCatching emptyList()
+        fileManager.listFiles(folder)
+          .filter { file ->
+            if (!fileManager.isFile(file)) return@filter false
+            val lowerName = fileManager.getName(file).lowercase(Locale.ROOT)
+            lowerName.endsWith(".ttf") || lowerName.endsWith(".otf")
+          }
+          .mapNotNull { file ->
+            runCatching {
+              fileManager.getInputStream(file)?.use { stream ->
+                TTFFile.open(stream).families.values.firstOrNull()
+              }
+            }.getOrNull()
+          }
+          .distinct()
+      }.getOrDefault(emptyList())
     }
     fonts = (listOf(preferences.font.defaultValue()) + loadedFonts).distinct().toImmutableList()
     fontsLoadingIndicator = null
@@ -147,7 +153,7 @@ fun SubtitleSettingsTypographyCard(
         ) {
           Icon(
             Icons.Default.FormatBold,
-            null,
+            contentDescription = stringResource(R.string.sub_style_bold),
             modifier = Modifier.size(FogDimensions.IconDefault),
           )
         }
@@ -157,7 +163,7 @@ fun SubtitleSettingsTypographyCard(
         ) {
           Icon(
             Icons.Default.FormatItalic,
-            null,
+            contentDescription = stringResource(R.string.sub_style_italic),
             modifier = Modifier.size(FogDimensions.IconDefault),
           )
         }
@@ -168,7 +174,10 @@ fun SubtitleSettingsTypographyCard(
               onJustificationChange(justification)
             },
           ) {
-            Icon(justification.icon, null)
+            Icon(
+              justification.icon,
+              contentDescription = stringResource(R.string.sub_style_justify, justification.name),
+            )
           }
         }
         Spacer(Modifier.weight(1f))

@@ -31,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -81,7 +83,11 @@ fun ExpandableCard(
       ) {
         Icon(
           Icons.Default.ArrowDropDown,
-          contentDescription = if (isExpanded) collapseContentDescription else expandContentDescription,
+          contentDescription = if (isExpanded) {
+            collapseContentDescription ?: stringResource(R.string.generic_collapse)
+          } else {
+            expandContentDescription ?: stringResource(R.string.generic_expand)
+          },
         )
       }
     }

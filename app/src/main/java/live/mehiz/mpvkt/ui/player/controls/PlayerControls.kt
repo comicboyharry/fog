@@ -1225,12 +1225,15 @@ private fun PlayerSheetsHost(
       val playbackSpeed by playerManager.playback.speed.collectAsState()
       val pitchCorrection by playerManager.audio.pitchCorrection.collectAsState()
       val speedPresets by playerPreferences.speedPresets.collectAsState()
+      val sortedSpeedPresets = remember(speedPresets) {
+        speedPresets.mapNotNull { it.toFloatOrNull() }.sorted().toImmutableList()
+      }
       PlaybackSpeedSheet(
         speed = playbackSpeed,
         pitchCorrection = pitchCorrection,
         onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
         onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
-        speedPresets = speedPresets.map { it.toFloat() }.sorted().toImmutableList(),
+        speedPresets = sortedSpeedPresets,
         onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
         onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
         onResetPresets = playerPreferences.speedPresets::delete,
@@ -1249,6 +1252,9 @@ private fun PlayerSheetsHost(
       val sleepTimerEndOfVideo by playerManager.playback.sleepTimerEndOfVideo.collectAsState()
       val abLoopLabel by playerManager.playback.abLoopLabel.collectAsState()
       val customButtons by viewModel.customButtons.collectAsState()
+      val immutableButtons = remember(customButtons) {
+        customButtons.getButtons().toImmutableList()
+      }
       MoreSheet(
         backgroundPlayback = backgroundPlayback,
         statisticsPage = statisticsPage,
@@ -1262,7 +1268,7 @@ private fun PlayerSheetsHost(
         onAudioChannelsChange = playerManager.audio::setChannels,
         onDismissRequest = onDismiss,
         onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
-        customButtons = customButtons.getButtons().toImmutableList(),
+        customButtons = immutableButtons,
         onFrameBackStep = playerManager.playback::frameBackStep,
         onFrameStep = playerManager.playback::frameStep,
         abLoopLabel = abLoopLabel,

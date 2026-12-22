@@ -161,7 +161,15 @@ fun DelayCard(
   extraSettings: @Composable ColumnScope.() -> Unit = {},
 ) {
   var delay by remember { mutableIntStateOf(delayMs) }
+  var isDirectionPositive by remember { mutableStateOf<Boolean?>(null) }
+  var wasTiming by remember { mutableStateOf(false) }
   val currentOnDelayChange by rememberUpdatedState(onDelayChange)
+
+  LaunchedEffect(delayMs, isDirectionPositive) {
+    if (isDirectionPositive == null) {
+      delay = delayMs
+    }
+  }
   Card(
     shape = FogShapes.PanelCard,
     modifier = modifier
@@ -181,7 +189,7 @@ fun DelayCard(
       title()
       OutlinedNumericChooser(
         label = { Text(stringResource(R.string.player_sheets_sub_delay_card_delay)) },
-        value = delayMs,
+        value = if (isDirectionPositive != null) delay else delayMs,
         onChange = onDelayChange,
         step = 50,
         min = Int.MIN_VALUE,
@@ -192,23 +200,24 @@ fun DelayCard(
         modifier = Modifier.animateContentSize(),
       ) { extraSettings() }
       // true (heard -> spotted), false (spotted -> heard)
-      var isDirectionPositive by remember { mutableStateOf<Boolean?>(null) }
       Row(
         horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       ) {
-        var timerStart by remember { mutableStateOf<Long?>(null) }
-        var finalDelay by remember { mutableIntStateOf(delayMs) }
         LaunchedEffect(isDirectionPositive) {
-          if (isDirectionPositive == null) {
-            currentOnDelayChange(finalDelay)
+          val positive = isDirectionPositive
+          if (positive == null) {
+            if (wasTiming) {
+              wasTiming = false
+              currentOnDelayChange(delay)
+            }
             return@LaunchedEffect
           }
-          finalDelay = delay
-          timerStart = System.currentTimeMillis()
-          val startingDelay: Int = finalDelay
-          while (isDirectionPositive != null && timerStart != null) {
-            val elapsed = System.currentTimeMillis() - timerStart!!
-            delay = startingDelay + (if (isDirectionPositive!!) elapsed else -elapsed).toInt()
+          wasTiming = true
+          val startingDelay = delayMs
+          val timerStart = System.currentTimeMillis()
+          while (true) {
+            val elapsed = System.currentTimeMillis() - timerStart
+            delay = startingDelay + (if (positive) elapsed else -elapsed).toInt()
             // Arbitrary delay of 20ms
             delay(20)
           }

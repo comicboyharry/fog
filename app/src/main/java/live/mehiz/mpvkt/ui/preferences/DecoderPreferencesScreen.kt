@@ -125,8 +125,9 @@ object DecoderPreferencesScreen : Screen {
             value = debanding,
             onValueChange = { preferences.debanding.set(it) },
             values = Debanding.entries,
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
             title = { Text(stringResource(R.string.pref_decoder_debanding_title)) },
-            summary = { Text(debanding.name) },
+            summary = { Text(stringResource(debanding.titleRes)) },
           )
           val useYUV420p by preferences.useYUV420P.collectAsState()
           SwitchPreference(

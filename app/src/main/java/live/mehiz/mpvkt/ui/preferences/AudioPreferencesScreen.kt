@@ -110,7 +110,11 @@ object AudioPreferencesScreen : Screen {
           }
           SliderPreference(
             value = volumeBoostCap.toFloat(),
-            onValueChange = { preferences.volumeBoostCap.set(it.roundToInt()) },
+            onValueChange = {
+              val committed = it.roundToInt()
+              volumeBoostCapPreview = committed.toFloat()
+              preferences.volumeBoostCap.set(committed)
+            },
             title = { Text(stringResource(R.string.pref_audio_volume_boost_cap)) },
             valueRange = 0f..200f,
             summary = {

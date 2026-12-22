@@ -58,7 +58,10 @@ object AboutScreen : Screen {
           title = { Text(text = stringResource(id = R.string.pref_about_title)) },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(imageVector = Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+              Icon(
+                imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.generic_back),
+              )
             }
           },
         )
@@ -124,7 +127,7 @@ object AboutScreen : Screen {
               context.openUrlSafely(context.getString(R.string.github_repo_url))
             },
           ) {
-            Icon(imageVector = SimpleIcons.Github, contentDescription = null)
+            Icon(imageVector = SimpleIcons.Github, contentDescription = "GitHub")
           }
         }
       }
@@ -151,7 +154,10 @@ object LibrariesScreen : Screen {
           title = { Text(text = stringResource(R.string.pref_about_oss_libraries)) },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(imageVector = Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+              Icon(
+                imageVector = Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.generic_back),
+              )
             }
           },
         )

@@ -113,26 +113,35 @@ object AdvancedPreferencesScreen : Screen {
             iconButtonIcon = {
               Icon(
                 Icons.Default.Clear,
-                contentDescription = stringResource(R.string.generic_reset),
+                contentDescription = stringResource(R.string.generic_clear),
               )
             },
             onIconButtonClick = { preferences.mpvConfStorageUri.delete() },
             iconButtonEnabled = mpvConfStorageLocation.isNotBlank(),
           )
           var mpvConf by remember { mutableStateOf(preferences.mpvConf.get()) }
-          LaunchedEffect(true) {
+          LaunchedEffect(mpvConfStorageLocation) {
             if (mpvConfStorageLocation.isBlank()) return@LaunchedEffect
-            withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
               val tempFile = kotlin.io.path.createTempFile()
-              runCatching {
-                val uri = DocumentFile.fromTreeUri(
-                  context,
-                  mpvConfStorageLocation.toUri(),
-                )!!.findFile("mpv.conf")!!.uri
-                context.contentResolver.openInputStream(uri)?.copyTo(tempFile.outputStream())
-                preferences.mpvConf.set(tempFile.readLines().fastJoinToString("\n"))
+              try {
+                runCatching {
+                  val uri = DocumentFile.fromTreeUri(
+                    context,
+                    mpvConfStorageLocation.toUri(),
+                  )?.findFile("mpv.conf")?.uri ?: return@runCatching null
+                  context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { out -> input.copyTo(out) }
+                  } ?: return@runCatching null
+                  tempFile.readLines().fastJoinToString("\n")
+                }.getOrNull()
+              } finally {
+                tempFile.deleteIfExists()
               }
-              tempFile.deleteIfExists()
+            }
+            if (loaded != null) {
+              preferences.mpvConf.set(loaded)
+              mpvConf = loaded
             }
           }
           TextFieldPreference(
@@ -171,19 +180,28 @@ object AdvancedPreferencesScreen : Screen {
             summary = { if (mpvConf.isNotBlank()) Text(mpvConf.lines()[0]) },
           )
           var inputConf by remember { mutableStateOf(preferences.inputConf.get()) }
-          LaunchedEffect(true) {
+          LaunchedEffect(mpvConfStorageLocation) {
             if (mpvConfStorageLocation.isBlank()) return@LaunchedEffect
-            withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
               val tempFile = kotlin.io.path.createTempFile()
-              runCatching {
-                val uri = DocumentFile.fromTreeUri(
-                  context,
-                  mpvConfStorageLocation.toUri(),
-                )!!.findFile("input.conf")!!.uri
-                context.contentResolver.openInputStream(uri)?.copyTo(tempFile.outputStream())
-                preferences.inputConf.set(tempFile.readLines().fastJoinToString("\n"))
+              try {
+                runCatching {
+                  val uri = DocumentFile.fromTreeUri(
+                    context,
+                    mpvConfStorageLocation.toUri(),
+                  )?.findFile("input.conf")?.uri ?: return@runCatching null
+                  context.contentResolver.openInputStream(uri)?.use { input ->
+                    tempFile.outputStream().use { out -> input.copyTo(out) }
+                  } ?: return@runCatching null
+                  tempFile.readLines().fastJoinToString("\n")
+                }.getOrNull()
+              } finally {
+                tempFile.deleteIfExists()
               }
-              tempFile.deleteIfExists()
+            }
+            if (loaded != null) {
+              preferences.inputConf.set(loaded)
+              inputConf = loaded
             }
           }
           TextFieldPreference(
