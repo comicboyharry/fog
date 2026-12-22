@@ -48,7 +48,7 @@ object PlayerPreferencesScreen : Screen {
             IconButton(onClick = backstack::removeLastOrNull) {
               Icon(
                 Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = stringResource(R.string.library_back_to_folders),
+                contentDescription = stringResource(R.string.generic_back),
               )
             }
           },

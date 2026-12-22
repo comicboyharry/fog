@@ -65,7 +65,7 @@ object DecoderPreferencesScreen : Screen {
             IconButton(onClick = backstack::removeLastOrNull) {
               Icon(
                 Icons.AutoMirrored.Default.ArrowBack,
-                contentDescription = stringResource(R.string.library_back_to_folders),
+                contentDescription = stringResource(R.string.generic_back),
               )
             }
           },

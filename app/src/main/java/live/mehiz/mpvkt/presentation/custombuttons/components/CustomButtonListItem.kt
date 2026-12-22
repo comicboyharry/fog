@@ -84,13 +84,13 @@ fun CustomButtonListItem(
         onClick = { onMoveUp(customButton) },
         enabled = canMoveUp,
       ) {
-        Icon(imageVector = Icons.Outlined.ArrowDropUp, contentDescription = "Move up")
+        Icon(imageVector = Icons.Outlined.ArrowDropUp, contentDescription = stringResource(R.string.generic_move_up))
       }
       IconButton(
         onClick = { onMoveDown(customButton) },
         enabled = canMoveDown,
       ) {
-        Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = "Move down")
+        Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.generic_move_down))
       }
       Spacer(modifier = Modifier.weight(1f))
 

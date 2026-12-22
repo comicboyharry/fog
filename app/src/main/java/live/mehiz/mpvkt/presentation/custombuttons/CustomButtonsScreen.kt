@@ -63,13 +63,13 @@ fun CustomButtonsScreen(
           IconButton(onClick = { onNavigateBack() }) {
             Icon(
               Icons.AutoMirrored.Default.ArrowBack,
-              contentDescription = stringResource(R.string.library_back_to_folders),
+              contentDescription = stringResource(R.string.generic_back),
             )
           }
         },
         actions = {
           IconButton(onClick = { onClickFaq() }) {
-            Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help")
+            Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = stringResource(R.string.generic_help))
           }
         },
       )

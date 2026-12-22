@@ -1036,14 +1036,15 @@ private fun SeekbarHost(
   val pausedForCache by playback.pausedForCache.collectAsState()
   val invertDuration by playerPreferences.invertDuration.collectAsState()
   val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
+  val seekEpoch by viewModel.playerManager.asyncWriter.seekEpoch.collectAsState()
   val ioScope = rememberCoroutineScope()
   var latestDragPosition by remember { mutableStateOf<Float?>(null) }
   var pendingSettleTarget by remember { mutableStateOf<Float?>(null) }
   var lastLiveSeekPos by remember { mutableFloatStateOf(-1f) }
   var dragging by remember { mutableStateOf(false) }
 
-  // Drop any stale settle hold when a gesture seek starts/ends or the media timeline changes.
-  LaunchedEffect(duration, chapters, gestureSeekPosition != null) {
+  // Drop any stale settle hold when a chapter/file seek, gesture seek, or timeline change occurs.
+  LaunchedEffect(seekEpoch, duration, chapters, gestureSeekPosition != null) {
     pendingSettleTarget = null
   }
 

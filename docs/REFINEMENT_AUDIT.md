@@ -23,12 +23,12 @@ Live engineering scorecard tracking **FOG** (`app.fog.player`) through recursive
 
 ## Scorecard Progression (Target: ALL >= 9.2 / 10)
 
-| Category | Baseline (`73ab398`) | Iteration 1 (Pending Merge) | Iteration 2 | Final Target |
+| Category | Baseline (`73ab398`) | Iter 1 (`520cfd1` / `f7558c2`) | Iteration 2 (Active) | Final Target |
 | --- | :---: | :---: | :---: | :---: |
-| **Space Efficiency & Placement** | **6.4 / 10** | — | — | >= 9.2 |
-| **Design Cohesion** | **7.8 / 10** | — | — | >= 9.2 |
-| **HDR & Mali/Vulkan Optimization** | **7.1 / 10** | — | — | >= 9.2 |
-| **120Hz Slider & Scroll Smoothness** | **6.6 / 10** | — | — | >= 9.2 |
+| **Space Efficiency & Placement** | **6.4 / 10** | **8.6 / 10** | Pending | >= 9.2 |
+| **Design Cohesion** | **7.8 / 10** | **8.4 / 10** | Pending | >= 9.2 |
+| **HDR & Mali/Vulkan Optimization** | **7.1 / 10** | **8.1 / 10** | Pending | >= 9.2 |
+| **120Hz Slider & Scroll Smoothness** | **6.6 / 10** | **7.8 / 10** | Pending | >= 9.2 |
 
 *(Note: Baseline scores intentionally reset from `POLISH_REPORT.md` to reflect a strict cold audit against the Realme P3 Ultra 10-bit HDR, adaptive non-blocking sheet, zero-duplication HUD, caching, and audio-focus requirements.)*
 
@@ -63,8 +63,17 @@ Live engineering scorecard tracking **FOG** (`app.fog.player`) through recursive
 
 ## Iteration Log
 
-### Iteration 1 — Active Parallel Worktrees (In Progress)
-- **Lane 1 (`antigravity` / Comic)**: Playback engine, Mali-G615 Vulkan HDR, Audio Focus, PiP fix, `MpvAsyncPropertyWriter` no-op dedup, off-main `PlaybackState`/`VideoSettings`/`TracksState`/`SubtitleSettings`, black `Theme.Fog.Player`, `PlayerUtils`, `NOTICE`.
-- **Lane 2 (`antigravity_3` / harry12)**: `MediaInfo` `detachFd()` + `MaxCLL`/`MaxFALL`, `Semaphore(4)`, composite LRU key, `RGB_565` `inSampleSize`, atomic `.tmp` + debounced prune, N+1 Room fix, `NaturalOrderComparator`, `shouldSkipFolder`, `FilePickerScreen` IO fix.
-- **Lane 3A (`antigravity_2` / Always)**: `DesignTokens.kt`, adaptive non-blocking `PlayerSheet.kt` & `MultiCardPanel.kt`, compact IINA-style `HdrCalibrationPanel.kt`, zero-duplication edge-aware Player HUD, `SliderItem.kt` compact & float no-op dedup, adaptive delay panels.
-- **Lane 3B (`opencode/muse-ember-1.1-free`)**: Dense `VideoCard` with 4-corner micro-badges, single-row `LibraryToolbar`, batched enrichment & single-pass `Dispatchers.Default` filter/tree, adaptive `MediaInfoSheet`, `HomeScreen` SAF persistence, `NetworkStreamsScreen` IO fix.
+### Iteration 1 — Merged, Verified & Green CI (`f7558c2`)
+- **Lane 1 (`antigravity` / Comic, `63a3b65`)**: Playback engine, Mali-G615 Vulkan HDR (`vulkan-queue-count=1`, `gpu-shader-cache-dir`, `icc-cache-dir`, `display-fps-override`, `video-sync=display-resample`, `hwdec` fallback chain, `ao=audiotrack,opensles`, `audio-set-media-role`, `secondary-sub-*`), audio focus overhaul, PiP aspect fix, `MpvAsyncPropertyWriter` no-op dedup, off-main `PlaybackState`/`VideoSettings`/`TracksState`/`SubtitleSettings`, black `Theme.Fog.Player`, `PlayerUtils` fd safety, `NOTICE` attribution.
+- **Lane 2 (`antigravity_3` / harry12, `44da190`)**: `MediaInfoReader` `detachFd()` + `MaxCLL`/`MaxFALL`/`subtitleCodecs`, `Semaphore(4)`, composite thumbnail LRU key, `RGB_565` `inSampleSize`, atomic `.tmp` + debounced disk pruning, batch Room lookup (zero N+1), `NaturalOrderComparator`, `shouldSkipFolder`, `FilePickerScreen` IO fix.
+- **Lane 3A (`antigravity_2` / Always, `cc686a3`)**: `DesignTokens.kt`, adaptive non-blocking `PlayerSheet.kt` & `MultiCardPanel.kt` (36% landscape right-docked / 38% portrait bottom), compact IINA-style `HdrCalibrationPanel.kt`, zero-duplication edge-aware Player HUD, `SliderItem.kt` compact & float no-op dedup, adaptive delay panels.
+- **Lane 3B (`opencode/muse-ember-1.1-free`, `482d977`)**: Dense `VideoCard` with 4-corner micro-badges, single-row `LibraryToolbar`, batched enrichment overrides (`mutableStateMapOf`) & single-pass `Dispatchers.Default` filter/tree, adaptive `MediaInfoSheet`, `HomeScreen` SAF persistence, `NetworkStreamsScreen` IO fix.
+- **Iteration 2A local polish (`520cfd1`)**: Corrected Realme P3 Ultra peak labels (`600 · Typ` / `1200 · HBM` / `1500 · Peak`), `RGBA_1010102`, `Surface.setFrameRate`, API 35 `setDesiredHdrHeadroom`, DV P5 tone-map guard, `ad-lavc-downmix=no` with `audio-normalize-downmix=yes`, `vulkan-swap-mode=fifo`, `voNeedsRestore`, off-main `LiveMediaSnapshot`, `panelCardsColors()` via `collectAsState()`, settle-aware `SeekbarHost` (0.5s coarse scrub dedupe + 120ms/1.5s thumb hold + off-main `invertDuration`), `@Immutable` annotations, strict 4dp grid (`0` off-grid `.dp`).
+- **CI Self-Heal (`f7558c2`)**: Run `50967745928` (`520cfd1`) caught 2 compile errors in `SubtitleSettingsTypographyCard.kt` (`PersistentList` vs `ImmutableList` and `SliderItem` trailing lambda parameter ordering). Fixed immediately in `SliderItem.kt` and `SubtitleSettingsTypographyCard.kt`.
+- **Green CI Verification**: Run **`50968187725`** (`f7558c2`) **succeeded in 2m03s** — artifact `fog-arm64-v8a-debug-f7558c2` (ID `17510275467`, `56,625,874` bytes).
+- **Cold Review (`antigravity_3` on `520cfd1`)**: Scores jumped to Space Efficiency **8.6**, Design Cohesion **8.4**, HDR & Mali/Vulkan **8.1**, 120Hz Smoothness **7.8** (license compliance: **Pass**).
+
+### Iteration 2 — Active Parallel Worktrees (Fixing Top 8 Cold-Audit Defects)
+- **Lane A (`antigravity` / Comic)**: Fix stuck 50% audio focus ducking (`restoreDuckIfNeeded()`), `loadVideoPlaybackState` `fileLoadEpoch` race, centralized HDR passthrough policy (`hdr-compute-peak` `"no"`/`"auto"` + `contrast-recovery` `"0.00"`), bounded runtime `hwdec` fallback state machine, `setPropertyString("force-window", "yes")`, off-main `grabThumbnail(1080)` / `saveState()` / `createPipParams()` / cached `VideoTransform` / guarded `colorMode` split, exposed `seekEpoch: StateFlow<Long>`.
+- **Lane B (`opencode/subq-savant-1.4-free`)**: `MediaInfoSheet` `MaxCLL`/`MaxFALL`/`subtitleCodecs` rows + `DesignTokens` helpers & cutout/curved insets, single-pass Library filter/build + O(1) enrichment map + API 34/35 partial media access UX, `FilePickerScreen` O(dirs) SAF fix, `HomeScreen` `FogSpacing.XSmall` & `NetworkStreamsScreen` a11y labels.
+- **Lane C (`opencode/deepseek-v4.1-flash-free`)**: `SeekbarHost` stale-settle reset, `MultiCardPanel` `SaveableStateHolder`, compact `MoreSheet` header, `ImmutableList` speed presets, dead commented `MPVLib` cleanup, IINA-style HDR reset-when-modified & SDR note, `AboutScreen` `startActivity` safety + updated `privacy_policy_url`.
