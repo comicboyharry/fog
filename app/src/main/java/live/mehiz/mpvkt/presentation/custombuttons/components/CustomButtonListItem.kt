@@ -84,13 +84,13 @@ fun CustomButtonListItem(
         onClick = { onMoveUp(customButton) },
         enabled = canMoveUp,
       ) {
-        Icon(imageVector = Icons.Outlined.ArrowDropUp, contentDescription = null)
+        Icon(imageVector = Icons.Outlined.ArrowDropUp, contentDescription = "Move up")
       }
       IconButton(
         onClick = { onMoveDown(customButton) },
         enabled = canMoveDown,
       ) {
-        Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = null)
+        Icon(imageVector = Icons.Outlined.ArrowDropDown, contentDescription = "Move down")
       }
       Spacer(modifier = Modifier.weight(1f))
 
@@ -100,7 +100,7 @@ fun CustomButtonListItem(
         Icon(
           imageVector = starImage,
           tint = starColor,
-          contentDescription = null,
+          contentDescription = stringResource(R.string.player_sheets_sub_delay_subtitle_type_primary),
         )
       }
       IconButton(onClick = onRename) {

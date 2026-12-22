@@ -45,7 +45,10 @@ object AppearancePreferencesScreen : Screen {
           title = { Text(text = stringResource(R.string.pref_appearance_title)) },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )

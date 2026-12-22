@@ -27,6 +27,7 @@ import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.Decoder
 import live.mehiz.mpvkt.ui.player.HDR_PEAK_PRESETS
 import live.mehiz.mpvkt.ui.player.ToneMappingAlgorithm
+import live.mehiz.mpvkt.ui.player.hdrPeakPresetLabel
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 import me.zhanghai.compose.preference.ListPreference
 import me.zhanghai.compose.preference.PreferenceCategory
@@ -62,7 +63,10 @@ object DecoderPreferencesScreen : Screen {
           },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )
@@ -164,25 +168,9 @@ object DecoderPreferencesScreen : Screen {
             value = targetPeak,
             onValueChange = preferences.hdrTargetPeak::set,
             values = HDR_PEAK_PRESETS,
-            valueToText = { peak ->
-              AnnotatedString(
-                if (peak <= 0) {
-                  context.getString(R.string.pref_decoder_peak_auto)
-                } else {
-                  context.getString(R.string.pref_decoder_peak_nits, peak)
-                },
-              )
-            },
+            valueToText = { peak -> AnnotatedString(hdrPeakPresetLabel(peak)) },
             title = { Text(stringResource(R.string.pref_decoder_target_peak_title)) },
-            summary = {
-              Text(
-                if (targetPeak <= 0) {
-                  stringResource(R.string.pref_decoder_peak_auto)
-                } else {
-                  stringResource(R.string.pref_decoder_peak_nits, targetPeak)
-                },
-              )
-            },
+            summary = { Text(hdrPeakPresetLabel(targetPeak)) },
           )
           val hdrComputePeak by preferences.hdrComputePeak.collectAsState()
           SwitchPreference(

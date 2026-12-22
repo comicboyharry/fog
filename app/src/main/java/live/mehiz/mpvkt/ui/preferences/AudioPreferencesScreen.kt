@@ -16,6 +16,9 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -51,7 +54,10 @@ object AudioPreferencesScreen : Screen {
           },
           navigationIcon = {
             IconButton(onClick = backstack::removeLastOrNull) {
-              Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack,
+                contentDescription = stringResource(R.string.library_back_to_folders),
+              )
             }
           },
         )
@@ -99,22 +105,26 @@ object AudioPreferencesScreen : Screen {
             summary = { Text(text = context.getString(audioChannel.title)) },
           )
           val volumeBoostCap by preferences.volumeBoostCap.collectAsState()
+          var volumeBoostCapPreview by remember(volumeBoostCap) {
+            mutableFloatStateOf(volumeBoostCap.toFloat())
+          }
           SliderPreference(
             value = volumeBoostCap.toFloat(),
             onValueChange = { preferences.volumeBoostCap.set(it.roundToInt()) },
             title = { Text(stringResource(R.string.pref_audio_volume_boost_cap)) },
             valueRange = 0f..200f,
             summary = {
+              val previewCap = volumeBoostCapPreview.roundToInt()
               Text(
-                if (volumeBoostCap == 0) {
+                if (previewCap == 0) {
                   stringResource(R.string.pref_audio_volume_boost_cap_disabled)
                 } else {
-                  stringResource(R.string.pref_audio_volume_boost_cap_summary, 100 + volumeBoostCap, volumeBoostCap)
+                  stringResource(R.string.pref_audio_volume_boost_cap_summary, 100 + previewCap, previewCap)
                 },
               )
             },
-            onSliderValueChange = { preferences.volumeBoostCap.set(it.roundToInt()) },
-            sliderValue = volumeBoostCap.toFloat(),
+            onSliderValueChange = { volumeBoostCapPreview = it },
+            sliderValue = volumeBoostCapPreview,
           )
           PreferenceCategory(
             title = { Text(stringResource(R.string.pref_audio_decoding_category)) },

@@ -80,9 +80,18 @@ fun VideoSettingsDebandCard(
               onCheckedChange = { _ -> onDebandingChange(it) },
             ) {
               when (it) {
-                Debanding.None -> Icon(Icons.Default.NotInterested, null)
-                Debanding.CPU -> Icon(Icons.Default.Memory, null)
-                Debanding.GPU -> Icon(painterResource(R.drawable.expansion_card), null)
+                Debanding.None -> Icon(
+                  Icons.Default.NotInterested,
+                  contentDescription = stringResource(it.titleRes),
+                )
+                Debanding.CPU -> Icon(
+                  Icons.Default.Memory,
+                  contentDescription = stringResource(it.titleRes),
+                )
+                Debanding.GPU -> Icon(
+                  painter = painterResource(R.drawable.expansion_card),
+                  contentDescription = stringResource(it.titleRes),
+                )
               }
             }
           }

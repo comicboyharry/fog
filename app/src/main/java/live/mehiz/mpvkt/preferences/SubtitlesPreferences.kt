@@ -5,8 +5,6 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.FormatAlignJustify
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -29,12 +27,12 @@ class SubtitlesPreferences(preferenceStore: PreferenceStore) {
   val bold = preferenceStore.getBoolean("sub_bold")
   val italic = preferenceStore.getBoolean("sub_italic")
 
-  val textColor = preferenceStore.getInt("sub_color_text", Color.White.toArgb())
+  val textColor = preferenceStore.getInt("sub_color_text", android.graphics.Color.WHITE)
 
-  val borderColor = preferenceStore.getInt("sub_color_border", Color.Black.toArgb())
+  val borderColor = preferenceStore.getInt("sub_color_border", android.graphics.Color.BLACK)
   val borderStyle = preferenceStore.getEnum("sub_border_style", SubtitlesBorderStyle.OutlineAndShadow)
   val shadowOffset = preferenceStore.getInt("sub_shadow_offset")
-  val backgroundColor = preferenceStore.getInt("sub_color_bg", Color.Transparent.toArgb())
+  val backgroundColor = preferenceStore.getInt("sub_color_bg", android.graphics.Color.TRANSPARENT)
 
   val justification = preferenceStore.getEnum("sub_justify", SubtitleJustification.Auto)
   val subPos = preferenceStore.getInt("sub_pos", 100)

@@ -48,6 +48,8 @@ fun ExpandableCard(
   shape: Shape = FogShapes.Card,
   border: BorderStroke? = null,
   elevation: CardElevation = CardDefaults.cardElevation(),
+  expandContentDescription: String? = null,
+  collapseContentDescription: String? = null,
   content: @Composable () -> Unit,
 ) {
   val motionScheme = MaterialTheme.motionScheme
@@ -77,7 +79,10 @@ fun ExpandableCard(
         modifier = Modifier.graphicsLayer { rotationZ = rotationState },
         onClick = { onExpand(!isExpanded) },
       ) {
-        Icon(Icons.Default.ArrowDropDown, null)
+        Icon(
+          Icons.Default.ArrowDropDown,
+          contentDescription = if (isExpanded) collapseContentDescription else expandContentDescription,
+        )
       }
     }
     Box(Modifier.animateContentSize(animationSpec = motionScheme.defaultSpatialSpec())) {
