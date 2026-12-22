@@ -1,7 +1,10 @@
 package live.mehiz.mpvkt.ui.player.controls.components.sheets
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,15 +19,22 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
+import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import live.mehiz.mpvkt.ui.player.TrackNode
 import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @Composable
@@ -63,30 +73,42 @@ fun AddTrackRow(
   modifier: Modifier = Modifier,
   actions: @Composable RowScope.() -> Unit = {},
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+      .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
+      .padding(horizontal = MaterialTheme.spacing.medium, vertical = FogSpacing.XSmall),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+    horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     Row(
       modifier = Modifier
-        .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
-        .clickable(onClick = onClick)
         .weight(1f)
-        .padding(start = MaterialTheme.spacing.medium, end = MaterialTheme.spacing.smaller),
-      horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
+        .fogExpressivePressScale(interactionSource, pressedScale = 0.95f)
+        .clip(FogShapes.Pill)
+        .background(MaterialTheme.colorScheme.secondaryContainer)
+        .clickable(
+          interactionSource = interactionSource,
+          indication = ripple(),
+          onClick = onClick,
+        )
+        .padding(horizontal = FogSpacing.Large),
+      horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Icon(
         Icons.Default.Add,
-        null,
-        modifier = Modifier.size(FogDimensions.IconDefault),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.size(FogDimensions.IconMedium),
       )
       Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
       )
     }
     actions()

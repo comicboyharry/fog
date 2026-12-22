@@ -68,6 +68,11 @@ import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
 import live.mehiz.mpvkt.preferences.AudioChannels
+import live.mehiz.mpvkt.presentation.components.ExpressiveActionTile
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -130,15 +135,13 @@ fun MoreSheet(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
           )
-          IconToggleButton(
-            checked = backgroundPlayback,
-            onCheckedChange = onBackgroundPlaybackChange,
-          ) {
-            Icon(
-              if (backgroundPlayback) Icons.Default.Headset else Icons.Default.HeadsetOff,
-              contentDescription = stringResource(R.string.pref_enable_background_playback),
-            )
-          }
+          ExpressiveTonalIconButton(
+            icon = if (backgroundPlayback) Icons.Default.Headset else Icons.Default.HeadsetOff,
+            contentDescription = stringResource(R.string.pref_enable_background_playback),
+            onClick = { onBackgroundPlaybackChange(!backgroundPlayback) },
+            selected = backgroundPlayback,
+            tone = ExpressiveTone.Secondary,
+          )
         }
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -146,25 +149,21 @@ fun MoreSheet(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           var isSleepTimerDialogShown by remember { mutableStateOf(false) }
-          TextButton(onClick = { isSleepTimerDialogShown = true }) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            ) {
-              Icon(imageVector = Icons.Outlined.Timer, contentDescription = null)
-              Text(
-                text = when {
-                  sleepTimerEndOfVideo -> stringResource(R.string.power_sleep_eof_short)
-                  remainingTime == 0 -> stringResource(R.string.timer_title)
-                  else -> stringResource(
-                    R.string.timer_remaining,
-                    DateUtils.formatElapsedTime(remainingTime.toLong()),
-                  )
-                },
-                style = MaterialTheme.typography.labelLarge.tabularNums(),
+          ExpressiveTonalPillButton(
+            label = when {
+              sleepTimerEndOfVideo -> stringResource(R.string.power_sleep_eof_short)
+              remainingTime == 0 -> stringResource(R.string.timer_title)
+              else -> stringResource(
+                R.string.timer_remaining,
+                DateUtils.formatElapsedTime(remainingTime.toLong()),
               )
-            }
-          }
+            },
+            icon = Icons.Outlined.Timer,
+            onClick = { isSleepTimerDialogShown = true },
+            tone = ExpressiveTone.Secondary,
+            selected = sleepTimerEndOfVideo || remainingTime > 0,
+            modifier = Modifier.weight(1f),
+          )
           if (isSleepTimerDialogShown) {
             TimePickerDialog(
               remainingTime = remainingTime,
@@ -172,15 +171,14 @@ fun MoreSheet(
               onTimeSelect = onStartTimer,
             )
           }
-          TextButton(onClick = onEnterFiltersPanel) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            ) {
-              Icon(imageVector = Icons.Default.Tune, contentDescription = null)
-              Text(text = stringResource(id = R.string.player_sheets_filters_title))
-            }
-          }
+          ExpressiveTonalPillButton(
+            label = stringResource(id = R.string.player_sheets_filters_title),
+            icon = Icons.Default.Tune,
+            onClick = onEnterFiltersPanel,
+            tone = ExpressiveTone.Secondary,
+            selected = false,
+            modifier = Modifier.weight(1f),
+          )
         }
       }
 
@@ -196,63 +194,86 @@ fun MoreSheet(
           text = stringResource(R.string.power_controls_section),
           style = MaterialTheme.typography.titleSmall,
         )
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
-          verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-        ) {
+        val quickActions = buildList<@Composable (Modifier) -> Unit> {
           if (onFrameBackStep != null) {
-            AssistChip(
-              onClick = onFrameBackStep,
-              label = { Text(stringResource(R.string.power_frame_back)) },
-              leadingIcon = { Icon(Icons.Default.SkipPrevious, contentDescription = null) },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.SkipPrevious,
+                label = stringResource(R.string.power_frame_back),
+                onClick = onFrameBackStep,
+                tone = ExpressiveTone.Secondary,
+                modifier = m,
+              )
+            }
           }
           if (onFrameStep != null) {
-            AssistChip(
-              onClick = onFrameStep,
-              label = { Text(stringResource(R.string.power_frame_forward)) },
-              leadingIcon = { Icon(Icons.Default.SkipNext, contentDescription = null) },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.SkipNext,
+                label = stringResource(R.string.power_frame_forward),
+                onClick = onFrameStep,
+                tone = ExpressiveTone.Secondary,
+                modifier = m,
+              )
+            }
           }
           if (onCycleAbLoop != null) {
-            FilterChip(
-              selected = abLoopLabel != null,
-              onClick = onCycleAbLoop,
-              label = { Text(abLoopLabel ?: stringResource(R.string.power_ab_loop)) },
-              leadingIcon = { Icon(Icons.Default.Loop, contentDescription = null) },
-              trailingIcon = if (abLoopLabel != null && onClearAbLoop != null) {
-                {
-                  Icon(
-                    Icons.Default.Clear,
-                    contentDescription = stringResource(R.string.power_ab_loop_clear),
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onClearAbLoop),
-                  )
-                }
-              } else {
-                null
-              },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.Loop,
+                label = abLoopLabel ?: stringResource(R.string.power_ab_loop),
+                onClick = onCycleAbLoop,
+                onLongClick = onClearAbLoop,
+                selected = abLoopLabel != null,
+                tone = ExpressiveTone.Secondary,
+                modifier = m,
+              )
+            }
           }
           if (onOpenHdrCalibration != null) {
-            AssistChip(
-              onClick = onOpenHdrCalibration,
-              label = { Text(stringResource(R.string.power_hdr_calibration)) },
-              leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.AutoAwesome,
+                label = stringResource(R.string.power_hdr_calibration),
+                onClick = onOpenHdrCalibration,
+                selected = true,
+                tone = ExpressiveTone.TertiaryHdr,
+                modifier = m,
+              )
+            }
           }
           if (onOpenMediaInfo != null) {
-            AssistChip(
-              onClick = onOpenMediaInfo,
-              label = { Text(stringResource(R.string.power_media_info)) },
-              leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.Info,
+                label = stringResource(R.string.power_media_info),
+                onClick = onOpenMediaInfo,
+                tone = ExpressiveTone.Secondary,
+                modifier = m,
+              )
+            }
           }
           if (onEnterPip != null) {
-            AssistChip(
-              onClick = onEnterPip,
-              label = { Text(stringResource(R.string.power_enter_pip)) },
-              leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, contentDescription = null) },
-            )
+            add { m ->
+              ExpressiveActionTile(
+                icon = Icons.Default.PictureInPictureAlt,
+                label = stringResource(R.string.power_enter_pip),
+                onClick = onEnterPip,
+                tone = ExpressiveTone.Secondary,
+                modifier = m,
+              )
+            }
+          }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller)) {
+          quickActions.chunked(3).forEach { rowItems ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+            ) {
+              rowItems.forEach { render -> render(Modifier.weight(1f)) }
+              repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
           }
         }
       }
@@ -262,13 +283,13 @@ fun MoreSheet(
         style = MaterialTheme.typography.titleSmall,
       )
       LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
       ) {
         item(key = "sleep_off", contentType = "sleep_chip") {
-          FilterChip(
+          ExpressiveMorphChip(
+            label = stringResource(R.string.player_sheets_tracks_off),
             selected = remainingTime == 0 && !sleepTimerEndOfVideo,
             onClick = { onStartTimer(0) },
-            label = { Text(stringResource(R.string.player_sheets_tracks_off)) },
           )
         }
         items(
@@ -277,18 +298,19 @@ fun MoreSheet(
           contentType = { "sleep_chip" },
         ) { minutes ->
           val seconds = minutes * 60
-          FilterChip(
+          ExpressiveMorphChip(
+            label = "${minutes}m",
             selected = !sleepTimerEndOfVideo && remainingTime in (seconds - 30)..(seconds + 30),
             onClick = { onStartTimer(seconds) },
-            label = { Text("${minutes}m", style = MaterialTheme.typography.labelLarge.tabularNums()) },
+            useTabularNumbers = true,
           )
         }
         if (onStartSleepTimerEndOfVideo != null) {
           item(key = "sleep_eof", contentType = "sleep_chip") {
-            FilterChip(
+            ExpressiveMorphChip(
+              label = stringResource(R.string.power_sleep_eof),
               selected = sleepTimerEndOfVideo,
               onClick = onStartSleepTimerEndOfVideo,
-              label = { Text(stringResource(R.string.power_sleep_eof)) },
             )
           }
         }
@@ -299,26 +321,22 @@ fun MoreSheet(
         style = MaterialTheme.typography.titleSmall,
       )
       LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
       ) {
         items(
           count = 6,
           key = { "stats_$it" },
           contentType = { "stats_chip" },
         ) { page ->
-          FilterChip(
-            label = {
-              Text(
-                text = if (page == 0) {
-                  stringResource(R.string.player_sheets_tracks_off)
-                } else {
-                  stringResource(R.string.player_sheets_stats_page_chip, page)
-                },
-                style = MaterialTheme.typography.labelLarge.tabularNums(),
-              )
+          ExpressiveMorphChip(
+            label = if (page == 0) {
+              stringResource(R.string.player_sheets_tracks_off)
+            } else {
+              stringResource(R.string.player_sheets_stats_page_chip, page)
             },
-            onClick = { onStatisticsPageChange(page) },
             selected = statisticsPage == page,
+            onClick = { onStatisticsPageChange(page) },
+            useTabularNumbers = true,
           )
         }
       }
@@ -329,32 +347,17 @@ fun MoreSheet(
           style = MaterialTheme.typography.titleSmall,
         )
         FlowRow(
-          verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+          verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
           maxItemsInEachRow = Int.MAX_VALUE,
         ) {
           customButtons.forEach { button ->
-
-            val inputChipInteractionSource = remember { MutableInteractionSource() }
-
-            Box {
-              FilterChip(
-                onClick = {},
-                label = { Text(text = button.title) },
-                selected = false,
-                interactionSource = inputChipInteractionSource,
-              )
-              Box(
-                modifier = Modifier
-                  .matchParentSize()
-                  .combinedClickable(
-                    onClick = { onCustomButtonClick(button) },
-                    onLongClick = { onCustomButtonLongClick(button) },
-                    interactionSource = inputChipInteractionSource,
-                    indication = null,
-                  ),
-              )
-            }
+            ExpressiveMorphChip(
+              label = button.title,
+              selected = false,
+              onClick = { onCustomButtonClick(button) },
+              onLongClick = { onCustomButtonLongClick(button) },
+            )
           }
         }
       }
@@ -363,17 +366,17 @@ fun MoreSheet(
         style = MaterialTheme.typography.titleSmall,
       )
       LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
       ) {
         items(
           items = AudioChannels.entries,
           key = { "ch_${it.name}" },
           contentType = { "channel_chip" },
         ) {
-          FilterChip(
+          ExpressiveMorphChip(
+            label = stringResource(id = it.title),
             selected = audioChannels == it,
             onClick = { onAudioChannelsChange(it) },
-            label = { Text(text = stringResource(id = it.title)) },
           )
         }
       }

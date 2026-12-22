@@ -64,6 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderValueHeader
 import live.mehiz.mpvkt.ui.player.CUSTOM_PRESET_KEY
 import live.mehiz.mpvkt.ui.player.Debanding
@@ -293,23 +297,13 @@ private fun IsolatedHdrSignalPresetsCard(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         VideoSignalBadge(text = signalBadgeText, isHdr = isHdrContent)
-        TextButton(
+        ExpressiveMorphChip(
+          label = stringResource(R.string.hdr_reset_hdr),
+          selected = false,
+          leadingIcon = Icons.Default.RestartAlt,
           onClick = videoSettings::resetHdrCalibration,
-          contentPadding = PaddingValues(horizontal = FogSpacing.Small),
-          modifier = Modifier.height(FogDimensions.CompactSliderHeight),
-        ) {
-          Icon(
-            Icons.Default.RestartAlt,
-            contentDescription = null,
-            modifier = Modifier.size(FogDimensions.IconSmall),
-          )
-          Spacer(Modifier.size(FogSpacing.XSmall))
-          Text(
-            text = stringResource(R.string.hdr_reset_hdr),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-          )
-        }
+          tone = ExpressiveTone.Neutral,
+        )
       }
 
       CalibrationSwitchRow(
@@ -350,28 +344,19 @@ private fun IsolatedHdrSignalPresetsCard(
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
         )
-        TextButton(
+        ExpressiveMorphChip(
+          label = stringResource(R.string.hdr_preset_save_custom),
+          selected = false,
+          leadingIcon = Icons.Default.BookmarkAdd,
           onClick = onRequestSaveCustom,
-          contentPadding = PaddingValues(horizontal = FogSpacing.Small),
-          modifier = Modifier.height(FogDimensions.CompactSliderHeight),
-        ) {
-          Icon(
-            Icons.Default.BookmarkAdd,
-            contentDescription = null,
-            modifier = Modifier.size(FogDimensions.IconSmall),
-          )
-          Spacer(Modifier.size(FogSpacing.XSmall))
-          Text(
-            text = stringResource(R.string.hdr_preset_save_custom),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-          )
-        }
+          tone = ExpressiveTone.TertiaryHdr,
+        )
       }
 
       TwoColumnChipGrid(items = presetOptions) { option, chipModifier ->
         val selected = activePreset == option.key
-        FilterChip(
+        ExpressiveMorphChip(
+          label = option.label,
           selected = selected,
           onClick = {
             if (option.preset != null) {
@@ -380,39 +365,13 @@ private fun IsolatedHdrSignalPresetsCard(
               videoSettings.applyCustomPreset()
             }
           },
-          label = {
-            Text(
-              text = option.label,
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          },
           leadingIcon = when {
-            selected -> {
-              {
-                Icon(
-                  Icons.Default.Check,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-              }
-            }
-
-            option.preset == null -> {
-              {
-                Icon(
-                  Icons.Default.AutoAwesome,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-              }
-            }
-
+            selected -> Icons.Default.Check
+            option.preset == null -> Icons.Default.AutoAwesome
             else -> null
           },
-          shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
-          modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+          tone = ExpressiveTone.TertiaryHdr,
+          modifier = chipModifier,
         )
       }
     }
@@ -484,30 +443,13 @@ private fun IsolatedHdrToneMappingCard(
         )
         TwoColumnChipGrid(items = ToneMappingAlgorithm.entries) { algorithm, chipModifier ->
           val selected = toneMapping == algorithm
-          FilterChip(
+          ExpressiveMorphChip(
+            label = algorithm.label,
             selected = selected,
             onClick = { videoSettings.setToneMapping(algorithm) },
-            label = {
-              Text(
-                text = algorithm.label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            },
-            leadingIcon = if (selected) {
-              {
-                Icon(
-                  Icons.Default.Check,
-                  contentDescription = null,
-                  modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-              }
-            } else {
-              null
-            },
-            shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
-            modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+            leadingIcon = if (selected) Icons.Default.Check else null,
+            tone = ExpressiveTone.TertiaryHdr,
+            modifier = chipModifier,
           )
         }
         Text(
@@ -594,9 +536,6 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
     val autoLabel = stringResource(R.string.hdr_peak_auto)
     TwoColumnChipGrid(items = PEAK_QUICK_CHIPS) { presetNits, chipModifier ->
       val selected = displayedPeak == presetNits
-      val isPeak = presetNits == PEAK_MAX_PANEL_NITS
-      val isHbm = presetNits == PEAK_HBM_NITS
-      val isTyp = presetNits == PEAK_TYP_NITS
       val labelText = when (presetNits) {
         0 -> autoLabel
         PEAK_TYP_NITS -> stringResource(R.string.hdr_peak_nits_typ, presetNits)
@@ -604,36 +543,13 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
         PEAK_MAX_PANEL_NITS -> stringResource(R.string.hdr_peak_nits_peak, presetNits)
         else -> stringResource(R.string.hdr_peak_nits, presetNits)
       }
-      val border = when {
-        selected -> null
-        isPeak -> FilterChipDefaults.filterChipBorder(
-          enabled = true,
-          selected = false,
-          borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f),
-        )
-        isHbm -> FilterChipDefaults.filterChipBorder(
-          enabled = true,
-          selected = false,
-          borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.60f),
-        )
-        else -> FilterChipDefaults.filterChipBorder(enabled = true, selected = false)
-      }
-      FilterChip(
+      ExpressiveMorphChip(
+        label = labelText,
         selected = selected,
         onClick = { videoSettings.setTargetPeak(presetNits, persist = true) },
-        label = {
-          Text(
-            text = labelText,
-            style = MaterialTheme.typography.labelMedium.tabularNums().copy(
-              fontWeight = if (isPeak || isHbm || isTyp || selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-        border = border,
-        shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
-        modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+        tone = ExpressiveTone.TertiaryHdr,
+        useTabularNumbers = true,
+        modifier = chipModifier,
       )
     }
   }
@@ -741,59 +657,29 @@ private fun IsolatedHdrEqualizerCard(
 
       TwoColumnChipGrid(items = DEBAND_DISPLAY_ORDER) { mode, chipModifier ->
         val selected = deband == mode
-        FilterChip(
+        ExpressiveMorphChip(
+          label = stringResource(mode.titleRes),
           selected = selected,
           onClick = { videoSettings.setDebanding(mode) },
-          label = {
-            Text(
-              text = stringResource(mode.titleRes),
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+          leadingIcon = when (mode) {
+            Debanding.None -> Icons.Default.NotInterested
+            Debanding.GPU -> Icons.Default.Gradient
+            Debanding.CPU -> Icons.Default.Memory
           },
-          leadingIcon = {
-            when (mode) {
-              Debanding.None -> Icon(
-                Icons.Default.NotInterested,
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-              )
-
-              Debanding.GPU -> Icon(
-                painterResource(R.drawable.expansion_card),
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-              )
-
-              Debanding.CPU -> Icon(
-                Icons.Default.Memory,
-                contentDescription = null,
-                modifier = Modifier.size(FilterChipDefaults.IconSize),
-              )
-            }
-          },
-          shape = if (selected) FogShapes.ChipSelected else FogShapes.Chip,
-          modifier = chipModifier.height(FogDimensions.CompactSliderHeight),
+          tone = ExpressiveTone.TertiaryHdr,
+          modifier = chipModifier,
         )
       }
 
       Spacer(Modifier.size(FogSpacing.XSmall))
 
-      FilledTonalButton(
+      ExpressiveTonalPillButton(
+        label = stringResource(R.string.hdr_reset_all),
+        icon = Icons.Default.RestartAlt,
         onClick = videoSettings::resetAllVideoCalibration,
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-      ) {
-        Icon(
-          painterResource(R.drawable.reset_iso_24px),
-          contentDescription = null,
-          modifier = Modifier.size(FogDimensions.IconMedium),
-        )
-        Spacer(Modifier.size(FogSpacing.Small))
-        Text(stringResource(R.string.hdr_reset_all))
-      }
+        tone = ExpressiveTone.Neutral,
+        modifier = Modifier.fillMaxWidth(),
+      )
     }
   }
 }
@@ -973,17 +859,13 @@ private fun IsolatedSliderHeader(
       contentAlignment = Alignment.Center,
     ) {
       if (!isDefault) {
-        IconButton(
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.RestartAlt,
+          contentDescription = stringResource(R.string.generic_reset),
           onClick = onReset,
-          modifier = Modifier.size(FogDimensions.MinTouchTarget),
-        ) {
-          Icon(
-            imageVector = Icons.Default.RestartAlt,
-            contentDescription = stringResource(R.string.generic_reset),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(FogDimensions.IconSmall),
-          )
-        }
+          tone = ExpressiveTone.Neutral,
+          iconSize = FogDimensions.IconSmall,
+        )
       }
     }
   }

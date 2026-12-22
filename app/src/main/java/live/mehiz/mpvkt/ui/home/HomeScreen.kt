@@ -73,6 +73,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
+import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.library.MediaLibraryContent
 import live.mehiz.mpvkt.ui.network.NetworkStreamsScreen
@@ -294,13 +300,19 @@ private fun BrowseActionCard(
   subtitle: String,
   onClick: () -> Unit,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
   Surface(
     shape = FogShapes.Card,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     modifier = Modifier
       .fillMaxWidth()
+      .fogExpressivePressScale(interactionSource, pressedScale = 0.97f)
       .clip(FogShapes.Card)
-      .clickable(onClick = onClick),
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.material3.ripple(),
+        onClick = onClick,
+      ),
   ) {
     Row(
       modifier = Modifier
@@ -433,9 +445,11 @@ private fun StreamTabContent(
 
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+          horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
         ) {
-          OutlinedButton(
+          ExpressiveTonalPillButton(
+            label = stringResource(android.R.string.paste),
+            icon = Icons.Rounded.ContentPaste,
             onClick = {
               val clipText = runCatching {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -446,34 +460,22 @@ private fun StreamTabContent(
                 uriState.setTextAndPlaceCursorAtEnd(clipText)
               }
             },
-            modifier = Modifier
-              .weight(1f)
-              .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.ContentPaste,
-              contentDescription = null,
-              modifier = Modifier.size(FogDimensions.IconMedium),
-            )
-            Spacer(modifier = Modifier.width(FogSpacing.Small))
-            Text(text = stringResource(android.R.string.paste))
-          }
+            tone = ExpressiveTone.Secondary,
+            selected = false,
+            shape = fogConnectedSegmentShape(index = 0, count = 2),
+            modifier = Modifier.weight(1f),
+          )
 
-          Button(
+          ExpressiveTonalPillButton(
+            label = stringResource(R.string.home_open_url),
+            icon = Icons.Rounded.PlayArrow,
             onClick = { onPlayUrl(uriState.text.toString().trim()) },
+            tone = ExpressiveTone.Primary,
+            selected = true,
             enabled = uriState.text.isNotBlank() && isUrlValid,
-            modifier = Modifier
-              .weight(1f)
-              .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.PlayArrow,
-              contentDescription = null,
-              modifier = Modifier.size(FogDimensions.IconMedium),
-            )
-            Spacer(modifier = Modifier.width(FogSpacing.Small))
-            Text(text = stringResource(R.string.home_open_url))
-          }
+            shape = fogConnectedSegmentShape(index = 1, count = 2),
+            modifier = Modifier.weight(1f),
+          )
         }
       }
     }

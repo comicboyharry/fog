@@ -32,6 +32,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.theme.FogDimensions
@@ -91,15 +95,12 @@ fun PlaybackSpeedSheet(
           key = { "std_$it" },
           contentType = { "speed_preset" },
         ) { preset ->
-          FilterChip(
+          ExpressiveMorphChip(
+            label = stringResource(R.string.player_speed, preset),
             selected = abs(speed - preset) < 0.01f,
             onClick = { onSpeedChange(preset) },
-            label = {
-              Text(
-                text = stringResource(R.string.player_speed, preset),
-                style = MaterialTheme.typography.labelLarge.tabularNums(),
-              )
-            },
+            tone = ExpressiveTone.Secondary,
+            useTabularNumbers = true,
           )
         }
       }
@@ -110,12 +111,12 @@ fun PlaybackSpeedSheet(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
-        FilledTonalIconButton(onClick = onResetPresets) {
-          Icon(
-            Icons.Default.RestartAlt,
-            contentDescription = stringResource(R.string.generic_reset),
-          )
-        }
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.RestartAlt,
+          contentDescription = stringResource(R.string.generic_reset),
+          onClick = onResetPresets,
+          tone = ExpressiveTone.Neutral,
+        )
         LazyRow(
           modifier = Modifier.weight(1f),
           horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
@@ -125,34 +126,31 @@ fun PlaybackSpeedSheet(
             key = { "custom_$it" },
             contentType = { "custom_speed_preset" },
           ) { preset ->
-            InputChip(
+            ExpressiveMorphChip(
+              label = stringResource(R.string.player_speed, preset),
               selected = abs(speed - preset) < 0.01f,
               onClick = { onSpeedChange(preset) },
-              label = {
-                Text(
-                  text = stringResource(R.string.player_speed, preset),
-                  style = MaterialTheme.typography.labelLarge.tabularNums(),
-                )
-              },
+              tone = ExpressiveTone.Secondary,
+              useTabularNumbers = true,
               modifier = Modifier.animateItem(),
               trailingIcon = {
                 Icon(
                   Icons.Default.Close,
                   contentDescription = stringResource(R.string.generic_remove),
                   modifier = Modifier
-                    .size(FogDimensions.IconMedium)
+                    .size(FogDimensions.IconSmall)
                     .clickable(role = Role.Button) { onRemoveSpeedPreset(preset.toFixed(2)) },
                 )
               },
             )
           }
         }
-        FilledTonalIconButton(onClick = { onAddSpeedPreset(speed.toFixed(2)) }) {
-          Icon(
-            Icons.Default.Add,
-            contentDescription = stringResource(R.string.generic_add),
-          )
-        }
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.Add,
+          contentDescription = stringResource(R.string.generic_add),
+          onClick = { onAddSpeedPreset(speed.toFixed(2)) },
+          tone = ExpressiveTone.Secondary,
+        )
       }
       ProvidePreferenceLocals {
         SwitchPreference(
@@ -167,20 +165,19 @@ fun PlaybackSpeedSheet(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
       ) {
-        Button(
-          modifier = Modifier
-            .weight(1f)
-            .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+        ExpressiveTonalPillButton(
+          label = stringResource(id = R.string.player_sheets_speed_make_default),
           onClick = { onMakeDefault(speed) },
-        ) {
-          Text(text = stringResource(id = R.string.player_sheets_speed_make_default))
-        }
-        FilledIconButton(onClick = onResetDefault) {
-          Icon(
-            imageVector = Icons.Default.RestartAlt,
-            contentDescription = stringResource(R.string.generic_reset),
-          )
-        }
+          tone = ExpressiveTone.Primary,
+          selected = true,
+          modifier = Modifier.weight(1f),
+        )
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.RestartAlt,
+          contentDescription = stringResource(R.string.generic_reset),
+          onClick = onResetDefault,
+          tone = ExpressiveTone.Secondary,
+        )
       }
     }
   }

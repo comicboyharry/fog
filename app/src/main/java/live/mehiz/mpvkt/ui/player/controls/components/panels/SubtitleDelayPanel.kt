@@ -20,14 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,13 +38,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
 import kotlinx.coroutines.delay
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.OutlinedNumericChooser
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
@@ -207,7 +211,7 @@ fun DelayCard(
       ) { extraSettings() }
       // true (heard -> spotted), false (spotted -> heard)
       Row(
-        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+        horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
       ) {
         LaunchedEffect(isDirectionPositive) {
           val positive = isDirectionPositive
@@ -229,69 +233,62 @@ fun DelayCard(
             delay(20)
           }
         }
-        Button(
+        val firstTimingActive = isDirectionPositive == (delayType == DelayType.Audio)
+        val secondTimingActive = isDirectionPositive == (delayType == DelayType.Subtitle)
+        ExpressiveTonalPillButton(
+          label = stringResource(
+            if (delayType == DelayType.Audio) {
+              R.string.player_sheets_sub_delay_audio_sound_heard
+            } else {
+              R.string.player_sheets_sub_delay_subtitle_voice_heard
+            },
+          ),
           onClick = {
             isDirectionPositive = if (isDirectionPositive == null) delayType == DelayType.Audio else null
           },
+          tone = ExpressiveTone.Secondary,
+          selected = firstTimingActive,
+          enabled = !firstTimingActive,
+          shape = fogConnectedSegmentShape(index = 0, count = 2),
           modifier = Modifier.weight(1f),
-          enabled = isDirectionPositive != (delayType == DelayType.Audio),
-        ) {
-          Text(
-            stringResource(
-              if (delayType == DelayType.Audio) {
-                R.string.player_sheets_sub_delay_audio_sound_heard
-              } else {
-                R.string.player_sheets_sub_delay_subtitle_voice_heard
-              },
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        Button(
+        )
+        ExpressiveTonalPillButton(
+          label = stringResource(
+            if (delayType == DelayType.Audio) {
+              R.string.player_sheets_sub_delay_sound_sound_spotted
+            } else {
+              R.string.player_sheets_sub_delay_subtitle_text_seen
+            },
+          ),
           onClick = {
             isDirectionPositive = if (isDirectionPositive == null) delayType != DelayType.Audio else null
           },
+          tone = ExpressiveTone.Secondary,
+          selected = secondTimingActive,
+          enabled = !secondTimingActive,
+          shape = fogConnectedSegmentShape(index = 1, count = 2),
           modifier = Modifier.weight(1f),
-          enabled = isDirectionPositive != (delayType == DelayType.Subtitle),
-        ) {
-          Text(
-            stringResource(
-              if (delayType == DelayType.Audio) {
-                R.string.player_sheets_sub_delay_sound_sound_spotted
-              } else {
-                R.string.player_sheets_sub_delay_subtitle_text_seen
-              },
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
+        )
       }
       Row(
         horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Button(
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.player_sheets_delay_set_as_default),
           onClick = onApply,
+          tone = ExpressiveTone.Primary,
+          selected = true,
+          enabled = isDirectionPositive == null,
           modifier = Modifier.weight(1f),
-          enabled = isDirectionPositive == null,
-        ) {
-          Text(
-            stringResource(R.string.player_sheets_delay_set_as_default),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        FilledIconButton(
+        )
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.Refresh,
+          contentDescription = stringResource(R.string.generic_reset),
           onClick = onReset,
+          tone = ExpressiveTone.Secondary,
           enabled = isDirectionPositive == null,
-          modifier = Modifier.size(FogDimensions.MinTouchTarget),
-        ) {
-          Icon(
-            Icons.Default.Refresh,
-            contentDescription = stringResource(R.string.generic_reset),
-          )
-        }
+        )
       }
     }
   }
@@ -326,18 +323,27 @@ fun SubtitleDelayTitle(
         .clickable(enabled = typeSwitchEnabled) { showDropDownMenu = true },
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        text = stringResource(affectedSubtitle.title),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Icon(
-        Icons.Default.ArrowDropDown,
-        contentDescription = null,
-        modifier = Modifier.size(FogDimensions.IconMedium),
-      )
+      Row(
+        modifier = Modifier
+          .clip(FogShapes.Pill)
+          .background(MaterialTheme.colorScheme.secondaryContainer)
+          .padding(start = FogSpacing.Medium, end = FogSpacing.XSmall, top = FogSpacing.XSmall, bottom = FogSpacing.XSmall),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = stringResource(affectedSubtitle.title),
+          color = MaterialTheme.colorScheme.onSecondaryContainer,
+          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+          Icons.Default.ArrowDropDown,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSecondaryContainer,
+          modifier = Modifier.size(FogDimensions.IconSmall),
+        )
+      }
       DropdownMenu(
         expanded = showDropDownMenu,
         onDismissRequest = { showDropDownMenu = false },
@@ -354,16 +360,12 @@ fun SubtitleDelayTitle(
       }
     }
     Spacer(Modifier.weight(1f))
-    IconButton(
+    ExpressiveTonalIconButton(
+      icon = Icons.Default.Close,
+      contentDescription = stringResource(R.string.generic_cancel),
       onClick = onClose,
-      modifier = Modifier.size(FogDimensions.MinTouchTarget),
-    ) {
-      Icon(
-        Icons.Default.Close,
-        contentDescription = stringResource(R.string.generic_cancel),
-        modifier = Modifier.size(FogDimensions.IconMedium),
-      )
-    }
+      tone = ExpressiveTone.Neutral,
+    )
   }
 }
 

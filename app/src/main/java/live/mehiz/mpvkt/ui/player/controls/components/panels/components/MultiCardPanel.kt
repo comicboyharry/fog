@@ -3,6 +3,8 @@ package live.mehiz.mpvkt.ui.player.controls.components.panels.components
 import android.content.res.Configuration.ORIENTATION_PORTRAIT
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,9 +32,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,9 +56,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
+import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogRadii
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.computeAdaptiveSideSheetWidth
@@ -72,6 +78,7 @@ import live.mehiz.mpvkt.ui.theme.tabularSemiBold
  * - **Portrait**: bottom-docked sheet capped at `38%` height with compact single-line header
  *   featuring `1 · 2 · 3` step pills above the scrollable active card so live video stays visible.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MultiCardPanel(
   onDismissRequest: () -> Unit,
@@ -171,56 +178,72 @@ fun MultiCardPanel(
             )
             if (cardCount > 1) {
               Row(
-                horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+                horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 repeat(cardCount) { index ->
                   val selected = index == safeCardIndex
-                  Surface(
-                    onClick = { activeCardIndex = index },
-                    shape = CircleShape,
-                    color = if (selected) {
-                      MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                      MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-                    },
-                    contentColor = if (selected) {
-                      MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                  val stepInteraction = remember { MutableInteractionSource() }
+                  val targetContainer = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                  }
+                  val targetContent = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                  } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                  }
+                  val stepBg by animateColorAsState(
+                    targetValue = targetContainer,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "panel_step_bg",
+                  )
+                  val stepFg by animateColorAsState(
+                    targetValue = targetContent,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "panel_step_fg",
+                  )
+                  val stepWidth by animateDpAsState(
+                    targetValue = if (selected) 40.dp else FogSpacing.XXLarge,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "panel_step_w",
+                  )
+                  val stepShape = if (selected) {
+                    CircleShape
+                  } else {
+                    fogConnectedSegmentShape(index = index, count = cardCount, outerRadius = FogRadii.Pill)
+                  }
+                  Box(
                     modifier = Modifier
                       .minimumInteractiveComponentSize()
-                      .defaultMinSize(
-                        minWidth = FogSpacing.XXLarge,
-                        minHeight = FogSpacing.XXLarge,
+                      .fogExpressivePressScale(stepInteraction, pressedScale = 0.92f)
+                      .size(width = stepWidth, height = FogSpacing.XXLarge)
+                      .clip(stepShape)
+                      .background(stepBg)
+                      .clickable(
+                        interactionSource = stepInteraction,
+                        indication = null,
+                        onClick = { activeCardIndex = index },
                       ),
+                    contentAlignment = Alignment.Center,
                   ) {
-                    Box(
-                      contentAlignment = Alignment.Center,
-                      modifier = Modifier.padding(horizontal = FogSpacing.Small),
-                    ) {
-                      Text(
-                        text = (index + 1).toString(),
-                        style = MaterialTheme.typography.labelMedium.tabularSemiBold(),
-                        maxLines = 1,
-                      )
-                    }
+                    Text(
+                      text = (index + 1).toString(),
+                      color = stepFg,
+                      style = MaterialTheme.typography.labelMedium.tabularSemiBold(),
+                      maxLines = 1,
+                    )
                   }
                 }
               }
             }
-            IconButton(
+            ExpressiveTonalIconButton(
+              icon = Icons.Default.Close,
+              contentDescription = stringResource(R.string.generic_cancel),
               onClick = onDismissRequest,
-              modifier = Modifier.size(FogDimensions.MinTouchTarget),
-            ) {
-              Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.generic_cancel),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(FogDimensions.IconMedium),
-              )
-            }
+              tone = ExpressiveTone.Neutral,
+            )
           }
 
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
@@ -277,17 +300,12 @@ fun MultiCardPanel(
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
-            IconButton(
+            ExpressiveTonalIconButton(
+              icon = Icons.Default.Close,
+              contentDescription = stringResource(R.string.generic_cancel),
               onClick = onDismissRequest,
-              modifier = Modifier.size(FogDimensions.MinTouchTarget),
-            ) {
-              Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.generic_cancel),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(FogDimensions.IconMedium),
-              )
-            }
+              tone = ExpressiveTone.Neutral,
+            )
           }
 
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))

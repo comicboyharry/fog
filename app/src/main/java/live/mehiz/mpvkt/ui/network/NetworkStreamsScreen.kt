@@ -70,6 +70,12 @@ import kotlinx.serialization.encodeToString
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.Screen
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
@@ -166,7 +172,8 @@ data object NetworkStreamsScreen : Screen {
             verticalAlignment = Alignment.CenterVertically,
           ) {
             StreamProtocol.entries.forEach { proto ->
-              FilterChip(
+              ExpressiveMorphChip(
+                label = proto.label,
                 selected = selectedProtocol == proto,
                 onClick = {
                   selectedProtocol = proto
@@ -174,8 +181,7 @@ data object NetworkStreamsScreen : Screen {
                     urlInput = proto.prefix
                   }
                 },
-                label = { Text(proto.label) },
-                modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
+                tone = ExpressiveTone.Secondary,
               )
             }
           }
@@ -255,10 +261,12 @@ data object NetworkStreamsScreen : Screen {
         item(key = "actions", contentType = "actions") {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
+            horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Button(
+            ExpressiveTonalPillButton(
+              label = stringResource(R.string.network_play_stream),
+              icon = Icons.Default.PlayArrow,
               onClick = {
                 playNetworkStream(
                   context = context,
@@ -269,36 +277,34 @@ data object NetworkStreamsScreen : Screen {
                   authorization = authInput.trim(),
                 )
               },
+              tone = ExpressiveTone.Primary,
+              selected = true,
               enabled = trimmedUrl.isNotEmpty() && urlValid,
-              modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-            ) {
-              Icon(Icons.Default.PlayArrow, contentDescription = null)
-              Spacer(Modifier.width(FogSpacing.Small))
-              Text(stringResource(R.string.network_play_stream))
-            }
-            OutlinedButton(
+              shape = fogConnectedSegmentShape(index = 0, count = 2),
+              modifier = Modifier.weight(1f),
+            )
+            ExpressiveTonalPillButton(
+              label = stringResource(R.string.network_save_bookmark),
+              icon = Icons.Default.BookmarkAdd,
               onClick = {
-                if (!streamsLoaded) return@OutlinedButton
-                val entry = SavedNetworkStream(
-                  id = UUID.randomUUID().toString(),
-                  title = titleInput.trim().ifBlank { trimmedUrl.substringAfterLast('/').ifBlank { trimmedUrl } },
-                  url = trimmedUrl,
-                  protocol = selectedProtocol,
-                  userAgent = userAgentInput.trim(),
-                  referer = refererInput.trim(),
-                  authorization = authInput.trim(),
-                )
-                persistStreams(listOf(entry) + savedStreams.filterNot { it.url == entry.url })
+                if (streamsLoaded) {
+                  val entry = SavedNetworkStream(
+                    id = UUID.randomUUID().toString(),
+                    title = titleInput.trim().ifBlank { trimmedUrl.substringAfterLast('/').ifBlank { trimmedUrl } },
+                    url = trimmedUrl,
+                    protocol = selectedProtocol,
+                    userAgent = userAgentInput.trim(),
+                    referer = refererInput.trim(),
+                    authorization = authInput.trim(),
+                  )
+                  persistStreams(listOf(entry) + savedStreams.filterNot { it.url == entry.url })
+                }
               },
+              tone = ExpressiveTone.Secondary,
+              selected = false,
               enabled = streamsLoaded && trimmedUrl.isNotEmpty() && urlValid,
-              modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
-            ) {
-              Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-              Spacer(Modifier.width(FogSpacing.Small))
-              Text(stringResource(R.string.network_save_bookmark))
-            }
+              shape = fogConnectedSegmentShape(index = 1, count = 2),
+            )
           }
         }
 
@@ -363,33 +369,28 @@ data object NetworkStreamsScreen : Screen {
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
-                IconButton(
+                ExpressiveTonalIconButton(
+                  icon = Icons.Default.ContentCopy,
+                  contentDescription = stringResource(R.string.network_stream_copy_url),
                   onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                      ?: return@IconButton
-                    val copied = runCatching {
-                      clipboard.setPrimaryClip(ClipData.newPlainText("stream_url", stream.url))
-                    }.isSuccess
-                    if (copied && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                      Toast.makeText(context, R.string.media_info_path_copied, Toast.LENGTH_SHORT).show()
+                    if (clipboard != null) {
+                      val copied = runCatching {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("stream_url", stream.url))
+                      }.isSuccess
+                      if (copied && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+                        Toast.makeText(context, R.string.media_info_path_copied, Toast.LENGTH_SHORT).show()
+                      }
                     }
                   },
-                  modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
-                ) {
-                  Icon(
-                    Icons.Default.ContentCopy,
-                    contentDescription = stringResource(R.string.network_stream_copy_url),
-                  )
-                }
-                IconButton(
+                  tone = ExpressiveTone.Neutral,
+                )
+                ExpressiveTonalIconButton(
+                  icon = Icons.Default.Delete,
+                  contentDescription = stringResource(R.string.network_stream_delete),
                   onClick = { persistStreams(savedStreams.filterNot { it.id == stream.id }) },
-                  modifier = Modifier.defaultMinSize(minWidth = FogDimensions.MinTouchTarget, minHeight = FogDimensions.MinTouchTarget),
-                ) {
-                  Icon(
-                    Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.network_stream_delete),
-                  )
-                }
+                  tone = ExpressiveTone.Destructive,
+                )
               }
             }
           }

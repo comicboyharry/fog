@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
@@ -190,15 +190,11 @@ fun AudioDelayCardTitle(onClose: () -> Unit, modifier: Modifier = Modifier) {
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
-    IconButton(
+    ExpressiveTonalIconButton(
+      icon = Icons.Default.Close,
+      contentDescription = stringResource(R.string.generic_cancel),
       onClick = onClose,
-      modifier = Modifier.size(FogDimensions.MinTouchTarget),
-    ) {
-      Icon(
-        Icons.Default.Close,
-        contentDescription = stringResource(R.string.generic_cancel),
-        modifier = Modifier.size(FogDimensions.IconMedium),
-      )
-    }
+      tone = ExpressiveTone.Neutral,
+    )
   }
 }

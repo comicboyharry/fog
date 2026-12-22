@@ -11,7 +11,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +21,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +70,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
+import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -495,6 +505,7 @@ fun MediaLibraryContent(
   }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LibraryToolbar(
   viewMode: LibraryViewMode,
@@ -524,85 +535,102 @@ private fun LibraryToolbar(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Compact icon-only pill switcher avoids squeezing/ellipsizing labels next to
-      // Search, Sort, and Refresh on narrow (<= 424dp) phones while keeping >= 48dp targets.
-      Surface(
-        shape = FogShapes.PillFull,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      // Expressive connected segmented pill switcher: morphing selected segment to pill/primary
+      // while inactive segments use connected inner corners with tactile spring press scale.
+      Row(
+        modifier = Modifier.selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
       ) {
-        Row(
-          modifier = Modifier
-            .selectableGroup()
-            .padding(FogSpacing.XSmall),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          LibraryViewMode.entries.forEach { mode ->
-            val selected = viewMode == mode
-            val label = stringResource(
-              when (mode) {
-                LibraryViewMode.Folders -> R.string.library_view_folders
-                LibraryViewMode.Tree -> R.string.library_view_tree
-                LibraryViewMode.List -> R.string.library_view_list
-              },
-            )
-            Box(
-              modifier = Modifier
-                .defaultMinSize(
-                  minWidth = FogDimensions.MinTouchTarget,
-                  minHeight = FogDimensions.MinTouchTarget,
-                )
-                .clip(FogShapes.PillFull)
-                .background(
-                  if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                  } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                  },
-                )
-                .selectable(
-                  selected = selected,
-                  onClick = { onViewModeChange(mode) },
-                  role = Role.Tab,
-                )
-                .semantics { contentDescription = label },
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = when (mode) {
-                  LibraryViewMode.Folders -> Icons.Rounded.Folder
-                  LibraryViewMode.Tree -> Icons.Rounded.AccountTree
-                  LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
-                },
-                contentDescription = null,
-                tint = if (selected) {
-                  MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                  MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(FogDimensions.IconMedium),
+        val modes = LibraryViewMode.entries
+        modes.forEachIndexed { index, mode ->
+          val selected = viewMode == mode
+          val interactionSource = remember { MutableInteractionSource() }
+          val isPressed by interactionSource.collectIsPressedAsState()
+          val label = stringResource(
+            when (mode) {
+              LibraryViewMode.Folders -> R.string.library_view_folders
+              LibraryViewMode.Tree -> R.string.library_view_tree
+              LibraryViewMode.List -> R.string.library_view_list
+            },
+          )
+          val segmentBg by animateColorAsState(
+            targetValue = if (selected) {
+              MaterialTheme.colorScheme.primaryContainer
+            } else {
+              MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "lib_tab_bg",
+          )
+          val segmentFg by animateColorAsState(
+            targetValue = if (selected) {
+              MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "lib_tab_fg",
+          )
+          val segmentWidth by animateDpAsState(
+            targetValue = if (selected) 56.dp else FogDimensions.MinTouchTarget,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "lib_tab_width",
+          )
+          val segmentShape = if (selected || isPressed) {
+            FogShapes.PillFull
+          } else {
+            fogConnectedSegmentShape(index = index, count = modes.size, outerRadius = 24.dp, innerRadius = 8.dp)
+          }
+          Box(
+            modifier = Modifier
+              .size(width = segmentWidth, height = FogDimensions.MinTouchTarget)
+              .fogExpressivePressScale(interactionSource, pressedScale = 0.92f)
+              .clip(segmentShape)
+              .background(segmentBg)
+              .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = { onViewModeChange(mode) },
+                role = Role.Tab,
               )
-            }
+              .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = when (mode) {
+                LibraryViewMode.Folders -> Icons.Rounded.Folder
+                LibraryViewMode.Tree -> Icons.Rounded.AccountTree
+                LibraryViewMode.List -> Icons.AutoMirrored.Rounded.ViewList
+              },
+              contentDescription = null,
+              tint = segmentFg,
+              modifier = Modifier.size(FogDimensions.IconMedium),
+            )
           }
         }
       }
 
       Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onToggleSearch) {
-          Icon(
-            imageVector = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-            contentDescription = stringResource(
-              if (isSearchVisible) R.string.library_close_search else R.string.library_search,
-            ),
-          )
-        }
+        ExpressiveTonalIconButton(
+          icon = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
+          contentDescription = stringResource(
+            if (isSearchVisible) R.string.library_close_search else R.string.library_search,
+          ),
+          onClick = onToggleSearch,
+          selected = isSearchVisible,
+          tone = ExpressiveTone.Neutral,
+        )
 
         Box {
-          IconButton(onClick = { sortMenuExpanded = true }) {
-            Icon(
-              imageVector = Icons.Rounded.SwapVert,
-              contentDescription = stringResource(R.string.library_sort),
-            )
-          }
+          ExpressiveTonalIconButton(
+            icon = Icons.Rounded.SwapVert,
+            contentDescription = stringResource(R.string.library_sort),
+            onClick = { sortMenuExpanded = true },
+            selected = sortMenuExpanded,
+            tone = ExpressiveTone.Neutral,
+          )
           DropdownMenu(
             expanded = sortMenuExpanded,
             onDismissRequest = { sortMenuExpanded = false },
@@ -650,12 +678,12 @@ private fun LibraryToolbar(
           }
         }
 
-        IconButton(onClick = onRefresh) {
-          Icon(
-            imageVector = Icons.Rounded.Refresh,
-            contentDescription = stringResource(R.string.library_refresh),
-          )
-        }
+        ExpressiveTonalIconButton(
+          icon = Icons.Rounded.Refresh,
+          contentDescription = stringResource(R.string.library_refresh),
+          onClick = onRefresh,
+          tone = ExpressiveTone.Neutral,
+        )
       }
     }
 
