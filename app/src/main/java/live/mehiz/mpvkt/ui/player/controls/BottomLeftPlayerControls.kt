@@ -3,36 +3,44 @@ package live.mehiz.mpvkt.ui.player.controls
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import dev.vivvvek.seeker.Segment
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.player.Sheets
-import live.mehiz.mpvkt.ui.player.controls.components.ControlsButton
 import live.mehiz.mpvkt.ui.player.controls.components.CurrentChapter
-import live.mehiz.mpvkt.ui.player.controls.components.ExpressiveChip
-import live.mehiz.mpvkt.ui.theme.FogColors
-import live.mehiz.mpvkt.ui.theme.FogDimensions
-import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.player.controls.components.ExpressiveSegmentButton
+import live.mehiz.mpvkt.ui.player.controls.components.ExpressiveSegmentContainer
+import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 
+private data class BottomLeftSegmentItem(
+  val icon: ImageVector? = null,
+  val label: String? = null,
+  val description: String,
+  val selected: Boolean = false,
+  val containerColor: Color? = null,
+  val contentColor: Color? = null,
+  val borderColor: Color? = null,
+  val onClick: () -> Unit,
+  val onLongClick: () -> Unit = {},
+)
+
 /**
- * Bottom-left thumb-reachable cluster inside a slim translucent pill:
- * Speed chip, Aspect button (wide), Rotate button (wide), and A-B Loop chip (only when active).
- * Lock lives exclusively in the bottom-right cluster to avoid duplication.
+ * Bottom-left thumb-reachable cluster using a connected M3 1.5.0 Expressive ButtonGroup:
+ * `[ 1.00x | Aspect | Rotate | A-B? ]` in landscape, or `[ 1.00x | A-B? ]` in portrait,
+ * plus optional [CurrentChapter] pill when wide enough to stay readable (`>= 120.dp`).
  */
 @Composable
 fun BottomLeftPlayerControls(
@@ -49,55 +57,76 @@ fun BottomLeftPlayerControls(
   onAspectClick: () -> Unit = {},
   compact: Boolean = false,
 ) {
+  val speedLabel = stringResource(R.string.player_speed, playbackSpeed)
+  val aspectLabel = stringResource(R.string.player_controls_aspect)
+  val rotateLabel = stringResource(R.string.player_controls_rotate)
+  val abLoopDescription = stringResource(R.string.player_controls_ab_loop)
+  val abContainer = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = FogAlpha.FloatingToolbar)
+  val abContent = MaterialTheme.colorScheme.onSecondaryContainer
+  val abBorder = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+
+  val segments = buildList {
+    add(
+      BottomLeftSegmentItem(
+        label = speedLabel,
+        description = speedLabel,
+        selected = playbackSpeed != 1f,
+        onClick = { onPlaybackSpeedChange(if (playbackSpeed >= 2f) 0.25f else playbackSpeed + 0.25f) },
+        onLongClick = { onOpenSheet(Sheets.PlaybackSpeed) },
+      ),
+    )
+    if (!compact) {
+      add(
+        BottomLeftSegmentItem(
+          icon = Icons.Default.AspectRatio,
+          description = aspectLabel,
+          onClick = onAspectClick,
+        ),
+      )
+      add(
+        BottomLeftSegmentItem(
+          icon = Icons.Default.ScreenRotation,
+          description = rotateLabel,
+          onClick = onCycleRotation,
+        ),
+      )
+    }
+    if (abLoopLabel != null) {
+      add(
+        BottomLeftSegmentItem(
+          icon = Icons.Rounded.Repeat,
+          label = abLoopLabel,
+          description = abLoopDescription,
+          selected = true,
+          containerColor = abContainer,
+          contentColor = abContent,
+          borderColor = abBorder,
+          onClick = onToggleAbLoop,
+        ),
+      )
+    }
+  }
+
   Row(
     modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
-    Surface(
-      modifier = Modifier.height(FogDimensions.HudPillHeight),
-      shape = FogShapes.PillFull,
-      color = FogColors.PlayerHudPillContainer,
-      contentColor = FogColors.PlayerContent,
-      border = BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder),
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = FogSpacing.XSmall),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FogSpacing.None),
-      ) {
-        ExpressiveChip(
-          label = stringResource(R.string.player_speed, playbackSpeed),
-          selected = playbackSpeed != 1f,
-          onClick = { onPlaybackSpeedChange(if (playbackSpeed >= 2f) 0.25f else playbackSpeed + 0.25f) },
-          onLongClick = { onOpenSheet(Sheets.PlaybackSpeed) },
-          borderColor = null,
+    ExpressiveSegmentContainer {
+      segments.forEachIndexed { index, item ->
+        ExpressiveSegmentButton(
+          index = index,
+          count = segments.size,
+          icon = item.icon,
+          label = item.label,
+          contentDescription = item.description,
+          selected = item.selected,
+          containerColor = item.containerColor,
+          contentColor = item.contentColor,
+          borderColor = item.borderColor,
+          onClick = item.onClick,
+          onLongClick = item.onLongClick,
         )
-        if (!compact) {
-          ControlsButton(
-            icon = Icons.Default.AspectRatio,
-            onClick = onAspectClick,
-          )
-          ControlsButton(
-            icon = Icons.Default.ScreenRotation,
-            onClick = onCycleRotation,
-          )
-        }
-        AnimatedVisibility(
-          visible = abLoopLabel != null,
-          enter = fadeIn(),
-          exit = fadeOut(),
-        ) {
-          val label = abLoopLabel ?: return@AnimatedVisibility
-          ExpressiveChip(
-            label = label,
-            icon = Icons.Rounded.Repeat,
-            selected = true,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            onClick = onToggleAbLoop,
-          )
-        }
       }
     }
 

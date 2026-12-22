@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -31,12 +32,15 @@ object FogSpacing {
 }
 
 object FogRadii {
+  val SegmentInner: Dp = 6.dp
   val Badge: Dp = 8.dp
   val ThumbnailOverlay: Dp = 8.dp
   val ChipSelected: Dp = 8.dp
   val Chip: Dp = 12.dp
   val Thumbnail: Dp = 12.dp
+  val ActionPressed: Dp = 16.dp
   val CardCompact: Dp = 16.dp
+  val PlayPlaying: Dp = 20.dp
   val PanelCard: Dp = 20.dp
   val Card: Dp = 20.dp
   val Pill: Dp = 24.dp
@@ -76,6 +80,8 @@ object FogDimensions {
   val IconLarge: Dp = 32.dp
   val IconHero: Dp = 48.dp
   val HairlineBorder: Dp = 1.dp
+  // Structural M3 1.5.0 Expressive connected ButtonGroup micro-gap
+  val SegmentGap: Dp = 2.dp
   val PanelMaxWidth: Dp = 420.dp
   const val SideSheetWidthFraction: Float = 0.36f
   val SideSheetMinWidth: Dp = 280.dp
@@ -88,16 +94,24 @@ object FogDimensions {
   val CurvedEdgeSafety: Dp = 8.dp
   val DragHandleWidth: Dp = 32.dp
   val DragHandleHeight: Dp = 4.dp
-  val SeekbarTimerWidth: Dp = 84.dp
+  val SeekbarTimerWidth: Dp = 64.dp
   val SeekbarRowHeight: Dp = 48.dp
-  val PlayerTopScrimHeight: Dp = 132.dp
-  val PlayerBottomScrimHeight: Dp = 220.dp
+  val PlayerTopScrimHeight: Dp = 128.dp
+  val PlayerBottomScrimHeight: Dp = 168.dp
   val SliderValueMinWidth: Dp = 56.dp
   val GesturePillWidth: Dp = 56.dp
   val VerticalSliderHeight: Dp = 136.dp
   val VerticalSliderWidth: Dp = 24.dp
   val PlayButtonWidth: Dp = 56.dp
   val PlayButtonHeight: Dp = 48.dp
+  val HeroPlaySizeLandscape: Dp = 68.dp
+  val HeroPlaySizePortrait: Dp = 64.dp
+  val RoundActionSize: Dp = 52.dp
+  val FrameStepSize: Dp = 48.dp
+  val ChapterPillMinWidth: Dp = 120.dp
+  val ChapterPillMaxWidth: Dp = 260.dp
+  val ButtonElevation: Dp = 4.dp
+  val HeroPlayElevation: Dp = 8.dp
   val FolderThumbWidth: Dp = 104.dp
   val CompactThumbWidth: Dp = 128.dp
   val PreviewThumbWidth: Dp = 160.dp
@@ -117,9 +131,17 @@ object FogAlpha {
   const val OverlayBadge = 0.72f
   const val PanelDefault = 0.90f
   const val FloatingToolbar = 0.92f
+  const val CenterVignette = 0.18f
+  const val SegmentContainer = 0.72f
+  const val RoundActionContainer = 0.78f
+  const val TonalGlassBlend = 0.28f
+  const val SheenBorder = 0.14f
   const val SubtleBorder = 0.16f
   const val InactiveTrack = 0.24f
   const val ChapterTick = 0.84f
+  const val ChapterNotchDark = 0.72f
+  const val ChapterDotActive = 0.55f
+  const val ScrubChip = 0.84f
   const val Divider = 0.50f
   const val MutedContent = 0.64f
   const val DisabledContent = 0.44f
@@ -131,11 +153,22 @@ object FogColors {
   val PlayerContent = Color.White
   val PlayerContentMuted = Color.White.copy(alpha = FogAlpha.MutedContent)
   val PlayerBorder = Color.White.copy(alpha = FogAlpha.SubtleBorder)
+  val PlayerSheenBorder = Color.White.copy(alpha = FogAlpha.SheenBorder)
   val PlayerInactiveTrack = Color.White.copy(alpha = FogAlpha.InactiveTrack)
   val PlayerChapterTick = Color.White.copy(alpha = FogAlpha.ChapterTick)
+  val PlayerChapterNotchDark = Color.Black.copy(alpha = FogAlpha.ChapterNotchDark)
+  val PlayerChapterDotActive = Color.White.copy(alpha = FogAlpha.ChapterDotActive)
+  val PlayerCenterVignette = Color.Black.copy(alpha = FogAlpha.CenterVignette)
+  val PlayerScrubChipContainer = Color.Black.copy(alpha = FogAlpha.ScrubChip)
+  val PlayerGlassBase = Color.Black
   val PlayerHudPillContainer = Color.Black.copy(alpha = FogAlpha.HudPill)
   val PlayerChipContainer = Color.Black.copy(alpha = 0.52f)
   val PlayerButtonContainer = Color.White.copy(alpha = 0.14f)
+
+  fun playerTonalGlass(
+    surfaceTone: Color,
+    alpha: Float = FogAlpha.SegmentContainer,
+  ): Color = lerp(PlayerGlassBase, surfaceTone, FogAlpha.TonalGlassBlend).copy(alpha = alpha)
   val OverlayBadgeContainer = Color.Black.copy(alpha = FogAlpha.OverlayBadge)
   val OverlayBadgeContent = Color.White
   val OverlayGradientEnd = Color.Black.copy(alpha = 0.68f)

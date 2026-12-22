@@ -175,13 +175,14 @@ fun VerticalSlider(
 fun BrightnessSlider(brightness: Float, range: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier) {
   val safeBrightness = brightness.coerceIn(range.start, range.endInclusive)
   val percent = (percentage(safeBrightness, range) * 100f).roundToInt()
+  val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
 
   Column(
     modifier = modifier
       .widthIn(min = FogDimensions.GesturePillWidth)
       .clip(FogShapes.Pill)
-      .background(FogColors.PlayerHudPillContainer)
-      .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder), FogShapes.Pill)
+      .background(pillColor)
+      .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerSheenBorder), FogShapes.Pill)
       .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
@@ -226,19 +227,20 @@ fun VolumeSlider(
   val boostVolume = mpvVolume - 100
   val isBoostActive = boostVolume > 0
   val accentColor = if (isBoostActive) MaterialTheme.colorScheme.tertiary else FogColors.PlayerContent
+  val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
 
   Column(
     modifier = modifier
       .widthIn(min = FogDimensions.GesturePillWidth)
       .clip(FogShapes.Pill)
-      .background(FogColors.PlayerHudPillContainer)
+      .background(pillColor)
       .border(
         BorderStroke(
           width = FogDimensions.HairlineBorder,
           color = if (isBoostActive) {
             MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
           } else {
-            FogColors.PlayerBorder
+            FogColors.PlayerSheenBorder
           },
         ),
         FogShapes.Pill,

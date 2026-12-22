@@ -57,13 +57,13 @@ fun Modifier.expressiveProgressiveScrim(
     val stops = if (fromTop) {
       listOf(
         BlurStop(fraction = 0f, radius = maxBlurRadius),
-        BlurStop(fraction = 0.55f, radius = maxBlurRadius * 0.35f),
+        BlurStop(fraction = 0.58f, radius = maxBlurRadius * 0.35f),
         BlurStop(fraction = 1f, radius = 0.dp),
       )
     } else {
       listOf(
         BlurStop(fraction = 0f, radius = 0.dp),
-        BlurStop(fraction = 0.45f, radius = maxBlurRadius * 0.35f),
+        BlurStop(fraction = 0.42f, radius = maxBlurRadius * 0.35f),
         BlurStop(fraction = 1f, radius = maxBlurRadius),
       )
     }
@@ -77,3 +77,19 @@ fun Modifier.expressiveProgressiveScrim(
 
   return baseModifier.background(Brush.verticalGradient(colors = gradientColors))
 }
+
+/**
+ * Soft radial vignette behind the open floating center transport so buttons stay crisp over
+ * bright HDR highlights without muddying the surrounding frame.
+ */
+fun Modifier.expressiveCenterVignette(
+  vignetteColor: Color = FogColors.PlayerCenterVignette,
+): Modifier = this.background(
+  Brush.radialGradient(
+    colors = listOf(
+      vignetteColor,
+      vignetteColor.copy(alpha = vignetteColor.alpha * 0.45f),
+      Color.Transparent,
+    ),
+  ),
+)

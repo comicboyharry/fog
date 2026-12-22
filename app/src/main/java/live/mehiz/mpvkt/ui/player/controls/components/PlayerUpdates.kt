@@ -37,11 +37,12 @@ private val DYNAMIC_SPEED_TIERS = listOf(1.5f, 2f, 3f)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerUpdate(modifier: Modifier = Modifier, content: @Composable () -> Unit = {}) {
+  val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
   Box(
     modifier = modifier
       .clip(FogShapes.Pill)
-      .background(FogColors.PlayerHudPillContainer)
-      .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerBorder), FogShapes.Pill)
+      .background(pillColor)
+      .border(BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerSheenBorder), FogShapes.Pill)
       .padding(vertical = FogSpacing.Small, horizontal = FogSpacing.Large)
       .animateContentSize(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()),
     contentAlignment = Alignment.Center,

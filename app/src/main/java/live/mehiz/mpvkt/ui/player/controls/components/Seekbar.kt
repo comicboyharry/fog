@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -47,13 +48,15 @@ import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import live.mehiz.mpvkt.ui.player.controls.LocalPlayerButtonsClickEvent
+import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.tabularSemiBold
 
-private val ACTIVE_TRACK_STROKE = 4.dp
-private val INACTIVE_TRACK_STROKE = 4.dp
+private val ACTIVE_TRACK_STROKE = 6.dp
+private val INACTIVE_TRACK_STROKE = 6.dp
+private val DRAG_TRACK_STROKE_DELTA = 4.dp
 private val SEEKBAR_GAP = 8.dp
 private val WAVE_LENGTH = 28.dp
 private val WAVE_SPEED = 24.dp
@@ -143,7 +146,7 @@ fun SeekbarWithTimers(
           progressColor = MaterialTheme.colorScheme.primary,
           thumbColor = MaterialTheme.colorScheme.primary,
           trackColor = FogColors.PlayerInactiveTrack,
-          readAheadColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.6f),
+          readAheadColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.56f),
         ),
       )
     }
@@ -204,18 +207,19 @@ private fun ExpressiveWavySeekbar(
   )
 
   val activeColor = MaterialTheme.colorScheme.primary
-  val readAheadColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.56f)
+  val activeChapterDotColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = FogAlpha.ChapterDotActive)
+  val readAheadColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.56f)
   val inactiveTrackColor = FogColors.PlayerInactiveTrack
-  val chapterTickColor = FogColors.PlayerChapterTick
+  val chapterNotchColor = FogColors.PlayerChapterNotchDark
   val activeStrokePx = with(density) { ACTIVE_TRACK_STROKE.toPx() }
   val inactiveStrokePx = with(density) { INACTIVE_TRACK_STROKE.toPx() }
+  val dragStrokeDeltaPx = with(density) { DRAG_TRACK_STROKE_DELTA.toPx() }
   val gapPx = with(density) { SEEKBAR_GAP.toPx() }
   val baseThumbWidthPx = with(density) { 4.dp.toPx() }
   val dragThumbWidthDeltaPx = with(density) { 4.dp.toPx() }
-  val baseThumbHeightPx = with(density) { 20.dp.toPx() }
-  val dragThumbHeightDeltaPx = with(density) { 8.dp.toPx() }
+  val baseThumbHeightPx = with(density) { 22.dp.toPx() }
+  val dragThumbHeightDeltaPx = with(density) { 6.dp.toPx() }
   val glowPaddingPx = with(density) { 8.dp.toPx() }
-  val tickStrokePx = with(density) { 2.dp.toPx() }
 
   val activeStroke = remember(activeStrokePx) { Stroke(width = activeStrokePx, cap = StrokeCap.Round) }
   val inactiveStroke = remember(inactiveStrokePx) { Stroke(width = inactiveStrokePx, cap = StrokeCap.Round) }
@@ -265,7 +269,8 @@ private fun ExpressiveWavySeekbar(
       progress = { progress },
       modifier = Modifier
         .fillMaxWidth()
-        .height(FogSpacing.Large),
+        .height(FogSpacing.Large)
+        .graphicsLayer { alpha = 1f - thumbDragState.value.coerceIn(0f, 1f) },
       color = activeColor,
       trackColor = Color.Transparent,
       stroke = activeStroke,
@@ -277,13 +282,14 @@ private fun ExpressiveWavySeekbar(
       waveSpeed = WAVE_SPEED,
     )
 
-    // Inactive track, read-ahead buffer bar, chapter tick markers, and expressive vertical pill thumb
+    // Thickening track (6->10dp on drag), read-ahead bar, track-contained chapter dots, and pill thumb
     Canvas(
       modifier = Modifier
         .fillMaxWidth()
         .height(FogSpacing.XXLarge),
     ) {
       val morph = thumbDragState.value.coerceIn(0f, 1f)
+      val currentTrackStrokePx = inactiveStrokePx + dragStrokeDeltaPx * morph
       val thumbWidthPx = baseThumbWidthPx + dragThumbWidthDeltaPx * morph
       val thumbHeightPx = baseThumbHeightPx + dragThumbHeightDeltaPx * morph
       val centerY = size.height / 2f
@@ -291,14 +297,25 @@ private fun ExpressiveWavySeekbar(
         thumbWidthPx / 2f,
         (size.width - thumbWidthPx / 2f).coerceAtLeast(0f),
       )
+      val activeEnd = (thumbX - thumbWidthPx / 2f - gapPx).coerceAtLeast(0f)
       val inactiveStart = (thumbX + thumbWidthPx / 2f + gapPx).coerceAtMost(size.width)
+
+      if (morph > 0.01f && activeEnd > 1f) {
+        drawLine(
+          color = activeColor.copy(alpha = morph),
+          start = Offset(0f, centerY),
+          end = Offset(activeEnd, centerY),
+          strokeWidth = currentTrackStrokePx,
+          cap = StrokeCap.Round,
+        )
+      }
 
       if (inactiveStart < size.width) {
         drawLine(
           color = inactiveTrackColor,
           start = Offset(inactiveStart, centerY),
           end = Offset(size.width, centerY),
-          strokeWidth = inactiveStrokePx,
+          strokeWidth = currentTrackStrokePx,
           cap = StrokeCap.Round,
         )
       }
@@ -309,24 +326,33 @@ private fun ExpressiveWavySeekbar(
           color = readAheadColor,
           start = Offset(inactiveStart, centerY),
           end = Offset(readAheadX, centerY),
-          strokeWidth = inactiveStrokePx,
+          strokeWidth = currentTrackStrokePx,
           cap = StrokeCap.Round,
         )
       }
 
+      // Strictly track-contained chapter dots (zero vertical fence posts)
       if (duration > 0f && chapters.isNotEmpty()) {
-        val tickHalfHeight = inactiveStrokePx * 1.15f
+        val inactiveDotRadius = (currentTrackStrokePx * 0.25f).coerceAtLeast(1.25f)
+        val activeDotRadius = (currentTrackStrokePx * 0.20f).coerceAtLeast(1.1f)
         chapters.forEach { segment ->
           if (segment.start > 0f && segment.start < duration) {
             val tickX = (segment.start / duration) * size.width
-            if (tickX !in (thumbX - thumbWidthPx)..(thumbX + thumbWidthPx)) {
-              drawLine(
-                color = chapterTickColor,
-                start = Offset(tickX, centerY - tickHalfHeight),
-                end = Offset(tickX, centerY + tickHalfHeight),
-                strokeWidth = tickStrokePx,
-                cap = StrokeCap.Round,
-              )
+            when {
+              tickX in (inactiveStart + inactiveDotRadius)..(size.width - inactiveDotRadius) -> {
+                drawCircle(
+                  color = chapterNotchColor,
+                  radius = inactiveDotRadius,
+                  center = Offset(tickX, centerY),
+                )
+              }
+              tickX in activeDotRadius..(activeEnd - activeDotRadius) -> {
+                drawCircle(
+                  color = activeChapterDotColor,
+                  radius = activeDotRadius,
+                  center = Offset(tickX, centerY),
+                )
+              }
             }
           }
         }

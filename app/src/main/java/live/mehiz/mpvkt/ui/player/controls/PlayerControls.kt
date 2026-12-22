@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -21,7 +23,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -109,10 +110,10 @@ import live.mehiz.mpvkt.ui.player.controls.components.sheets.MoreSheet
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.PlaybackSpeedSheet
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.SubtitlesSheet
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
-import live.mehiz.mpvkt.ui.player.manager.Thumbnailer
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogSpacing
+import live.mehiz.mpvkt.ui.theme.expressiveCenterVignette
 import live.mehiz.mpvkt.ui.theme.expressiveProgressiveScrim
 import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -164,11 +165,14 @@ fun PlayerControls(
 
   var isSeekbarDragging by remember { mutableStateOf(false) }
   var isGestureSeeking by remember { mutableStateOf(false) }
+  var isCenterOverlayActive by remember { mutableStateOf(false) }
+  val seekbarDragPositionState = remember { mutableStateOf<Float?>(null) }
   val zoomPillState = remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
   val heldDynamicSpeedState = remember { mutableStateOf<Float?>(null) }
   var resetControls by remember { mutableStateOf(true) }
 
   val isActivelySeeking = isSeekbarDragging || isGestureSeeking
+  val showCenterTransport = controlsShown && !areControlsLocked && !isActivelySeeking && !isCenterOverlayActive
   val lockedBackHint = stringResource(R.string.player_controls_locked_back_hint)
   val lockedToast = stringResource(R.string.player_controls_locked_toast)
   val unlockedToast = stringResource(R.string.player_controls_unlocked_toast)
@@ -255,6 +259,11 @@ fun PlayerControls(
     animationSpec = if (controlsShown && !areControlsLocked) fadeEnterSpec else fadeExitSpec,
     label = "controls_progressive_scrim_alpha",
   )
+  val centerVignetteAlphaState = animateFloatAsState(
+    targetValue = if (showCenterTransport) 1f else 0f,
+    animationSpec = if (showCenterTransport) fadeEnterSpec else fadeExitSpec,
+    label = "controls_center_vignette_alpha",
+  )
 
   val activity = LocalActivity.current as? PlayerActivity
   val isPipSupported = activity?.isPipSupported == true
@@ -313,6 +322,13 @@ fun PlayerControls(
           isActivelyDragging = isActivelySeeking,
         ),
     )
+    // Gentle center radial vignette only when floating center transport is shown
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer { alpha = centerVignetteAlphaState.value }
+        .expressiveCenterVignette(),
+    )
 
     DoubleTapOvalsHost(
       viewModel = viewModel,
@@ -336,8 +352,10 @@ fun PlayerControls(
           val topBar = createRef()
           val (volumeSlider, brightnessSlider) = createRefs()
           val unlockControlsButton = createRef()
+          val centerTransport = createRef()
           val bottomControls = createRef()
           val centerOverlay = createRef()
+          val thumbnailPreview = createRef()
           val seekbar = createRef()
           val playerUpdates = createRef()
 
@@ -418,13 +436,51 @@ fun PlayerControls(
             fadeEnterSpec = fadeEnterSpec,
             fadeExitSpec = fadeExitSpec,
             onGestureSeekActiveChange = { isGestureSeeking = it },
-            modifier = Modifier.constrainAs(centerOverlay) {
-              end.linkTo(parent.absoluteRight)
-              start.linkTo(parent.absoluteLeft)
+            onOverlayActiveChange = { isCenterOverlayActive = it },
+            modifier = Modifier
+              .zIndex(4f)
+              .constrainAs(centerOverlay) {
+                end.linkTo(parent.absoluteRight)
+                start.linkTo(parent.absoluteLeft)
+                top.linkTo(parent.top)
+                bottom.linkTo(parent.bottom)
+              },
+          )
+
+          // Zone 2: Open floating center transport (separate from bottom utility dock)
+          AnimatedVisibility(
+            visible = showCenterTransport,
+            enter = if (!reduceMotion) {
+              fadeIn(fadeEnterSpec) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+              )
+            } else {
+              fadeIn(fadeEnterSpec)
+            },
+            exit = if (!reduceMotion) {
+              fadeOut(fadeExitSpec) + scaleOut(
+                targetScale = 0.92f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+              )
+            } else {
+              fadeOut(fadeExitSpec)
+            },
+            modifier = Modifier.constrainAs(centerTransport) {
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
               top.linkTo(parent.top)
               bottom.linkTo(parent.bottom)
             },
-          )
+          ) {
+            CenterTransportHost(
+              viewModel = viewModel,
+              paused = paused,
+              compact = isCompactWidth,
+              onFrameBackStepClick = onFrameBackStep,
+              onFrameStepClick = onFrameStep,
+            )
+          }
 
           // Top bar (zero duplication: Back/Title/HDR micro-badge | Decoder/Chapters?/PiP?/More)
           AnimatedVisibility(
@@ -458,7 +514,7 @@ fun PlayerControls(
             )
           }
 
-          // Unified bottom controls cluster above seekbar
+          // Zone 3: Slim bottom utility dock anchored strictly 8dp above seekbar (full usable width)
           AnimatedVisibility(
             visible = controlsShown && !areControlsLocked && !isActivelySeeking,
             enter = if (!reduceMotion) {
@@ -472,7 +528,7 @@ fun PlayerControls(
               fadeOut(fadeExitSpec)
             },
             modifier = Modifier.constrainAs(bottomControls) {
-              bottom.linkTo(seekbar.top, spacing.small)
+              bottom.linkTo(seekbar.top, spacing.smaller)
               start.linkTo(parent.start)
               end.linkTo(parent.end)
               width = Dimension.fillToConstraints
@@ -480,7 +536,6 @@ fun PlayerControls(
           ) {
             BottomControlsHost(
               viewModel = viewModel,
-              paused = paused,
               compact = isCompactWidth,
               showChapterPill = showChapterPill,
               isHdrPassthroughActive = isHdrPassthroughActive,
@@ -491,32 +546,55 @@ fun PlayerControls(
               onLockControls = onLockWithFeedback,
               onOpenSheet = onOpenSheet,
               onOpenPanel = onOpenPanel,
-              onFrameBackStepClick = onFrameBackStep,
-              onFrameStepClick = onFrameStep,
             )
           }
 
-          // Isolated seekbar + thumbnail preview host
-          SeekbarAndPreviewHost(
+          // Floating thumbnail preview + scrub chip overlay (ZERO layout space reserved when idle)
+          ThumbnailPreviewHost(
             viewModel = viewModel,
-            visible = (controlsShown || seekBarShown) && !areControlsLocked,
-            isPlaying = !paused,
-            isActivelySeeking = isActivelySeeking,
-            reduceMotion = reduceMotion,
-            spatialEnterSpec = spatialEnterSpec,
-            spatialExitSpec = spatialExitSpec,
+            visible = isActivelySeeking,
+            seekbarDragPositionState = seekbarDragPositionState,
             fadeEnterSpec = fadeEnterSpec,
             fadeExitSpec = fadeExitSpec,
-            onDragStateChange = { isSeekbarDragging = it },
             modifier = Modifier
-              .zIndex(2f)
-              .constrainAs(seekbar) {
-                bottom.linkTo(parent.bottom, spacing.medium)
+              .zIndex(3f)
+              .constrainAs(thumbnailPreview) {
+                bottom.linkTo(seekbar.top, FogSpacing.Small)
                 start.linkTo(parent.start)
                 end.linkTo(parent.end)
                 width = Dimension.fillToConstraints
               },
           )
+
+          // Zone 4: Strictly 48dp seekbar row pinned to the bottom edge
+          AnimatedVisibility(
+            visible = (controlsShown || seekBarShown) && !areControlsLocked,
+            enter = if (!reduceMotion) {
+              slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
+            } else {
+              fadeIn(fadeEnterSpec)
+            },
+            exit = if (!reduceMotion) {
+              slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
+            } else {
+              fadeOut(fadeExitSpec)
+            },
+            modifier = Modifier
+              .zIndex(2f)
+              .constrainAs(seekbar) {
+                bottom.linkTo(parent.bottom, spacing.smaller)
+                start.linkTo(parent.start)
+                end.linkTo(parent.end)
+                width = Dimension.fillToConstraints
+              },
+          ) {
+            SeekbarOverlayHost(
+              viewModel = viewModel,
+              isPlaying = !paused,
+              onDragStateChange = { isSeekbarDragging = it },
+              onDragPositionChange = { seekbarDragPositionState.value = it },
+            )
+          }
         }
       }
       PlayerSheetsHost(
@@ -727,6 +805,7 @@ private fun CenterOverlayHost(
   fadeEnterSpec: FiniteAnimationSpec<Float>,
   fadeExitSpec: FiniteAnimationSpec<Float>,
   onGestureSeekActiveChange: (Boolean) -> Unit,
+  onOverlayActiveChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val playerPreferences = App.graph.playerPreferences
@@ -734,13 +813,18 @@ private fun CenterOverlayHost(
   val pausedForCache by viewModel.playerManager.playback.pausedForCache.collectAsState()
   val duration by viewModel.playerManager.playback.duration.collectAsState()
   val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
+  val isOverlayActive = gestureSeekAmount != null || pausedForCache
 
   LaunchedEffect(gestureSeekAmount != null) {
     onGestureSeekActiveChange(gestureSeekAmount != null)
   }
 
+  LaunchedEffect(isOverlayActive) {
+    onOverlayActiveChange(isOverlayActive)
+  }
+
   AnimatedVisibility(
-    visible = gestureSeekAmount != null || pausedForCache,
+    visible = isOverlayActive,
     enter = fadeIn(fadeEnterSpec),
     exit = fadeOut(fadeExitSpec),
     modifier = modifier,
@@ -823,9 +907,36 @@ private fun TopBarHost(
 }
 
 @Composable
-private fun BottomControlsHost(
+private fun CenterTransportHost(
   viewModel: PlayerViewModel,
   paused: Boolean,
+  compact: Boolean,
+  onFrameBackStepClick: () -> Unit,
+  onFrameStepClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val playback = viewModel.playerManager.playback
+  val preciseSeeking by App.graph.playerPreferences.preciseSeeking.collectAsState()
+
+  ExpressiveFloatingToolbar(
+    paused = paused,
+    expanded = true,
+    compact = compact,
+    showFrameStep = !compact && paused,
+    showSideActions = false,
+    useFloatingButtons = true,
+    onRewindClick = { playback.seekBy(-10, preciseSeeking) },
+    onPlayPauseClick = viewModel::pauseUnpause,
+    onForwardClick = { playback.seekBy(10, preciseSeeking) },
+    onFrameBackStepClick = onFrameBackStepClick,
+    onFrameStepClick = onFrameStepClick,
+    modifier = modifier,
+  )
+}
+
+@Composable
+private fun BottomControlsHost(
+  viewModel: PlayerViewModel,
   compact: Boolean,
   showChapterPill: Boolean,
   isHdrPassthroughActive: Boolean,
@@ -836,8 +947,6 @@ private fun BottomControlsHost(
   onLockControls: () -> Unit,
   onOpenSheet: (Sheets) -> Unit,
   onOpenPanel: (Panels) -> Unit,
-  onFrameBackStepClick: () -> Unit,
-  onFrameStepClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val playerPreferences = App.graph.playerPreferences
@@ -850,7 +959,6 @@ private fun BottomControlsHost(
   val aspectRatio by playerManager.video.aspect.collectAsState()
   val customButton by viewModel.primaryButton.collectAsState()
   val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
-  val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
 
   val onCycleAspect: () -> Unit = {
     viewModel.changeVideoAspect(
@@ -862,7 +970,11 @@ private fun BottomControlsHost(
     )
   }
 
-  val leftControls: @Composable (Modifier) -> Unit = { clusterModifier ->
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
     BottomLeftPlayerControls(
       playbackSpeed = playbackSpeed,
       showChapterIndicator = showChapterPill && showChapterIndicator,
@@ -878,25 +990,9 @@ private fun BottomControlsHost(
       onToggleAbLoop = onToggleAbLoop,
       onAspectClick = onCycleAspect,
       compact = compact,
-      modifier = clusterModifier,
+      modifier = if (compact) Modifier else Modifier.weight(1f, fill = false),
     )
-  }
 
-  val centerToolbar: @Composable () -> Unit = {
-    ExpressiveFloatingToolbar(
-      paused = paused,
-      expanded = true,
-      showFrameStep = !compact && paused,
-      showSideActions = false,
-      onRewindClick = { playback.seekBy(-10, preciseSeeking) },
-      onPlayPauseClick = viewModel::pauseUnpause,
-      onForwardClick = { playback.seekBy(10, preciseSeeking) },
-      onFrameBackStepClick = onFrameBackStepClick,
-      onFrameStepClick = onFrameStepClick,
-    )
-  }
-
-  val rightControls: @Composable (Modifier) -> Unit = { clusterModifier ->
     BottomRightPlayerControls(
       customButton = customButton,
       customButtonTitle = customButtonTitle,
@@ -914,108 +1010,35 @@ private fun BottomControlsHost(
       onMediaInfoClick = onOpenMediaInfo,
       onLockClick = onLockControls,
       compact = compact,
-      modifier = clusterModifier,
+      showCustomButton = showChapterPill,
     )
-  }
-
-  if (compact) {
-    Column(
-      modifier = modifier.fillMaxWidth(),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-    ) {
-      centerToolbar()
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        leftControls(Modifier)
-        rightControls(Modifier)
-      }
-    }
-  } else {
-    Row(
-      modifier = modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-    ) {
-      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-        leftControls(Modifier)
-      }
-      centerToolbar()
-      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-        rightControls(Modifier)
-      }
-    }
   }
 }
 
 @Composable
-private fun SeekbarAndPreviewHost(
+private fun SeekbarOverlayHost(
   viewModel: PlayerViewModel,
-  visible: Boolean,
   isPlaying: Boolean,
-  isActivelySeeking: Boolean,
-  reduceMotion: Boolean,
-  spatialEnterSpec: FiniteAnimationSpec<IntOffset>,
-  spatialExitSpec: FiniteAnimationSpec<IntOffset>,
-  fadeEnterSpec: FiniteAnimationSpec<Float>,
-  fadeExitSpec: FiniteAnimationSpec<Float>,
   onDragStateChange: (Boolean) -> Unit,
-  modifier: Modifier = Modifier,
+  onDragPositionChange: (Float?) -> Unit,
 ) {
-  val playerManager = viewModel.playerManager
-  val playback = playerManager.playback
-  val thumbnailer = playerManager.thumbnailer
+  val playback = viewModel.playerManager.playback
   val duration by playback.duration.collectAsState()
   val chapters by playback.chapters.collectAsState()
   val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
-  val thumbnailAspect by thumbnailer.aspect.collectAsState()
   val wavySeekbar by App.graph.appearancePreferences.wavySeekbar.collectAsState()
-  val seekbarDragPositionState = remember { mutableStateOf<Float?>(null) }
   val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
 
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
-  ) {
-    ThumbnailPreviewHost(
-      viewModel = viewModel,
-      thumbnailer = thumbnailer,
-      visible = isActivelySeeking,
-      aspect = thumbnailAspect,
-      gestureSeekPosition = gestureSeekPosition,
-      seekbarDragPositionState = seekbarDragPositionState,
-      duration = duration.toFloat(),
-      modifier = Modifier.fillMaxWidth(),
-    )
-
-    AnimatedVisibility(
-      visible = visible,
-      enter = if (!reduceMotion) {
-        slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
-      } else {
-        fadeIn(fadeEnterSpec)
-      },
-      exit = if (!reduceMotion) {
-        slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
-      } else {
-        fadeOut(fadeExitSpec)
-      },
-    ) {
-      SeekbarHost(
-        viewModel = viewModel,
-        duration = duration,
-        gestureSeekPosition = gestureSeekPosition,
-        chapters = chapters,
-        useWavyStyle = wavySeekbar,
-        isPlaying = isPlaying,
-        onDragStateChange = onDragStateChange,
-        onDragPositionChange = { seekbarDragPositionState.value = it },
-      )
-    }
-  }
+  SeekbarHost(
+    viewModel = viewModel,
+    duration = duration,
+    gestureSeekPosition = gestureSeekPosition,
+    chapters = chapters,
+    useWavyStyle = wavySeekbar,
+    isPlaying = isPlaying,
+    onDragStateChange = onDragStateChange,
+    onDragPositionChange = onDragPositionChange,
+  )
 }
 
 @Composable
@@ -1114,25 +1137,39 @@ private fun SeekbarHost(
 @Composable
 private fun ThumbnailPreviewHost(
   viewModel: PlayerViewModel,
-  thumbnailer: Thumbnailer,
   visible: Boolean,
-  aspect: Float?,
-  gestureSeekPosition: Float?,
   seekbarDragPositionState: State<Float?>,
-  duration: Float,
+  fadeEnterSpec: FiniteAnimationSpec<Float>,
+  fadeExitSpec: FiniteAnimationSpec<Float>,
   modifier: Modifier = Modifier,
 ) {
-  val position by viewModel.playerManager.playback.position.collectAsState()
-  val previewPos = seekbarDragPositionState.value ?: gestureSeekPosition
+  val playerManager = viewModel.playerManager
+  val thumbnailer = playerManager.thumbnailer
+  val position by playerManager.playback.position.collectAsState()
+  val duration by playerManager.playback.duration.collectAsState()
+  val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
+  val thumbnailAspect by thumbnailer.aspect.collectAsState()
+  val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
+  val previewPos = if (visible) seekbarDragPositionState.value ?: gestureSeekPosition else null
+
   LaunchedEffect(previewPos) { thumbnailer.request(previewPos?.roundToInt()) }
-  ThumbnailPreview(
-    thumbnailer = thumbnailer,
+
+  // Only mount TextureView while actively seeking: ZERO reserved space & ZERO idle GPU layer.
+  AnimatedVisibility(
     visible = visible,
-    aspect = aspect,
-    position = previewPos ?: position.toFloat(),
-    duration = duration,
+    enter = fadeIn(fadeEnterSpec),
+    exit = fadeOut(fadeExitSpec),
     modifier = modifier,
-  )
+  ) {
+    ThumbnailPreview(
+      thumbnailer = thumbnailer,
+      visible = true,
+      aspect = thumbnailAspect,
+      position = previewPos ?: position.toFloat(),
+      duration = duration.toFloat(),
+      modifier = Modifier.fillMaxWidth(),
+    )
+  }
 }
 
 /**
