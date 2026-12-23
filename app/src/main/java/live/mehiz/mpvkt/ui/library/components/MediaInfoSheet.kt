@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +65,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -85,6 +85,11 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
+import live.mehiz.mpvkt.presentation.components.FogLoadingIndicator
+import live.mehiz.mpvkt.presentation.components.fogConnectedSegmentShape
 import live.mehiz.mpvkt.ui.player.manager.LiveMediaSnapshot
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
@@ -120,9 +125,12 @@ fun MediaInfoSheet(
   val context = LocalContext.current
   // Key only by uri so live playback position updates never reset the sheet to a loading spinner.
   var baseVideo by remember(uri) { mutableStateOf<MediaVideoItem?>(null) }
+  var hasError by remember(uri) { mutableStateOf(false) }
+  var retryTrigger by remember(uri) { mutableIntStateOf(0) }
 
-  LaunchedEffect(uri, fallbackTitle) {
-    baseVideo = try {
+  LaunchedEffect(uri, fallbackTitle, retryTrigger) {
+    hasError = false
+    val inspected = try {
       MediaMetadataEngine.inspectSingleUri(
         context = context,
         uri = uri,
@@ -134,6 +142,8 @@ fun MediaInfoSheet(
     } catch (_: Exception) {
       null
     }
+    baseVideo = inspected
+    hasError = inspected == null
   }
 
   val video = remember(baseVideo, liveSnapshot, playedPositionMs) {
@@ -142,6 +152,7 @@ fun MediaInfoSheet(
     if (playedPositionMs > 0L) merged.copy(playedPositionMs = playedPositionMs) else merged
   }
 
+  val isAdaptive = rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome)
   if (video != null) {
     MediaInfoSheet(
       video = video,
@@ -149,8 +160,13 @@ fun MediaInfoSheet(
       modifier = modifier,
       useAdaptivePlayerChrome = useAdaptivePlayerChrome,
     )
-  } else if (rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome)) {
-    AdaptiveMediaInfoLoading(onDismissRequest = onDismissRequest, modifier = modifier)
+  } else if (isAdaptive) {
+    AdaptiveMediaInfoStateSheet(
+      hasError = hasError,
+      onRetry = { retryTrigger++ },
+      onDismissRequest = onDismissRequest,
+      modifier = modifier,
+    )
   } else {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(
@@ -164,21 +180,15 @@ fun MediaInfoSheet(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(220.dp)
+          .height(if (hasError) 260.dp else 220.dp)
           .navigationBarsPadding(),
         contentAlignment = Alignment.Center,
       ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
-        ) {
-          CircularProgressIndicator()
-          Text(
-            text = stringResource(R.string.media_info_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
+        MediaInfoStateContent(
+          hasError = hasError,
+          onRetry = { retryTrigger++ },
+          onClose = onDismissRequest,
+        )
       }
     }
   }
@@ -188,13 +198,68 @@ fun MediaInfoSheet(
 private fun rememberIsAdaptiveMediaInfo(useAdaptivePlayerChrome: Boolean): Boolean {
   val configuration = LocalConfiguration.current
   val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-  val activity = LocalActivity.current
-  val isInPlayer = activity?.javaClass?.simpleName == "PlayerActivity"
-  return useAdaptivePlayerChrome || isLandscape || isInPlayer
+  return useAdaptivePlayerChrome || isLandscape
 }
 
 @Composable
-private fun AdaptiveMediaInfoLoading(
+private fun MediaInfoStateContent(
+  hasError: Boolean,
+  onRetry: () -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier.padding(horizontal = MaterialTheme.spacing.large, vertical = FogSpacing.Medium),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+  ) {
+    if (hasError) {
+      Icon(
+        imageVector = Icons.Rounded.ErrorOutline,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.error,
+        modifier = Modifier.size(FogDimensions.IconLarge),
+      )
+      Text(
+        text = stringResource(R.string.library_load_error),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+      )
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.generic_retry),
+          onClick = onRetry,
+          tone = ExpressiveTone.Primary,
+          selected = true,
+          shape = fogConnectedSegmentShape(index = 0, count = 2),
+        )
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.generic_close),
+          onClick = onClose,
+          tone = ExpressiveTone.Neutral,
+          selected = false,
+          shape = fogConnectedSegmentShape(index = 1, count = 2),
+        )
+      }
+    } else {
+      FogLoadingIndicator(contained = true)
+      Text(
+        text = stringResource(R.string.media_info_title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun AdaptiveMediaInfoStateSheet(
+  hasError: Boolean,
+  onRetry: () -> Unit,
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -241,7 +306,7 @@ private fun AdaptiveMediaInfoLoading(
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.SubtleBorder),
       ),
     ) {
-      Row(
+      Box(
         modifier = Modifier
           .then(
             if (isLandscape) {
@@ -256,16 +321,12 @@ private fun AdaptiveMediaInfoLoading(
             },
           )
           .padding(horizontal = FogSpacing.Medium, vertical = FogSpacing.Medium),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
+        contentAlignment = Alignment.Center,
       ) {
-        CircularProgressIndicator(modifier = Modifier.size(FogDimensions.IconDefault))
-        Text(
-          text = stringResource(R.string.media_info_title),
-          style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+        MediaInfoStateContent(
+          hasError = hasError,
+          onRetry = onRetry,
+          onClose = onDismissRequest,
         )
       }
     }
@@ -432,7 +493,11 @@ fun MediaInfoSheet(
   var showFullDetails by remember { mutableStateOf(true) }
 
   LaunchedEffect(video) {
-    enrichedVideo = if (video.isMetadataEnriched || !enrichedVideo.isMetadataEnriched || video.cacheKey != enrichedVideo.cacheKey) {
+    enrichedVideo = if (
+      video.isMetadataEnriched ||
+      !enrichedVideo.isMetadataEnriched ||
+      video.cacheKey != enrichedVideo.cacheKey
+    ) {
       video
     } else {
       enrichedVideo.copy(playedPositionMs = video.playedPositionMs)
@@ -832,7 +897,7 @@ private fun MetadataSectionCard(
           modifier = Modifier.size(FogDimensions.IconMedium),
         )
         Text(
-          text = title.uppercase(Locale.US),
+          text = title.uppercase(Locale.getDefault()),
           style = MaterialTheme.typography.labelMedium.copy(
             fontWeight = FontWeight.Bold,
           ),

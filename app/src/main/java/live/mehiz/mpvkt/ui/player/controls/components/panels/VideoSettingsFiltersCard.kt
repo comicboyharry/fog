@@ -3,13 +3,15 @@ package live.mehiz.mpvkt.ui.player.controls.components.panels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.player.VideoFilters
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
@@ -57,8 +61,19 @@ fun VideoSettingsFiltersCard(
   ) {
     ProvidePreferenceLocals {
       Column {
-        TextButton(onClick = onReset) {
-          Text(text = stringResource(id = R.string.generic_reset))
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.spacing.medium),
+          horizontalArrangement = Arrangement.End,
+        ) {
+          ExpressiveTonalPillButton(
+            label = stringResource(R.string.generic_reset),
+            icon = Icons.Default.RestartAlt,
+            onClick = onReset,
+            tone = ExpressiveTone.Neutral,
+            selected = false,
+          )
         }
 
         VideoFilters.entries.forEach { filter ->

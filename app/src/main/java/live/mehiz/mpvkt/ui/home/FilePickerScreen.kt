@@ -3,18 +3,20 @@ package live.mehiz.mpvkt.ui.home
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.background
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -22,24 +24,30 @@ import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -53,20 +61,24 @@ import kotlinx.serialization.Serializable
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.Screen
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
+import live.mehiz.mpvkt.presentation.components.FogLoadingIndicator
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.player.audioExtensions
 import live.mehiz.mpvkt.ui.player.imageExtensions
 import live.mehiz.mpvkt.ui.player.videoExtensions
+import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
-import java.lang.Long.signum
-import java.text.StringCharacterIterator
+import live.mehiz.mpvkt.utils.media.MediaFormatUtils
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 @Serializable
 data class FilePickerScreen(val uri: String) : Screen {
@@ -87,20 +99,25 @@ data class FilePickerScreen(val uri: String) : Screen {
     var isNavigating by remember { mutableStateOf(false) }
     var directoryResolved by remember(uri) { mutableStateOf(false) }
     var directory by remember(uri) { mutableStateOf<AbstractFile?>(null) }
+    var directoryName by remember(uri) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uri) {
-      val resolved = withContext(Dispatchers.IO) {
+      val resolvedPair = withContext(Dispatchers.IO) {
         try {
-          fileManager.fromUri(uri.toUri())
+          val resolved = fileManager.fromUri(uri.toUri()) ?: return@withContext null
+          val name = runCatching { fileManager.getName(resolved) }.getOrNull()?.takeIf { it.isNotBlank() }
+          resolved to name
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {
           null
         }
       }
-      directory = resolved
+      directory = resolvedPair?.first
+      directoryName = resolvedPair?.second
       directoryResolved = true
-      if (resolved == null) {
+      if (resolvedPair == null) {
+        Toast.makeText(context, R.string.file_picker_resolve_error, Toast.LENGTH_SHORT).show()
         backstack.removeLastOrNull()
       }
     }
@@ -108,11 +125,17 @@ data class FilePickerScreen(val uri: String) : Screen {
     Scaffold(
       topBar = {
         TopAppBar(
-          title = { Text(text = stringResource(id = R.string.home_pick_file)) },
+          title = {
+            Text(
+              text = directoryName ?: stringResource(id = R.string.home_pick_file),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
           navigationIcon = {
             IconButton(
               onClick = {
-                backstack.removeAll { it is FilePickerScreen }
+                backstack.removeLastOrNull()
               },
             ) {
               Icon(
@@ -125,7 +148,18 @@ data class FilePickerScreen(val uri: String) : Screen {
       },
     ) { paddingValues ->
       val currentDirectory = directory
-      if (!directoryResolved || currentDirectory == null) {
+      if (!directoryResolved) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues),
+          contentAlignment = Alignment.Center,
+        ) {
+          FogLoadingIndicator(contained = true)
+        }
+        return@Scaffold
+      }
+      if (currentDirectory == null) {
         Box(
           modifier = Modifier
             .fillMaxSize()
@@ -180,7 +214,7 @@ data class FilePickerScreen(val uri: String) : Screen {
               is NavigationResult.PlayWithSubs -> playFileWithSubtitles(result.path, result.subtitlePaths, context)
               is NavigationResult.Play -> HomeScreen.playFile(result.path, context)
               is NavigationResult.OpenDir -> backstack.add(FilePickerScreen(result.path))
-              null -> Unit
+              null -> Toast.makeText(context, R.string.file_picker_resolve_error, Toast.LENGTH_SHORT).show()
             }
           }
         },
@@ -212,10 +246,15 @@ data class FilePickerScreen(val uri: String) : Screen {
     val navigator = LocalBackStack.current
     val fileManager = App.graph.fileManager
     var entries by remember(directoryKey) { mutableStateOf<List<FileEntry>>(emptyList()) }
+    var isLoading by remember(directoryKey) { mutableStateOf(true) }
+    var hasError by remember(directoryKey) { mutableStateOf(false) }
+    var reloadTrigger by remember(directoryKey) { mutableIntStateOf(0) }
 
-    LaunchedEffect(directoryKey, directory) {
-      entries = try {
-        withContext(Dispatchers.IO) {
+    LaunchedEffect(directoryKey, directory, reloadTrigger) {
+      isLoading = true
+      hasError = false
+      try {
+        entries = withContext(Dispatchers.IO) {
           // SAF child counts require a full listFiles() per directory; skip them entirely
           // instead of paying O(dirs) provider round-trips just to render the listing.
           val dateFormatter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -248,7 +287,11 @@ data class FilePickerScreen(val uri: String) : Screen {
                 name = name,
                 path = fullPath.ifBlank { "${index}_$name" },
                 isDirectory = isDir,
-                formattedTime = if (lastModified > 0L && dateFormatter != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                formattedTime = if (
+                  lastModified > 0L &&
+                  dateFormatter != null &&
+                  Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ) {
                   runCatching {
                     Instant.ofEpochMilli(lastModified)
                       .atZone(ZoneId.systemDefault())
@@ -257,47 +300,123 @@ data class FilePickerScreen(val uri: String) : Screen {
                 } else {
                   null
                 },
-                formattedSize = length?.asHumanReadableByteCountBin(),
+                formattedSize = length?.let(MediaFormatUtils::formatFileSize)?.takeIf { it.isNotEmpty() },
               )
             }
         }
       } catch (e: CancellationException) {
         throw e
       } catch (_: Exception) {
-        emptyList()
+        entries = emptyList()
+        hasError = true
+      } finally {
+        isLoading = false
       }
     }
 
-    LazyColumn(modifier) {
+    LazyColumn(
+      modifier = modifier,
+      contentPadding = PaddingValues(
+        horizontal = MaterialTheme.spacing.medium,
+        vertical = MaterialTheme.spacing.smaller,
+      ),
+      verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
+    ) {
       item(key = "parent_dir", contentType = "parent_dir") {
         FileListing(
           name = "..",
           isDirectory = true,
           formattedTime = null,
           formattedSize = null,
+          isParentRow = true,
           onClick = { navigator.removeLastOrNull() },
-          modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
         )
       }
-      itemsIndexed(
-        items = entries,
-        key = { _, entry -> entry.path },
-        contentType = { _, entry -> if (entry.isDirectory) "dir" else "file" },
-      ) { index, entry ->
-        FileListing(
-          name = entry.name,
-          isDirectory = entry.isDirectory,
-          formattedTime = entry.formattedTime,
-          formattedSize = entry.formattedSize,
-          modifier = Modifier.background(
-            if (index % 2 == 1) {
-              MaterialTheme.colorScheme.surfaceContainerLow
-            } else {
-              MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-          ),
-          onClick = { onNavigate(entry.file) },
-        )
+      when {
+        isLoading -> {
+          item(key = "loading", contentType = "loading") {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = FogSpacing.Hero),
+              contentAlignment = Alignment.Center,
+            ) {
+              FogLoadingIndicator(contained = true)
+            }
+          }
+        }
+
+        hasError -> {
+          item(key = "error", contentType = "error") {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.spacing.large, vertical = FogSpacing.XXLarge),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(FogDimensions.IconHero),
+              )
+              Text(
+                text = stringResource(R.string.file_picker_load_error),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+              )
+              ExpressiveTonalPillButton(
+                label = stringResource(R.string.generic_retry),
+                onClick = { reloadTrigger++ },
+                tone = ExpressiveTone.Primary,
+                selected = true,
+              )
+            }
+          }
+        }
+
+        entries.isEmpty() -> {
+          item(key = "empty", contentType = "empty") {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.spacing.large, vertical = FogSpacing.XXLarge),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.FolderOpen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(FogDimensions.IconHero),
+              )
+              Text(
+                text = stringResource(R.string.file_picker_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+              )
+            }
+          }
+        }
+
+        else -> {
+          items(
+            items = entries,
+            key = { entry -> entry.path },
+            contentType = { entry -> if (entry.isDirectory) "dir" else "file" },
+          ) { entry ->
+            FileListing(
+              name = entry.name,
+              isDirectory = entry.isDirectory,
+              formattedTime = entry.formattedTime,
+              formattedSize = entry.formattedSize,
+              onClick = { onNavigate(entry.file) },
+            )
+          }
+        }
       }
     }
   }
@@ -310,48 +429,62 @@ data class FilePickerScreen(val uri: String) : Screen {
     formattedSize: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isParentRow: Boolean = false,
   ) {
-    Row(
+    Surface(
+      shape = FogShapes.CardCompact,
+      color = if (isParentRow) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+      } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+      },
       modifier = modifier
-        .clickable(onClick = onClick)
         .fillMaxWidth()
-        .heightIn(min = 64.dp)
-        .padding(vertical = MaterialTheme.spacing.smaller, horizontal = MaterialTheme.spacing.medium),
-      horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
-      verticalAlignment = Alignment.CenterVertically,
+        .clip(FogShapes.CardCompact)
+        .clickable(onClick = onClick),
     ) {
-      Icon(
-        imageVector = fileIcon(isDirectory = isDirectory, fileExtension = name.substringAfterLast('.')),
-        contentDescription = null,
-      )
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = name,
-          color = MaterialTheme.colorScheme.onSurface,
-          style = MaterialTheme.typography.bodyLarge,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 64.dp)
+          .padding(vertical = MaterialTheme.spacing.smaller, horizontal = MaterialTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+          imageVector = fileIcon(isDirectory = isDirectory, fileExtension = name.substringAfterLast('.')),
+          contentDescription = null,
+          tint = if (isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (isDirectory && formattedTime == null) return@Column
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = formattedTime ?: "",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall.tabularNums(),
-            maxLines = 1,
+            text = name,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
-          if (formattedSize != null) {
+          if (isDirectory && formattedTime == null) return@Column
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Text(
-              text = formattedSize,
+              text = formattedTime ?: "",
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               style = MaterialTheme.typography.bodySmall.tabularNums(),
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
+            if (formattedSize != null) {
+              Text(
+                text = formattedSize,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall.tabularNums(),
+                maxLines = 1,
+              )
+            }
           }
         }
       }
@@ -377,26 +510,8 @@ data class FilePickerScreen(val uri: String) : Screen {
       i.putExtra("subs", subtitleUris)
       i.putExtra("subs.enable", arrayOf(subtitleUris.first()))
     }
-    runCatching { context.startActivity(i) }
-  }
-
-  private fun Long.asHumanReadableByteCountBin(): String {
-    val absB = if (this == Long.MIN_VALUE) Long.MAX_VALUE else abs(this)
-    if (absB < 1024) return "$this B"
-    var value = absB
-    val units = StringCharacterIterator("KMGTPE")
-    var i = 40
-    while (i >= 0 && absB > 0xfffccccccccccccL shr i) {
-      value = value shr 10
-      units.next()
-      i -= 10
+    if (runCatching { context.startActivity(i) }.isFailure) {
+      Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
     }
-    value *= signum(this)
-    return String.format(
-      locale = java.util.Locale.US,
-      format = "%.1f %ciB",
-      value / 1024.0,
-      units.current(),
-    )
   }
 }

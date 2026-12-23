@@ -2,10 +2,6 @@ package live.mehiz.mpvkt.ui.player.controls.components.sheets
 
 import android.text.format.DateUtils
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +11,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.HeadsetOff
 import androidx.compose.material.icons.filled.Info
@@ -35,12 +31,9 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,10 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.collections.immutable.ImmutableList
@@ -76,11 +67,10 @@ import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.spacing
-import live.mehiz.mpvkt.ui.theme.tabularNums
 
 private val SleepTimerMinutes = listOf(15, 30, 45, 60, 90)
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreSheet(
   backgroundPlayback: Boolean,
@@ -104,10 +94,21 @@ fun MoreSheet(
   onClearAbLoop: (() -> Unit)? = null,
   sleepTimerEndOfVideo: Boolean = false,
   onStartSleepTimerEndOfVideo: (() -> Unit)? = null,
+  isHdrActive: Boolean = false,
   onOpenHdrCalibration: (() -> Unit)? = null,
   onOpenMediaInfo: (() -> Unit)? = null,
   onEnterPip: (() -> Unit)? = null,
 ) {
+  var isSleepTimerDialogShown by remember { mutableStateOf(false) }
+
+  if (isSleepTimerDialogShown) {
+    TimePickerDialog(
+      remainingTime = remainingTime,
+      onDismissRequest = { isSleepTimerDialogShown = false },
+      onTimeSelect = onStartTimer,
+    )
+  }
+
   PlayerSheet(
     onDismissRequest,
     modifier,
@@ -148,7 +149,6 @@ fun MoreSheet(
           horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          var isSleepTimerDialogShown by remember { mutableStateOf(false) }
           ExpressiveTonalPillButton(
             label = when {
               sleepTimerEndOfVideo -> stringResource(R.string.power_sleep_eof_short)
@@ -164,13 +164,6 @@ fun MoreSheet(
             selected = sleepTimerEndOfVideo || remainingTime > 0,
             modifier = Modifier.weight(1f),
           )
-          if (isSleepTimerDialogShown) {
-            TimePickerDialog(
-              remainingTime = remainingTime,
-              onDismissRequest = { isSleepTimerDialogShown = false },
-              onTimeSelect = onStartTimer,
-            )
-          }
           ExpressiveTonalPillButton(
             label = stringResource(id = R.string.player_sheets_filters_title),
             icon = Icons.Default.Tune,
@@ -236,7 +229,7 @@ fun MoreSheet(
                 icon = Icons.Default.AutoAwesome,
                 label = stringResource(R.string.power_hdr_calibration),
                 onClick = onOpenHdrCalibration,
-                selected = true,
+                selected = isHdrActive,
                 tone = ExpressiveTone.TertiaryHdr,
                 modifier = m,
               )
@@ -299,7 +292,7 @@ fun MoreSheet(
         ) { minutes ->
           val seconds = minutes * 60
           ExpressiveMorphChip(
-            label = "${minutes}m",
+            label = stringResource(R.string.player_more_minutes_fmt, minutes),
             selected = !sleepTimerEndOfVideo && remainingTime in (seconds - 30)..(seconds + 30),
             onClick = { onStartTimer(seconds) },
             useTabularNumbers = true,
@@ -417,11 +410,13 @@ fun TimePickerDialog(
               R.string.timer_picker_enter_timer
             },
           ),
+          style = MaterialTheme.typography.titleMedium,
         )
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.small))
 
         val state = rememberTimePickerState(
-          remainingTime / 3600,
-          (remainingTime % 3600) / 60,
+          initialHour = (remainingTime / 3600).coerceIn(0, 23),
+          initialMinute = ((remainingTime % 3600) / 60).coerceIn(0, 59),
           is24Hour = true,
         )
         Box(

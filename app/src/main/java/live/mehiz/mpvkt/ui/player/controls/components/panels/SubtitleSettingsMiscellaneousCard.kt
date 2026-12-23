@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
@@ -101,17 +102,13 @@ fun SubtitlesMiscellaneousCard(
             .padding(end = MaterialTheme.spacing.medium, bottom = MaterialTheme.spacing.medium),
           horizontalArrangement = Arrangement.End,
         ) {
-          TextButton(
+          ExpressiveTonalPillButton(
+            label = stringResource(R.string.generic_reset),
+            icon = Icons.Default.EditOff,
             onClick = onReset,
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            ) {
-              Icon(Icons.Default.EditOff, null)
-              Text(stringResource(R.string.generic_reset))
-            }
-          }
+            tone = ExpressiveTone.Neutral,
+            selected = false,
+          )
         }
       }
     }

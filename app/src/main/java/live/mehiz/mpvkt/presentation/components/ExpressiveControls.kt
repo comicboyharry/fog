@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -201,6 +204,7 @@ fun ExpressiveMorphChip(
 
   Box(
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.94f)
       .semantics {
@@ -291,6 +295,7 @@ fun ExpressiveActionTile(
 
   Column(
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .defaultMinSize(minWidth = FogSpacing.Hero, minHeight = EXPRESSIVE_TILE_HEIGHT)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.93f)
       .clip(shape)
@@ -362,6 +367,7 @@ fun ExpressiveTonalPillButton(
 
   Row(
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.94f)
       .clip(resolvedShape)
@@ -436,24 +442,49 @@ fun ExpressiveTonalIconButton(
 
   Box(
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .size(FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.90f)
-      .padding(FogSpacing.XSmall)
-      .clip(RoundedCornerShape(cornerRadius))
-      .background(containerColor)
       .combinedClickable(
         enabled = enabled,
+        role = Role.Button,
         interactionSource = interactionSource,
-        indication = ripple(),
+        indication = ripple(bounded = false, radius = FogDimensions.MinTouchTarget / 2),
         onClick = onClick,
       ),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = contentColor,
-      modifier = Modifier.size(iconSize),
-    )
+    Box(
+      modifier = Modifier
+        .padding(FogSpacing.XSmall)
+        .clip(RoundedCornerShape(cornerRadius))
+        .background(containerColor)
+        .size(FogDimensions.MinTouchTarget - FogSpacing.Small),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = contentColor,
+        modifier = Modifier.size(iconSize),
+      )
+    }
+  }
+}
+
+/**
+ * Material 3 Expressive morphing loading indicator wrapper containing the experimental opt-in
+ * in a single shared component.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun FogLoadingIndicator(
+  modifier: Modifier = Modifier,
+  contained: Boolean = true,
+) {
+  if (contained) {
+    ContainedLoadingIndicator(modifier = modifier)
+  } else {
+    LoadingIndicator(modifier = modifier)
   }
 }

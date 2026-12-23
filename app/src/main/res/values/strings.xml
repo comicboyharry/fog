@@ -8,6 +8,9 @@
     <string name="generic_share">Share</string>
     <string name="generic_confirm">Confirm</string>
     <string name="generic_cancel">Cancel</string>
+    <string name="generic_close">Close</string>
+    <string name="generic_retry">Retry</string>
+    <string name="generic_undo">Undo</string>
     <string name="generic_back">Back</string>
     <string name="generic_help">Help</string>
     <string name="generic_expand">Expand</string>
@@ -278,6 +281,7 @@
     <string name="value_percentage_float" translatable="false">%.2f\%%</string>
 
     <string name="github_repo_url" translatable="false">https://github.com/comicboyharry/fog</string>
+    <!-- Legacy key retained only for existing localized values-* files; AboutScreen now shows offline-first about_privacy_summary. -->
     <string name="privacy_policy_url" translatable="false">https://github.com/comicboyharry/fog</string>
     <string name="hdr_sdr_content_note">SDR content uses standard output; tone-mapping applies to HDR streams.</string>
     <string name="toast_open_link_failed">No app available to open this link</string>

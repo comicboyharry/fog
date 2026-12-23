@@ -1,14 +1,11 @@
 package live.mehiz.mpvkt.ui.player.controls.components.sheets
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -17,21 +14,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
 import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
 import live.mehiz.mpvkt.presentation.components.ExpressiveTone
 import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
@@ -40,7 +31,6 @@ import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.spacing
-import live.mehiz.mpvkt.ui.theme.tabularNums
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 import me.zhanghai.compose.preference.SwitchPreference
 import kotlin.math.abs
@@ -104,6 +94,13 @@ fun PlaybackSpeedSheet(
           )
         }
       }
+      val normalizedSpeed = speed.toFixed(2)
+      val isCurrentSpeedSaved = speedPresets.any { abs(it.toFixed(2) - normalizedSpeed) < 0.005f }
+      Text(
+        text = stringResource(R.string.player_speed_custom_presets),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),
+      )
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -119,37 +116,41 @@ fun PlaybackSpeedSheet(
         )
         LazyRow(
           modifier = Modifier.weight(1f),
-          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
+          horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
         ) {
           items(
             items = speedPresets,
             key = { "custom_$it" },
             contentType = { "custom_speed_preset" },
           ) { preset ->
-            ExpressiveMorphChip(
-              label = stringResource(R.string.player_speed, preset),
-              selected = abs(speed - preset) < 0.01f,
-              onClick = { onSpeedChange(preset) },
-              tone = ExpressiveTone.Secondary,
-              useTabularNumbers = true,
+            Row(
               modifier = Modifier.animateItem(),
-              trailingIcon = {
-                Icon(
-                  Icons.Default.Close,
-                  contentDescription = stringResource(R.string.generic_remove),
-                  modifier = Modifier
-                    .size(FogDimensions.IconSmall)
-                    .clickable(role = Role.Button) { onRemoveSpeedPreset(preset.toFixed(2)) },
-                )
-              },
-            )
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(EXPRESSIVE_CONNECTED_GAP),
+            ) {
+              ExpressiveMorphChip(
+                label = stringResource(R.string.player_speed, preset),
+                selected = abs(speed - preset) < 0.01f,
+                onClick = { onSpeedChange(preset) },
+                tone = ExpressiveTone.Secondary,
+                useTabularNumbers = true,
+              )
+              ExpressiveTonalIconButton(
+                icon = Icons.Default.Close,
+                contentDescription = stringResource(R.string.generic_remove),
+                onClick = { onRemoveSpeedPreset(preset.toFixed(2)) },
+                tone = ExpressiveTone.Neutral,
+                iconSize = FogDimensions.IconSmall,
+              )
+            }
           }
         }
         ExpressiveTonalIconButton(
           icon = Icons.Default.Add,
           contentDescription = stringResource(R.string.generic_add),
-          onClick = { onAddSpeedPreset(speed.toFixed(2)) },
+          onClick = { onAddSpeedPreset(normalizedSpeed) },
           tone = ExpressiveTone.Secondary,
+          enabled = !isCurrentSpeedSaved,
         )
       }
       ProvidePreferenceLocals {

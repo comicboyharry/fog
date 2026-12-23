@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.EXPRESSIVE_CONNECTED_GAP
@@ -154,7 +153,7 @@ fun SubtitleTrackRow(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = 2.dp)
+      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = FogSpacing.Micro)
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.98f)
       .clip(FogShapes.CardCompact)
@@ -174,7 +173,7 @@ fun SubtitleTrackRow(
   ) {
     Checkbox(
       checked = isSelected,
-      onCheckedChange = { _ -> onClick() },
+      onCheckedChange = null,
     )
     Column(modifier = Modifier.weight(1f)) {
       Text(
@@ -237,7 +236,7 @@ fun SubtitleTrackRow(
           } else {
             MaterialTheme.colorScheme.onSecondaryContainer
           },
-          modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
+          modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = FogSpacing.Micro),
           style = MaterialTheme.typography.labelSmall,
           fontWeight = FontWeight.Bold,
         )

@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
@@ -109,7 +108,7 @@ fun CodecBadgeChip(
       ),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
+      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = FogSpacing.Micro),
     )
   }
 }

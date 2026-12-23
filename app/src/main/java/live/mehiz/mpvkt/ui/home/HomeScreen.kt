@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,19 +35,19 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,13 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.net.toUri
-import `is`.xyz.mpv.Utils.PROTOCOLS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,11 +81,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import live.mehiz.mpvkt.presentation.Screen
 import live.mehiz.mpvkt.ui.library.MediaLibraryContent
 import live.mehiz.mpvkt.ui.network.NetworkStreamsScreen
+import live.mehiz.mpvkt.ui.network.isStreamUrlValid
+import live.mehiz.mpvkt.ui.network.playNetworkStream
 import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.preferences.PreferencesScreen
+import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
+import live.mehiz.mpvkt.ui.theme.fogAtmosphericWash
 import live.mehiz.mpvkt.ui.theme.spacing
 import live.mehiz.mpvkt.ui.utils.LocalBackStack
 
@@ -128,7 +131,11 @@ object HomeScreen : Screen {
             )
           }
           runCatching { fileManager.fromUri(uri)?.getFullPath() }.getOrNull()
-        } ?: return@launch
+        }
+        if (fullPath == null) {
+          Toast.makeText(context, R.string.file_picker_resolve_error, Toast.LENGTH_SHORT).show()
+          return@launch
+        }
         backstack.add(FilePickerScreen(fullPath))
       }
     }
@@ -147,31 +154,40 @@ object HomeScreen : Screen {
       }
     }
 
+    val isAmoled = MaterialTheme.colorScheme.background == FogColors.AmoledBackground
+
     Scaffold(
       topBar = {
-        TopAppBar(
-          title = {
-            Text(
-              text = stringResource(id = R.string.app_name),
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            )
-          },
-          navigationIcon = {
-            Image(
-              painter = painterResource(id = R.drawable.ic_launcher_foreground),
-              contentDescription = null,
-              modifier = Modifier.size(FogDimensions.MinTouchTarget),
-            )
-          },
-          actions = {
-            IconButton(onClick = { backstack.add(PreferencesScreen) }) {
-              Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = stringResource(R.string.pref_preferences),
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .fogAtmosphericWash(isAmoled = isAmoled),
+        ) {
+          TopAppBar(
+            title = {
+              Text(
+                text = stringResource(id = R.string.app_name),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
               )
-            }
-          },
-        )
+            },
+            navigationIcon = {
+              Image(
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(FogDimensions.MinTouchTarget),
+              )
+            },
+            actions = {
+              IconButton(onClick = { backstack.add(PreferencesScreen) }) {
+                Icon(
+                  imageVector = Icons.Default.Settings,
+                  contentDescription = stringResource(R.string.pref_preferences),
+                )
+              }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+          )
+        }
       },
       bottomBar = {
         NavigationBar {
@@ -200,6 +216,11 @@ object HomeScreen : Screen {
                   ),
                 )
               },
+              colors = NavigationBarItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+              ),
             )
           }
         }
@@ -229,7 +250,7 @@ object HomeScreen : Screen {
 
         HomeTab.Stream -> {
           StreamTabContent(
-            onPlayUrl = { url -> playFile(url, context) },
+            onPlayUrl = { url -> playNetworkStream(context, url) },
             onOpenNetworkStreams = { backstack.add(NetworkStreamsScreen) },
             modifier = Modifier
               .fillMaxSize()
@@ -243,7 +264,9 @@ object HomeScreen : Screen {
   fun playFile(filepath: String, context: Context) {
     val i = Intent(Intent.ACTION_VIEW, filepath.toUri())
     i.setClass(context, PlayerActivity::class.java)
-    runCatching { context.startActivity(i) }
+    if (runCatching { context.startActivity(i) }.isFailure) {
+      Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
+    }
   }
 }
 
@@ -434,7 +457,7 @@ private fun StreamTabContent(
               uriState.text.isNotEmpty() -> IconButton(onClick = { uriState.clearText() }) {
                 Icon(
                   imageVector = Icons.Rounded.Close,
-                  contentDescription = stringResource(R.string.generic_cancel),
+                  contentDescription = stringResource(R.string.generic_clear),
                 )
               }
             }
@@ -458,6 +481,12 @@ private fun StreamTabContent(
               }.getOrNull()
               if (!clipText.isNullOrEmpty()) {
                 uriState.setTextAndPlaceCursorAtEnd(clipText)
+              } else {
+                Toast.makeText(
+                  context,
+                  context.getString(R.string.stream_clipboard_empty),
+                  Toast.LENGTH_SHORT,
+                ).show()
               }
             },
             tone = ExpressiveTone.Secondary,
@@ -487,12 +516,4 @@ private fun StreamTabContent(
       onClick = onOpenNetworkStreams,
     )
   }
-}
-
-private fun isStreamUrlValid(url: String): Boolean {
-  val uri = url.toUri()
-  val scheme = uri.scheme?.lowercase() ?: return false
-  return uri.isHierarchical && !uri.isRelative &&
-    !(uri.host.isNullOrBlank() && uri.path.isNullOrBlank()) &&
-    PROTOCOLS.contains(scheme)
 }

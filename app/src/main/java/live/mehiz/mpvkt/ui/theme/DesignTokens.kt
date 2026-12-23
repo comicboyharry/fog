@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
  */
 object FogSpacing {
   val None: Dp = 0.dp
+  val Micro: Dp = 2.dp
   val XSmall: Dp = 4.dp
   val Small: Dp = 8.dp
   val Medium: Dp = 12.dp
@@ -43,9 +44,12 @@ object FogRadii {
   val PlayPlaying: Dp = 20.dp
   val PanelCard: Dp = 20.dp
   val Card: Dp = 20.dp
+  val CardIncreased: Dp = 20.dp
   val Pill: Dp = 24.dp
   val Sheet: Dp = 28.dp
   val Dialog: Dp = 28.dp
+  val HeroContainer: Dp = 32.dp
+  val ExtraExtraLarge: Dp = 48.dp
 }
 
 object FogShapes {
@@ -57,6 +61,8 @@ object FogShapes {
   val CardCompact = RoundedCornerShape(FogRadii.CardCompact)
   val PanelCard = RoundedCornerShape(FogRadii.PanelCard)
   val Card = RoundedCornerShape(FogRadii.Card)
+  val CardIncreased = RoundedCornerShape(FogRadii.CardIncreased)
+  val HeroContainer = RoundedCornerShape(FogRadii.HeroContainer)
   val Pill = RoundedCornerShape(FogRadii.Pill)
   val PillFull = CircleShape
   val SheetTop = RoundedCornerShape(topStart = FogRadii.Sheet, topEnd = FogRadii.Sheet)
@@ -69,6 +75,9 @@ object FogShapes {
     medium = RoundedCornerShape(FogRadii.CardCompact),
     large = RoundedCornerShape(FogRadii.Card),
     extraLarge = RoundedCornerShape(FogRadii.Sheet),
+    largeIncreased = RoundedCornerShape(FogRadii.CardIncreased),
+    extraLargeIncreased = RoundedCornerShape(FogRadii.HeroContainer),
+    extraExtraLarge = RoundedCornerShape(FogRadii.ExtraExtraLarge),
   )
 }
 
@@ -143,7 +152,7 @@ object FogAlpha {
   const val ChapterDotActive = 0.55f
   const val ScrubChip = 0.84f
   const val Divider = 0.50f
-  const val MutedContent = 0.64f
+  const val MutedContent = 0.74f
   const val DisabledContent = 0.44f
 }
 

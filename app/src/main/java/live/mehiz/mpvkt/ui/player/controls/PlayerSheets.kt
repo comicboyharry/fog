@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import dev.vivvvek.seeker.Segment
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.database.entities.CustomButtonEntity
@@ -79,6 +80,7 @@ fun PlayerSheets(
   onOpenHdrCalibration: (() -> Unit)? = null,
   onOpenMediaInfo: (() -> Unit)? = null,
   onEnterPip: (() -> Unit)? = null,
+  isHdrActive: Boolean = false,
 ) {
   when (sheetShown) {
     Sheets.None -> {}
@@ -122,13 +124,17 @@ fun PlayerSheets(
     }
 
     Sheets.Chapters -> {
-      if (chapter == null) return
-      ChaptersSheet(
-        chapters,
-        currentChapter = chapter,
-        onClick = { onSeekToChapter(chapters.indexOf(it)) },
-        onDismissRequest,
-      )
+      val activeChapter = chapter ?: chapters.firstOrNull()
+      if (activeChapter == null) {
+        LaunchedEffect(Unit) { onDismissRequest() }
+      } else {
+        ChaptersSheet(
+          chapters,
+          currentChapter = activeChapter,
+          onClick = { onSeekToChapter(chapters.indexOf(it)) },
+          onDismissRequest,
+        )
+      }
     }
 
     Sheets.Decoders -> {
@@ -164,6 +170,7 @@ fun PlayerSheets(
         onOpenHdrCalibration = onOpenHdrCalibration ?: { onOpenPanel(Panels.HdrCalibration) },
         onOpenMediaInfo = onOpenMediaInfo,
         onEnterPip = onEnterPip,
+        isHdrActive = isHdrActive,
       )
     }
 

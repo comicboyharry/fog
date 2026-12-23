@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpressiveTone
@@ -101,7 +100,7 @@ fun AudioTrackRow(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = 2.dp)
+      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = FogSpacing.Micro)
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.98f)
       .clip(FogShapes.CardCompact)
@@ -122,7 +121,7 @@ fun AudioTrackRow(
   ) {
     RadioButton(
       selected = isSelected,
-      onClick = onClick,
+      onClick = null,
     )
     Column(modifier = Modifier.weight(1f)) {
       Text(

@@ -270,6 +270,13 @@ fun DelayCard(
           modifier = Modifier.weight(1f),
         )
       }
+      if (isDirectionPositive != null) {
+        Text(
+          text = stringResource(R.string.player_sync_tap_next),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
       Row(
         horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
         verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +334,12 @@ fun SubtitleDelayTitle(
         modifier = Modifier
           .clip(FogShapes.Pill)
           .background(MaterialTheme.colorScheme.secondaryContainer)
-          .padding(start = FogSpacing.Medium, end = FogSpacing.XSmall, top = FogSpacing.XSmall, bottom = FogSpacing.XSmall),
+          .padding(
+            start = FogSpacing.Medium,
+            end = FogSpacing.XSmall,
+            top = FogSpacing.XSmall,
+            bottom = FogSpacing.XSmall,
+          ),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
@@ -362,7 +374,7 @@ fun SubtitleDelayTitle(
     Spacer(Modifier.weight(1f))
     ExpressiveTonalIconButton(
       icon = Icons.Default.Close,
-      contentDescription = stringResource(R.string.generic_cancel),
+      contentDescription = stringResource(R.string.generic_close),
       onClick = onClose,
       tone = ExpressiveTone.Neutral,
     )

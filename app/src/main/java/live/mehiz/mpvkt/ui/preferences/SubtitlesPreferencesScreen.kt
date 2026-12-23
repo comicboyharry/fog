@@ -1,6 +1,7 @@
 package live.mehiz.mpvkt.ui.preferences
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -96,7 +97,12 @@ object SubtitlesPreferencesScreen : Screen {
           )
           TwoTargetIconButtonPreference(
             title = { Text(stringResource(R.string.pref_subtitles_fonts_dir)) },
-            onClick = { runCatching { locationPicker.launch(null) } },
+            onClick = {
+              runCatching { locationPicker.launch(null) }
+                .onFailure {
+                  Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            },
             summary = {
               if (fontsFolder.isBlank()) return@TwoTargetIconButtonPreference
               Text(getSimplifiedPathFromUri(fontsFolder))

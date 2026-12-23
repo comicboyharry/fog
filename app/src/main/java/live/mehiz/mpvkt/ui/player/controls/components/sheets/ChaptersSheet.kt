@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,11 +25,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.vivvvek.seeker.Segment
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.PlayerSheet
 import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
@@ -43,21 +45,24 @@ fun ChaptersSheet(
   onDismissRequest: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  GenericTracksSheet(
-    tracks = chapters,
-    key = { "${it.start}_${it.name}" },
-    track = {
-      ChapterTrack(
-        it,
-        index = chapters.indexOf(it),
-        selected = currentChapter == it,
-        onClick = { onClick(it) },
-      )
-    },
-    onDismissRequest = onDismissRequest,
-    modifier = modifier
-      .padding(vertical = MaterialTheme.spacing.medium),
-  )
+  PlayerSheet(onDismissRequest) {
+    LazyColumn(
+      modifier = modifier.padding(vertical = MaterialTheme.spacing.medium),
+    ) {
+      itemsIndexed(
+        items = chapters,
+        key = { index, chapter -> "${index}_${chapter.start}" },
+        contentType = { _, _ -> "chapter_row" },
+      ) { index, chapter ->
+        ChapterTrack(
+          chapter = chapter,
+          index = index,
+          selected = currentChapter == chapter,
+          onClick = { onClick(chapter) },
+        )
+      }
+    }
+  }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,7 +81,7 @@ fun ChapterTrack(chapter: Segment, index: Int, selected: Boolean, onClick: () ->
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = 2.dp)
+      .padding(horizontal = MaterialTheme.spacing.smaller, vertical = FogSpacing.Micro)
       .defaultMinSize(minHeight = FogDimensions.MinTouchTarget)
       .fogExpressivePressScale(interactionSource, pressedScale = 0.98f)
       .clip(FogShapes.CardCompact)
@@ -101,7 +106,11 @@ fun ChapterTrack(chapter: Segment, index: Int, selected: Boolean, onClick: () ->
     Text(
       Utils.prettyTime(chapter.start.toInt()),
       style = MaterialTheme.typography.labelLarge.tabularSemiBold(),
-      color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+      color = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+      } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+      },
       modifier = Modifier
         .clip(FogShapes.Pill)
         .background(

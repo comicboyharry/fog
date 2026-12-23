@@ -79,3 +79,20 @@ jobs:
             app/build/outputs/apk/arm64/debug/*.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Run unit tests
+        run: ./gradlew testArm64DebugUnitTest --stacktrace --no-daemon
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fog-unit-test-reports-${{ env.SHORT_SHA }}
+          path: |
+            app/build/reports/tests/testArm64DebugUnitTest/**
+            app/build/test-results/testArm64DebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Run Detekt static analysis
+        run: ./gradlew detekt --stacktrace --no-daemon

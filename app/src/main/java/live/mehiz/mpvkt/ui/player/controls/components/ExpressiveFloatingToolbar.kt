@@ -1,5 +1,7 @@
 package live.mehiz.mpvkt.ui.player.controls.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -145,6 +147,10 @@ fun ExpressiveFloatingToolbar(
 
     HorizontalFloatingToolbar(
       expanded = expanded,
+      modifier = Modifier.border(
+        BorderStroke(FogDimensions.HairlineBorder, FogColors.PlayerSheenBorder),
+        FogShapes.PillFull,
+      ),
       colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
         toolbarContainerColor = FogColors.playerTonalGlass(
           surfaceTone = MaterialTheme.colorScheme.surfaceContainerHighest,

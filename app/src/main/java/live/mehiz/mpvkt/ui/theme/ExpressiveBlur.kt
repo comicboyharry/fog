@@ -37,21 +37,6 @@ fun Modifier.expressiveProgressiveScrim(
     !isActivelyDragging &&
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
   val edgeAlpha = if (useProgressiveBlur) FogAlpha.ScrimBlurEdge else FogAlpha.ScrimSolidEdge
-  val midAlpha = if (useProgressiveBlur) FogAlpha.ScrimBlurMid else FogAlpha.ScrimSolidMid
-
-  val gradientColors = if (fromTop) {
-    listOf(
-      tintColor.copy(alpha = edgeAlpha),
-      tintColor.copy(alpha = midAlpha),
-      Color.Transparent,
-    )
-  } else {
-    listOf(
-      Color.Transparent,
-      tintColor.copy(alpha = midAlpha),
-      tintColor.copy(alpha = edgeAlpha),
-    )
-  }
 
   val baseModifier = if (useProgressiveBlur) {
     val stops = if (fromTop) {
@@ -75,7 +60,13 @@ fun Modifier.expressiveProgressiveScrim(
     this
   }
 
-  return baseModifier.background(Brush.verticalGradient(colors = gradientColors))
+  return baseModifier.background(
+    FogGradients.easedVerticalScrim(
+      baseColor = tintColor,
+      edgeAlpha = edgeAlpha,
+      fromTop = fromTop,
+    ),
+  )
 }
 
 /**

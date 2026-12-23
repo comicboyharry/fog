@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -48,7 +49,6 @@ import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import live.mehiz.mpvkt.ui.player.controls.LocalPlayerButtonsClickEvent
-import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogSpacing
@@ -80,7 +80,11 @@ fun SeekbarWithTimers(
   val safeDuration = duration.coerceAtLeast(0f)
   var isDragging by remember { mutableStateOf(false) }
   var dragPosition by remember { mutableFloatStateOf(position.coerceIn(0f, safeDuration)) }
-  val displayedPosition = if (isDragging) dragPosition.coerceIn(0f, safeDuration) else position.coerceIn(0f, safeDuration)
+  val displayedPosition = if (isDragging) {
+    dragPosition.coerceIn(0f, safeDuration)
+  } else {
+    position.coerceIn(0f, safeDuration)
+  }
 
   Row(
     modifier = modifier.height(FogDimensions.SeekbarRowHeight),
@@ -207,10 +211,15 @@ private fun ExpressiveWavySeekbar(
   )
 
   val activeColor = MaterialTheme.colorScheme.primary
-  val activeChapterDotColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = FogAlpha.ChapterDotActive)
+  val activeChapterDotColor = if (activeColor.luminance() > 0.35f) {
+    FogColors.PlayerChapterNotchDark
+  } else {
+    FogColors.PlayerChapterTick
+  }
   val readAheadColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.56f)
   val inactiveTrackColor = FogColors.PlayerInactiveTrack
   val chapterNotchColor = FogColors.PlayerChapterNotchDark
+  val inactiveChapterTickColor = FogColors.PlayerChapterTick
   val activeStrokePx = with(density) { ACTIVE_TRACK_STROKE.toPx() }
   val inactiveStrokePx = with(density) { INACTIVE_TRACK_STROKE.toPx() }
   val dragStrokeDeltaPx = with(density) { DRAG_TRACK_STROKE_DELTA.toPx() }
@@ -334,14 +343,19 @@ private fun ExpressiveWavySeekbar(
       // Strictly track-contained chapter dots (zero vertical fence posts)
       if (duration > 0f && chapters.isNotEmpty()) {
         val inactiveDotRadius = (currentTrackStrokePx * 0.25f).coerceAtLeast(1.25f)
-        val activeDotRadius = (currentTrackStrokePx * 0.20f).coerceAtLeast(1.1f)
+        val activeDotRadius = (currentTrackStrokePx * 0.22f).coerceAtLeast(1.15f)
+        val readAheadDotColor = if (readAheadColor.luminance() * readAheadColor.alpha > 0.35f) {
+          chapterNotchColor
+        } else {
+          inactiveChapterTickColor
+        }
         chapters.forEach { segment ->
           if (segment.start > 0f && segment.start < duration) {
             val tickX = (segment.start / duration) * size.width
             when {
               tickX in (inactiveStart + inactiveDotRadius)..(size.width - inactiveDotRadius) -> {
                 drawCircle(
-                  color = chapterNotchColor,
+                  color = if (tickX <= readAheadX) readAheadDotColor else inactiveChapterTickColor,
                   radius = inactiveDotRadius,
                   center = Offset(tickX, centerY),
                 )

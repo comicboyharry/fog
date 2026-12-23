@@ -101,8 +101,13 @@ private val darkScheme = darkColorScheme(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MpvKtTheme(content: @Composable () -> Unit) {
+fun MpvKtTheme(
+  reduceMotion: Boolean = false,
+  content: @Composable () -> Unit,
+) {
   val preferences = App.graph.appearancePreferences
+  val playerReduceMotion by App.graph.playerPreferences.reduceMotion.collectAsState()
+  val effectiveReduceMotion = reduceMotion || playerReduceMotion
   val darkMode by preferences.darkMode.collectAsState()
   val systemDarkTheme = isSystemInDarkTheme()
   val dynamicColor by preferences.materialYou.collectAsState()
@@ -137,7 +142,8 @@ fun MpvKtTheme(content: @Composable () -> Unit) {
     MaterialExpressiveTheme(
       colorScheme = colorScheme,
       shapes = FogShapes.MaterialShapes,
-      motionScheme = MotionScheme.expressive(),
+      typography = FogTypography,
+      motionScheme = if (effectiveReduceMotion) MotionScheme.standard() else MotionScheme.expressive(),
       content = content,
     )
   }

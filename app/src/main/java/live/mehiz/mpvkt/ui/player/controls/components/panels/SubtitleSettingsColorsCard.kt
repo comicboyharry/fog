@@ -17,10 +17,8 @@ import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FormatColorText
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,10 +36,14 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.SubtitlesPreferences
 import live.mehiz.mpvkt.preferences.preference.Preference
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.TintedSliderItem
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 
 @Composable
@@ -72,41 +74,34 @@ fun SubtitleSettingsColorsCard(
   ) {
     Column {
       Row(
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState())
-          .padding(start = MaterialTheme.spacing.extraSmall, end = MaterialTheme.spacing.medium),
+          .padding(horizontal = MaterialTheme.spacing.medium),
       ) {
         SubColorType.entries.forEach { type ->
-          IconToggleButton(
-            checked = currentColorType == type,
-            onCheckedChange = { onColorTypeChange(type) },
-          ) {
-            Icon(
-              when (type) {
-                SubColorType.Text -> Icons.Default.FormatColorText
-                SubColorType.Border -> Icons.Default.BorderColor
-                SubColorType.Background -> Icons.Default.FormatColorFill
-              },
-              null,
-            )
-          }
+          ExpressiveMorphChip(
+            label = stringResource(type.titleRes),
+            selected = currentColorType == type,
+            onClick = { onColorTypeChange(type) },
+            leadingIcon = when (type) {
+              SubColorType.Text -> Icons.Default.FormatColorText
+              SubColorType.Border -> Icons.Default.BorderColor
+              SubColorType.Background -> Icons.Default.FormatColorFill
+            },
+            tone = ExpressiveTone.Secondary,
+          )
         }
-        Text(stringResource(currentColorType.titleRes))
         Spacer(Modifier.weight(1f))
-        TextButton(
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.generic_reset),
+          icon = Icons.Default.FormatColorReset,
           onClick = { onColorReset(currentColorType) },
-        ) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(Icons.Default.FormatColorReset, null)
-            Text(stringResource(R.string.generic_reset))
-          }
-        }
+          tone = ExpressiveTone.Neutral,
+          selected = false,
+        )
       }
       SubtitlesColorPicker(
         currentColor,

@@ -8,11 +8,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.viewinterop.AndroidView
 import `is`.xyz.mpv.Utils
+import live.mehiz.mpvkt.presentation.components.FogLoadingIndicator
 import live.mehiz.mpvkt.ui.player.manager.Thumbnailer
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
@@ -47,6 +51,10 @@ fun ThumbnailPreview(
   val thumbAlphaState = animateFloatAsState(
     targetValue = if (visible && aspect != null) 1f else 0f,
     label = "thumbnail_alpha",
+  )
+  val placeholderAlphaState = animateFloatAsState(
+    targetValue = if (visible && aspect == null) 1f else 0f,
+    label = "thumbnail_placeholder_alpha",
   )
   val timerSpacePx = with(density) { (FogDimensions.SeekbarTimerWidth + FogSpacing.XSmall).toPx() }
   val previewWidthPx = with(density) { FogDimensions.PreviewThumbWidth.toPx() }
@@ -81,39 +89,61 @@ fun ThumbnailPreview(
       )
 
       // Mount TextureView as soon as scrubbing starts (regardless of aspect) so attachSurface() fires
-      // and breaks the lazy Thumbnailer initialization deadlock; keep alpha at 0 until first frame is ready.
+      // and breaks the lazy Thumbnailer initialization deadlock; keep a tonal loading frame visible
+      // until the first decoded frame is ready.
       if (visible) {
-        AndroidView(
-          factory = { context ->
-            TextureView(context).apply {
-              surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                private var surface: Surface? = null
-
-                override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                  surface = Surface(texture).also { thumbnailer.attachSurface(it, width, height) }
-                }
-
-                override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
-                  thumbnailer.resizeSurface(width, height)
-
-                override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                  thumbnailer.detachSurface()
-                  surface?.release()
-                  surface = null
-                  return true
-                }
-
-                override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-              }
-            }
-          },
+        Box(
           modifier = Modifier
             .width(FogDimensions.PreviewThumbWidth)
             .aspectRatio(aspect ?: (16f / 9f))
-            .graphicsLayer { this.alpha = thumbAlphaState.value }
             .clip(shape)
+            .background(
+              FogColors.playerTonalGlass(
+                surfaceTone = MaterialTheme.colorScheme.surfaceContainerHigh,
+                alpha = 0.88f,
+              ),
+            )
             .border(FogDimensions.HairlineBorder, borderColor, shape),
-        )
+          contentAlignment = Alignment.Center,
+        ) {
+          AndroidView(
+            factory = { context ->
+              TextureView(context).apply {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                  private var surface: Surface? = null
+
+                  override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                    surface = Surface(texture).also { thumbnailer.attachSurface(it, width, height) }
+                  }
+
+                  override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+                    thumbnailer.resizeSurface(width, height)
+
+                  override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                    thumbnailer.detachSurface()
+                    surface?.release()
+                    surface = null
+                    return true
+                  }
+
+                  override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                }
+              }
+            },
+            modifier = Modifier
+              .fillMaxSize()
+              .graphicsLayer { this.alpha = thumbAlphaState.value },
+          )
+
+          if (placeholderAlphaState.value > 0.01f) {
+            FogLoadingIndicator(
+              modifier = Modifier
+                .size(FogSpacing.XXLarge)
+                .graphicsLayer { this.alpha = placeholderAlphaState.value },
+              contained = false,
+            )
+          }
+        }
       }
     }
   }

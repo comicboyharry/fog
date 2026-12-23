@@ -37,4 +37,29 @@
     <string name="player_gesture_zoom_reset">Reset 100%</string>
     <string name="player_gesture_speed_hint">Slide ← 1.5x · 2x · 3x →</string>
     <string name="player_volume_boost_label" translatable="false">%d%% BOOST</string>
+
+    <string name="library_load_error">Couldn\'t load videos</string>
+
+    <string name="stream_url_copied">Stream URL copied</string>
+    <string name="stream_bookmark_saved">Stream saved</string>
+    <string name="stream_bookmark_deleted">Stream removed</string>
+    <string name="stream_paste_clipboard">Paste</string>
+    <string name="stream_clipboard_empty">Clipboard is empty</string>
+    <string name="stream_empty_bookmarks">No saved streams yet</string>
+
+    <string name="file_picker_empty">This folder is empty</string>
+    <string name="file_picker_load_error">Couldn\'t open this folder</string>
+    <string name="file_picker_resolve_error">Couldn\'t resolve the selected location</string>
+
+    <string name="player_speed_custom_presets">Custom presets</string>
+    <string name="player_sync_tap_next">Now tap when the line actually plays</string>
+    <string name="player_more_minutes_fmt">%1$dm</string>
+
+    <string name="about_version_copied">Device info copied</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_privacy_summary">Offline-first — no telemetry or cloud sync</string>
+
+    <string name="pref_appearance_expressive_blur_unsupported">Requires Android 13 or later</string>
+    <string name="pref_player_controls_show_chapter_indicator_summary">Show chapter ticks along the seekbar</string>
+    <string name="pref_advanced_action_failed">Couldn\'t complete this action</string>
 </resources>

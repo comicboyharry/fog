@@ -226,6 +226,7 @@ fun VolumeSlider(
   val volumePercent = (percentage(safeVolume, range) * 100).roundToInt()
   val boostVolume = mpvVolume - 100
   val isBoostActive = boostVolume > 0
+  val isFullSystemBoost = isBoostActive && volumePercent >= 100
   val accentColor = if (isBoostActive) MaterialTheme.colorScheme.tertiary else FogColors.PlayerContent
   val pillColor = FogColors.playerTonalGlass(MaterialTheme.colorScheme.surfaceContainerHighest)
 
@@ -250,8 +251,8 @@ fun VolumeSlider(
     verticalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
     Text(
-      text = if (isBoostActive && displayAsPercentage) {
-        stringResource(R.string.player_volume_boost_label, (volumePercent + boostVolume).coerceAtLeast(100))
+      text = if (isFullSystemBoost && displayAsPercentage) {
+        stringResource(R.string.player_volume_boost_label, mpvVolume)
       } else {
         getVolumeSliderText(safeVolume, mpvVolume, boostVolume, volumePercent, displayAsPercentage)
       },

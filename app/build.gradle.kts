@@ -175,6 +175,8 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.truetype.parser)
   implementation(libs.fsaf)
+
+  testImplementation(libs.junit)
 }
 
 detekt {

@@ -21,10 +21,8 @@ import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,11 +49,15 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.SubtitleJustification
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
 import live.mehiz.mpvkt.presentation.components.ExposedTextDropDownMenu
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalIconButton
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
 import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import java.util.Locale
 import me.zhanghai.compose.preference.ListPreference
@@ -144,54 +146,43 @@ fun SubtitleSettingsTypographyCard(
         Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState())
-          .padding(start = MaterialTheme.spacing.extraSmall, end = MaterialTheme.spacing.medium),
+          .padding(horizontal = MaterialTheme.spacing.medium),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
       ) {
-        IconToggleButton(
-          checked = isBold,
-          onCheckedChange = onIsBoldChange,
-        ) {
-          Icon(
-            Icons.Default.FormatBold,
-            contentDescription = stringResource(R.string.sub_style_bold),
-            modifier = Modifier.size(FogDimensions.IconDefault),
-          )
-        }
-        IconToggleButton(
-          checked = isItalic,
-          onCheckedChange = onIsItalicChange,
-        ) {
-          Icon(
-            Icons.Default.FormatItalic,
-            contentDescription = stringResource(R.string.sub_style_italic),
-            modifier = Modifier.size(FogDimensions.IconDefault),
-          )
-        }
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.FormatBold,
+          contentDescription = stringResource(R.string.sub_style_bold),
+          onClick = { onIsBoldChange(!isBold) },
+          selected = isBold,
+          tone = ExpressiveTone.Secondary,
+          iconSize = FogDimensions.IconDefault,
+        )
+        ExpressiveTonalIconButton(
+          icon = Icons.Default.FormatItalic,
+          contentDescription = stringResource(R.string.sub_style_italic),
+          onClick = { onIsItalicChange(!isItalic) },
+          selected = isItalic,
+          tone = ExpressiveTone.Secondary,
+          iconSize = FogDimensions.IconDefault,
+        )
         SubtitleJustification.entries.minus(SubtitleJustification.Auto).forEach { justification ->
-          IconToggleButton(
-            checked = justify == justification,
-            onCheckedChange = {
-              onJustificationChange(justification)
-            },
-          ) {
-            Icon(
-              justification.icon,
-              contentDescription = stringResource(R.string.sub_style_justify, justification.name),
-            )
-          }
+          ExpressiveTonalIconButton(
+            icon = justification.icon,
+            contentDescription = stringResource(R.string.sub_style_justify, justification.name),
+            onClick = { onJustificationChange(justification) },
+            selected = justify == justification,
+            tone = ExpressiveTone.Secondary,
+          )
         }
         Spacer(Modifier.weight(1f))
-        TextButton(
+        ExpressiveTonalPillButton(
+          label = stringResource(R.string.generic_reset),
+          icon = Icons.Default.FormatClear,
           onClick = onReset,
-        ) {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(Icons.Default.FormatClear, null)
-            Text(stringResource(R.string.generic_reset))
-          }
-        }
+          tone = ExpressiveTone.Neutral,
+          selected = false,
+        )
       }
       Row(
         modifier = Modifier.padding(horizontal = MaterialTheme.spacing.medium),

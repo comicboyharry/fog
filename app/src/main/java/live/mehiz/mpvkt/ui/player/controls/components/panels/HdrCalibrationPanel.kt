@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -27,12 +26,8 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -51,17 +46,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
 import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
@@ -275,7 +269,13 @@ private fun IsolatedHdrSignalPresetsCard(
     onExpand = { isExpanded = !isExpanded },
     title = {
       CompactCardHeader(
-        icon = { Icon(Icons.Default.HdrOn, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        icon = {
+          Icon(
+            Icons.Default.HdrOn,
+            contentDescription = null,
+            modifier = Modifier.size(FogDimensions.IconMedium),
+          )
+        },
         title = stringResource(R.string.hdr_card_signal_presets),
       )
     },
@@ -389,6 +389,9 @@ private fun IsolatedHdrToneMappingCard(
   val toneMapping by videoSettings.toneMapping.collectAsState()
   val gamutMapping by videoSettings.gamutMapping.collectAsState()
   val hdrComputePeak by videoSettings.hdrComputePeak.collectAsState()
+  val isPassthroughActive = hdrPassthrough && videoSettings.isHdrPassthroughSupported
+  val controlsEnabled = !isPassthroughActive
+  val labelAlpha = if (controlsEnabled) 1f else FogAlpha.DisabledContent
   var isExpanded by rememberSaveable { mutableStateOf(true) }
 
   ExpandableCard(
@@ -396,7 +399,13 @@ private fun IsolatedHdrToneMappingCard(
     onExpand = { isExpanded = !isExpanded },
     title = {
       CompactCardHeader(
-        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        icon = {
+          Icon(
+            Icons.Default.AutoAwesome,
+            contentDescription = null,
+            modifier = Modifier.size(FogDimensions.IconMedium),
+          )
+        },
         title = stringResource(R.string.hdr_card_tone_mapping),
       )
     },
@@ -422,8 +431,8 @@ private fun IsolatedHdrToneMappingCard(
         ) {
           Text(
             text = stringResource(
-              if (videoSettings.isHdrPassthroughSupported) {
-                R.string.hdr_passthrough_note
+              if (isPassthroughActive) {
+                R.string.hdr_passthrough_active_hint
               } else {
                 R.string.hdr_passthrough_vulkan_required_note
               },
@@ -439,7 +448,7 @@ private fun IsolatedHdrToneMappingCard(
       }
 
       // Isolated peak luminance slider (recomposes only itself while dragging)
-      TargetPeakSliderSection(videoSettings = videoSettings)
+      TargetPeakSliderSection(videoSettings = videoSettings, enabled = controlsEnabled)
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
@@ -449,6 +458,7 @@ private fun IsolatedHdrToneMappingCard(
           text = stringResource(R.string.hdr_tone_mapping_curve_label),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.alpha(labelAlpha),
         )
         TwoColumnChipGrid(items = ToneMappingAlgorithm.entries) { algorithm, chipModifier ->
           val selected = toneMapping == algorithm
@@ -458,6 +468,7 @@ private fun IsolatedHdrToneMappingCard(
             onClick = { videoSettings.setToneMapping(algorithm) },
             leadingIcon = if (selected) Icons.Default.Check else null,
             tone = ExpressiveTone.TertiaryHdr,
+            enabled = controlsEnabled,
             modifier = chipModifier,
           )
         }
@@ -467,10 +478,11 @@ private fun IsolatedHdrToneMappingCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.alpha(labelAlpha),
         )
       }
 
-      ToneMappingParamSlider(videoSettings = videoSettings)
+      ToneMappingParamSlider(videoSettings = videoSettings, enabled = controlsEnabled)
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FogAlpha.Divider))
 
@@ -480,6 +492,7 @@ private fun IsolatedHdrToneMappingCard(
           text = stringResource(R.string.hdr_gamut_mapping_label),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.alpha(labelAlpha),
         )
         TwoColumnChipGrid(items = GamutMappingMode.entries) { mode, chipModifier ->
           val selected = gamutMapping == mode
@@ -489,6 +502,7 @@ private fun IsolatedHdrToneMappingCard(
             onClick = { videoSettings.setGamutMapping(mode) },
             leadingIcon = if (selected) Icons.Default.Check else null,
             tone = ExpressiveTone.TertiaryHdr,
+            enabled = controlsEnabled,
             modifier = chipModifier,
           )
         }
@@ -498,23 +512,28 @@ private fun IsolatedHdrToneMappingCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.alpha(labelAlpha),
         )
       }
 
-      HdrContrastRecoverySlider(videoSettings = videoSettings)
+      HdrContrastRecoverySlider(videoSettings = videoSettings, enabled = controlsEnabled)
 
       CalibrationSwitchRow(
         title = stringResource(R.string.hdr_compute_peak_title),
         summary = stringResource(R.string.hdr_compute_peak_summary),
         checked = hdrComputePeak,
         onCheckedChange = videoSettings::setHdrComputePeak,
+        enabled = controlsEnabled,
       )
     }
   }
 }
 
 @Composable
-private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
+private fun TargetPeakSliderSection(
+  videoSettings: VideoSettings,
+  enabled: Boolean = true,
+) {
   val upstreamPeak by videoSettings.targetPeak.collectAsState()
   val haptic = LocalHapticFeedback.current
   var isDragging by remember { mutableStateOf(false) }
@@ -535,14 +554,16 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(FogSpacing.XSmall)) {
-    SliderValueHeader(
-      label = stringResource(R.string.hdr_target_peak_label),
-      valueText = if (displayedPeak <= 0) {
-        stringResource(R.string.hdr_peak_auto)
-      } else {
-        stringResource(R.string.hdr_peak_nits, displayedPeak)
-      },
-    )
+    Box(modifier = Modifier.alpha(if (enabled) 1f else FogAlpha.DisabledContent)) {
+      SliderValueHeader(
+        label = stringResource(R.string.hdr_target_peak_label),
+        valueText = if (displayedPeak <= 0) {
+          stringResource(R.string.hdr_peak_auto)
+        } else {
+          stringResource(R.string.hdr_peak_nits, displayedPeak)
+        },
+      )
+    }
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -569,6 +590,7 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
           videoSettings.setTargetPeak(finalPeak, persist = true)
         },
         valueRange = 0f..HDR_PEAK_MAX.toFloat(),
+        enabled = enabled,
       )
     }
 
@@ -587,6 +609,7 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
         selected = selected,
         onClick = { videoSettings.setTargetPeak(presetNits, persist = true) },
         tone = ExpressiveTone.TertiaryHdr,
+        enabled = enabled,
         useTabularNumbers = true,
         modifier = chipModifier,
       )
@@ -595,7 +618,10 @@ private fun TargetPeakSliderSection(videoSettings: VideoSettings) {
 }
 
 @Composable
-private fun ToneMappingParamSlider(videoSettings: VideoSettings) {
+private fun ToneMappingParamSlider(
+  videoSettings: VideoSettings,
+  enabled: Boolean = true,
+) {
   val upstream by videoSettings.toneMappingParam.collectAsState()
   val defaultLabel = stringResource(R.string.hdr_tone_mapping_param_default)
   IsolatedCalibrationFloatSlider(
@@ -606,11 +632,15 @@ private fun ToneMappingParamSlider(videoSettings: VideoSettings) {
     onDragValue = { videoSettings.setToneMappingParam(it, persist = false) },
     onCommitValue = { videoSettings.setToneMappingParam(it, persist = true) },
     defaultValue = TONE_MAPPING_PARAM_MIN,
+    enabled = enabled,
   )
 }
 
 @Composable
-private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
+private fun HdrContrastRecoverySlider(
+  videoSettings: VideoSettings,
+  enabled: Boolean = true,
+) {
   val upstream by videoSettings.hdrContrastRecovery.collectAsState()
   IsolatedCalibrationFloatSlider(
     label = stringResource(R.string.hdr_contrast_recovery_label),
@@ -620,6 +650,7 @@ private fun HdrContrastRecoverySlider(videoSettings: VideoSettings) {
     onDragValue = { videoSettings.setHdrContrastRecovery(it, persist = false) },
     onCommitValue = { videoSettings.setHdrContrastRecovery(it, persist = true) },
     defaultValue = DEFAULT_HDR_CONTRAST_RECOVERY,
+    enabled = enabled,
   )
 }
 
@@ -637,7 +668,13 @@ private fun IsolatedHdrEqualizerCard(
     onExpand = { isExpanded = !isExpanded },
     title = {
       CompactCardHeader(
-        icon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(FogDimensions.IconMedium)) },
+        icon = {
+          Icon(
+            Icons.Default.Tune,
+            contentDescription = null,
+            modifier = Modifier.size(FogDimensions.IconMedium),
+          )
+        },
         title = stringResource(R.string.hdr_card_equalizer),
       )
     },
@@ -801,6 +838,7 @@ private fun IsolatedCalibrationFloatSlider(
   onCommitValue: (Float) -> Unit,
   defaultValue: Float,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   val haptic = LocalHapticFeedback.current
   var isDragging by remember { mutableStateOf(false) }
@@ -821,6 +859,7 @@ private fun IsolatedCalibrationFloatSlider(
       label = label,
       valueText = valueFormatter(localValue),
       isDefault = isDefault,
+      enabled = enabled,
       onReset = {
         isDragging = false
         localValue = defaultValue
@@ -854,6 +893,7 @@ private fun IsolatedCalibrationFloatSlider(
           onCommitValue(localValue)
         },
         valueRange = valueRange,
+        enabled = enabled,
       )
     }
   }
@@ -865,6 +905,7 @@ private fun IsolatedSliderHeader(
   valueText: String,
   isDefault: Boolean,
   onReset: () -> Unit,
+  enabled: Boolean = true,
 ) {
   Row(
     modifier = Modifier
@@ -876,7 +917,9 @@ private fun IsolatedSliderHeader(
     Text(
       text = label,
       style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurface,
+      color = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = if (enabled) 1f else FogAlpha.DisabledContent,
+      ),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
@@ -884,11 +927,9 @@ private fun IsolatedSliderHeader(
     Text(
       text = valueText,
       style = MaterialTheme.typography.labelLarge.tabularNums().copy(fontWeight = FontWeight.SemiBold),
-      color = if (isDefault) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-      } else {
-        MaterialTheme.colorScheme.primary
-      },
+      color = (if (isDefault) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary).copy(
+        alpha = if (enabled) 1f else FogAlpha.DisabledContent,
+      ),
       textAlign = TextAlign.End,
       maxLines = 1,
       modifier = Modifier.widthIn(min = FogDimensions.SliderValueMinWidth),
@@ -903,6 +944,7 @@ private fun IsolatedSliderHeader(
           contentDescription = stringResource(R.string.generic_reset),
           onClick = onReset,
           tone = ExpressiveTone.Neutral,
+          enabled = enabled,
           iconSize = FogDimensions.IconSmall,
         )
       }
@@ -972,6 +1014,7 @@ private fun CalibrationSwitchRow(
   checked: Boolean,
   onCheckedChange: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   Row(
     modifier = modifier
@@ -980,7 +1023,11 @@ private fun CalibrationSwitchRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(FogSpacing.Small),
   ) {
-    Column(modifier = Modifier.weight(1f)) {
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .alpha(if (enabled) 1f else FogAlpha.DisabledContent),
+    ) {
       Text(
         text = title,
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
@@ -999,6 +1046,7 @@ private fun CalibrationSwitchRow(
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
+      enabled = enabled,
     )
   }
 }
@@ -1026,7 +1074,8 @@ private fun SaveCustomPresetDialog(
     },
     confirmButton = {
       TextButton(
-        onClick = { onSave(name) },
+        onClick = { onSave(name.trim()) },
+        enabled = name.isNotBlank(),
         modifier = Modifier.defaultMinSize(minHeight = FogDimensions.MinTouchTarget),
       ) {
         Text(stringResource(R.string.hdr_save))

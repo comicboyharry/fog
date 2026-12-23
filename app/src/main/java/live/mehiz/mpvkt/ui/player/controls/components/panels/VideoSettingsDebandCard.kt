@@ -13,11 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.NotInterested
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,16 +24,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.presentation.components.ExpandableCard
+import live.mehiz.mpvkt.presentation.components.ExpressiveMorphChip
+import live.mehiz.mpvkt.presentation.components.ExpressiveTone
+import live.mehiz.mpvkt.presentation.components.ExpressiveTonalPillButton
 import live.mehiz.mpvkt.presentation.components.SliderItem
 import live.mehiz.mpvkt.ui.player.DebandSettings
 import live.mehiz.mpvkt.ui.player.Debanding
 import live.mehiz.mpvkt.ui.player.controls.CARDS_MAX_WIDTH
 import live.mehiz.mpvkt.ui.player.controls.panelCardsColors
 import live.mehiz.mpvkt.ui.theme.FogShapes
+import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.spacing
 import me.zhanghai.compose.preference.ProvidePreferenceLocals
 
@@ -71,45 +73,31 @@ fun VideoSettingsDebandCard(
           Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(start = MaterialTheme.spacing.extraSmall, end = MaterialTheme.spacing.medium),
+            .padding(horizontal = MaterialTheme.spacing.medium),
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(FogSpacing.XSmall),
         ) {
-          Debanding.entries.forEach {
-            IconToggleButton(
-              checked = deband == it,
-              onCheckedChange = { _ -> onDebandingChange(it) },
-            ) {
-              when (it) {
-                Debanding.None -> Icon(
-                  Icons.Default.NotInterested,
-                  contentDescription = stringResource(it.titleRes),
-                )
-                Debanding.CPU -> Icon(
-                  Icons.Default.Memory,
-                  contentDescription = stringResource(it.titleRes),
-                )
-                Debanding.GPU -> Icon(
-                  painter = painterResource(R.drawable.expansion_card),
-                  contentDescription = stringResource(it.titleRes),
-                )
-              }
-            }
+          Debanding.entries.forEach { mode ->
+            ExpressiveMorphChip(
+              label = stringResource(mode.titleRes),
+              selected = deband == mode,
+              onClick = { onDebandingChange(mode) },
+              leadingIcon = when (mode) {
+                Debanding.None -> Icons.Default.NotInterested
+                Debanding.CPU -> Icons.Default.Memory
+                Debanding.GPU -> Icons.Default.Gradient
+              },
+              tone = ExpressiveTone.Secondary,
+            )
           }
-
-          Text(stringResource(deband.titleRes))
-
           Spacer(Modifier.weight(1f))
-          TextButton(
+          ExpressiveTonalPillButton(
+            label = stringResource(R.string.generic_reset),
+            icon = Icons.Default.RestartAlt,
             onClick = onReset,
-          ) {
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.extraSmall),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(painterResource(R.drawable.reset_iso_24px), null)
-              Text(stringResource(R.string.generic_reset))
-            }
-          }
+            tone = ExpressiveTone.Neutral,
+            selected = false,
+          )
         }
 
         DebandSettings.entries.forEach { debandSettings ->

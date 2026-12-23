@@ -45,13 +45,13 @@ class LuaManager(
   private fun handle(command: String, data: String) {
     when (command) {
       "seek_by", "seek_by_with_text" -> {
-        val (offset, text) = parseSeek(data)
+        val (offset, text) = parseSeek(data) ?: return
         playback.seekBy(offset, preferences.preciseSeeking.get())
         _events.tryEmit(Event.Seek(offset, absolute = false, text))
       }
 
       "seek_to", "seek_to_with_text" -> {
-        val (position, text) = parseSeek(data)
+        val (position, text) = parseSeek(data) ?: return
         val offset = position - playback.position.value
         playback.seekTo(position, preferences.preciseSeeking.get())
         _events.tryEmit(Event.Seek(offset, absolute = true, text))
@@ -61,9 +61,10 @@ class LuaManager(
     }
   }
 
-  private fun parseSeek(data: String): Pair<Int, String?> {
+  private fun parseSeek(data: String): Pair<Int, String?>? {
     val parts = data.split("|", limit = 2)
-    return parts[0].toInt() to parts.getOrNull(1)
+    val value = parts.firstOrNull()?.trim()?.toIntOrNull() ?: return null
+    return value to parts.getOrNull(1)
   }
 
   private companion object {

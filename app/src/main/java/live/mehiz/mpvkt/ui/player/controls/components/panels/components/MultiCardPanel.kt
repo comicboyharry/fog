@@ -37,7 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -245,7 +244,7 @@ fun MultiCardPanel(
             }
             ExpressiveTonalIconButton(
               icon = Icons.Default.Close,
-              contentDescription = stringResource(R.string.generic_cancel),
+              contentDescription = stringResource(R.string.generic_close),
               onClick = onDismissRequest,
               tone = ExpressiveTone.Neutral,
             )
@@ -307,7 +306,7 @@ fun MultiCardPanel(
             )
             ExpressiveTonalIconButton(
               icon = Icons.Default.Close,
-              contentDescription = stringResource(R.string.generic_cancel),
+              contentDescription = stringResource(R.string.generic_close),
               onClick = onDismissRequest,
               tone = ExpressiveTone.Neutral,
             )

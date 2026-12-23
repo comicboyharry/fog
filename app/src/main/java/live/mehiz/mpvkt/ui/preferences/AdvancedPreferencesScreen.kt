@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.util.fastJoinToString
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -109,7 +112,12 @@ object AdvancedPreferencesScreen : Screen {
                 Text(getSimplifiedPathFromUri(mpvConfStorageLocation))
               }
             },
-            onClick = { runCatching { locationPicker.launch(null) } },
+            onClick = {
+              runCatching { locationPicker.launch(null) }
+                .onFailure {
+                  Toast.makeText(context, R.string.home_picker_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            },
             iconButtonIcon = {
               Icon(
                 Icons.Default.Clear,
@@ -152,6 +160,9 @@ object AdvancedPreferencesScreen : Screen {
               OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                minLines = 4,
                 maxLines = Int.MAX_VALUE,
                 keyboardActions = KeyboardActions(onDone = { onOk() }),
               )
@@ -212,6 +223,9 @@ object AdvancedPreferencesScreen : Screen {
               OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                minLines = 4,
                 maxLines = Int.MAX_VALUE,
                 keyboardActions = KeyboardActions(onDone = { onOk() }),
               )
@@ -272,15 +286,20 @@ object AdvancedPreferencesScreen : Screen {
               stringResource(R.string.pref_advanced_clear_playback_history_confirm_title),
               stringResource(R.string.pref_advanced_clear_playback_history_confirm_subtitle),
               onConfirm = {
-                scope.launch(Dispatchers.IO) {
-                  mpvKtDatabase.videoDataDao().clearAllPlaybackStates()
-                }
                 isConfirmDialogShown = false
-                Toast.makeText(
-                  context,
-                  context.getString(R.string.pref_advanced_cleared_playback_history),
-                  Toast.LENGTH_SHORT,
-                ).show()
+                scope.launch(Dispatchers.IO) {
+                  val succeeded = runCatching {
+                    mpvKtDatabase.videoDataDao().clearAllPlaybackStates()
+                  }.isSuccess
+                  withContext(Dispatchers.Main) {
+                    val messageRes = if (succeeded) {
+                      R.string.pref_advanced_cleared_playback_history
+                    } else {
+                      R.string.pref_advanced_action_failed
+                    }
+                    Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
+                  }
+                }
               },
               onCancel = { isConfirmDialogShown = false },
             )
@@ -289,26 +308,48 @@ object AdvancedPreferencesScreen : Screen {
             title = { Text(text = stringResource(id = R.string.pref_advanced_clear_mpv_conf_cache)) },
             onClick = {
               scope.launch(Dispatchers.IO) {
-                fileManager.deleteContent(fileManager.fromPath(context.filesDir.path))
+                val succeeded = runCatching {
+                  val targetDir = File(context.filesDir.path)
+                  if (!targetDir.exists()) {
+                    true
+                  } else {
+                    fileManager.deleteContent(fileManager.fromPath(targetDir.path))
+                    targetDir.listFiles()?.isEmpty() == true
+                  }
+                }.getOrDefault(false)
+                withContext(Dispatchers.Main) {
+                  val messageRes = if (succeeded) {
+                    R.string.pref_advanced_cleared_mpv_conf_cache
+                  } else {
+                    R.string.pref_advanced_action_failed
+                  }
+                  Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
+                }
               }
-              Toast.makeText(
-                context,
-                context.getString(R.string.pref_advanced_cleared_mpv_conf_cache),
-                Toast.LENGTH_SHORT,
-              ).show()
             },
           )
           Preference(
             title = { Text(text = stringResource(id = R.string.pref_advanced_clear_fonts_cache)) },
             onClick = {
               scope.launch(Dispatchers.IO) {
-                fileManager.deleteContent(fileManager.fromPath(context.cacheDir.path + "/fonts"))
+                val succeeded = runCatching {
+                  val targetDir = File(context.cacheDir, "fonts")
+                  if (!targetDir.exists()) {
+                    true
+                  } else {
+                    fileManager.deleteContent(fileManager.fromPath(targetDir.path))
+                    targetDir.listFiles()?.isEmpty() == true
+                  }
+                }.getOrDefault(false)
+                withContext(Dispatchers.Main) {
+                  val messageRes = if (succeeded) {
+                    R.string.pref_advanced_cleared_fonts_cache
+                  } else {
+                    R.string.pref_advanced_action_failed
+                  }
+                  Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
+                }
               }
-              Toast.makeText(
-                context,
-                context.getString(R.string.pref_advanced_cleared_fonts_cache),
-                Toast.LENGTH_SHORT,
-              ).show()
             },
           )
         }

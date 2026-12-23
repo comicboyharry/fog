@@ -105,7 +105,17 @@ object AppearancePreferencesScreen : Screen {
             value = expressiveBlur,
             onValueChange = { preferences.expressiveBlur.set(it) },
             title = { Text(text = stringResource(id = R.string.pref_appearance_expressive_blur_title)) },
-            summary = { Text(text = stringResource(id = R.string.pref_appearance_expressive_blur_summary)) },
+            summary = {
+              Text(
+                text = stringResource(
+                  id = if (isBlurSupported) {
+                    R.string.pref_appearance_expressive_blur_summary
+                  } else {
+                    R.string.pref_appearance_expressive_blur_unsupported
+                  },
+                ),
+              )
+            },
             enabled = isBlurSupported,
           )
           val wavySeekbar by preferences.wavySeekbar.collectAsState()

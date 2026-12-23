@@ -40,7 +40,8 @@
     <string name="hdr_passthrough_on_summary">Sending colorspace hints directly to display</string>
     <string name="hdr_passthrough_off_summary">Calibrated tone-mapping active</string>
     <string name="hdr_passthrough_note">Native passthrough is enabled. Tone-mapping controls apply when passthrough is off or unsupported.</string>
-    <string name="hdr_passthrough_vulkan_required_note">Native HDR passthrough requires Vulkan (gpu-next). Using calibrated tone-mapping on OpenGL ES.</string>
+    <string name="hdr_passthrough_active_hint">Native HDR passthrough active — tone-mapping sliders apply in SDR or tone-mapped mode</string>
+    <string name="hdr_passthrough_vulkan_required_note">Native HDR passthrough requires both Vulkan renderer and gpu-next output (in Decoder settings). Using calibrated tone-mapping instead.</string>
 
     <string name="hdr_presets_label">Calibration presets</string>
     <string name="hdr_preset_save_custom">Save custom</string>

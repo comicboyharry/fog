@@ -1,6 +1,7 @@
 package live.mehiz.mpvkt.ui.player.controls
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import live.mehiz.mpvkt.App
 import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.ui.theme.FogDimensions
@@ -32,6 +35,7 @@ import live.mehiz.mpvkt.ui.player.controls.components.panels.SubtitlesBorderStyl
 import live.mehiz.mpvkt.ui.player.controls.components.panels.VideoSettingsPanel
 import live.mehiz.mpvkt.ui.player.manager.VideoSettings
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerPanels(
   panelShown: Panels,
@@ -92,13 +96,25 @@ fun PlayerPanels(
   modifier: Modifier = Modifier,
   videoSettings: VideoSettings? = null,
 ) {
+  val reduceMotion by App.graph.playerPreferences.reduceMotion.collectAsState()
+  val motionScheme = MaterialTheme.motionScheme
+  val spatialEnter = motionScheme.defaultSpatialSpec<IntOffset>()
+  val spatialExit = motionScheme.fastSpatialSpec<IntOffset>()
+  val effectsEnter = motionScheme.defaultEffectsSpec<Float>()
+  val effectsExit = motionScheme.fastEffectsSpec<Float>()
+
   AnimatedContent(
     targetState = panelShown,
     label = "panels",
     contentAlignment = Alignment.CenterEnd,
     contentKey = { it.name },
     transitionSpec = {
-      fadeIn() + slideInHorizontally { it / 3 } togetherWith fadeOut() + slideOutHorizontally { it / 2 }
+      if (reduceMotion) {
+        fadeIn(tween(100)) togetherWith fadeOut(tween(100))
+      } else {
+        fadeIn(effectsEnter) + slideInHorizontally(spatialEnter) { it / 3 } togetherWith
+          fadeOut(effectsExit) + slideOutHorizontally(spatialExit) { it / 2 }
+      }
     },
     modifier = modifier,
   ) { currentPanel ->

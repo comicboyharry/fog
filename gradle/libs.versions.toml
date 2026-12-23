@@ -9,6 +9,7 @@ detekt = "2.0.0-alpha.6"
 about-libs = "15.3.0"
 navigation3 = "1.2.1"
 kotlinx-serialization = "1.13.0"
+junit = "4.13.2"
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -54,6 +55,7 @@ fsaf = { module = "com.github.K1rakishou:Fuck-Storage-Access-Framework", version
 about-libs-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "about-libs" }
 about-libs-ui-m3 = { module = "com.mikepenz:aboutlibraries-compose-m3", version.ref = "about-libs" }
 simple-icons = { module = "br.com.devsrsouza.compose.icons:simple-icons", version = "1.1.1" }
+junit = { module = "junit:junit", version.ref = "junit" }
 
 [bundles]
 about-libs = ["about-libs-core", "about-libs-ui-m3"]

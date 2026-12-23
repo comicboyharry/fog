@@ -21,8 +21,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import live.mehiz.mpvkt.ui.theme.spacing
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -151,16 +149,16 @@ private fun PreviewTintedSliderItemRed() {
 
 fun generateSliderColors(baseColor: Color): SliderColors {
   fun darken(color: Color, factor: Float): Color {
-    val red = max((color.red * factor), 0f)
-    val green = max((color.green * factor), 0f)
-    val blue = max((color.blue * factor), 0f)
+    val red = (color.red * factor).coerceIn(0f, 1f)
+    val green = (color.green * factor).coerceIn(0f, 1f)
+    val blue = (color.blue * factor).coerceIn(0f, 1f)
     return Color(red, green, blue, color.alpha)
   }
 
   fun lighten(color: Color, factor: Float): Color {
-    val red = min((color.red + (1 - color.red) * factor), 1f)
-    val green = min((color.green + (1 - color.green) * factor), 1f)
-    val blue = min((color.blue + (1 - color.blue) * factor), 1f)
+    val red = (color.red + (1f - color.red) * factor).coerceIn(0f, 1f)
+    val green = (color.green + (1f - color.green) * factor).coerceIn(0f, 1f)
+    val blue = (color.blue + (1f - color.blue) * factor).coerceIn(0f, 1f)
     return Color(red, green, blue, color.alpha)
   }
 

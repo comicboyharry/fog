@@ -116,8 +116,8 @@ object MediaFormatUtils {
     return if (abs(fps - rounded) < 0.01f) {
       "$rounded fps"
     } else {
-      String.format(Locale.US, "%.3f fps", fps).trimEnd('0').trimEnd('.')
-        .let { if (it.endsWith("fps")) it else "$it fps" }
+      val formatted = String.format(Locale.US, "%.3f", fps).trimEnd('0').trimEnd('.')
+      "$formatted fps"
     }
   }
 

@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
@@ -85,6 +84,7 @@ import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.preference.collectAsState
 import live.mehiz.mpvkt.preferences.preference.minusAssign
 import live.mehiz.mpvkt.preferences.preference.plusAssign
+import live.mehiz.mpvkt.presentation.components.FogLoadingIndicator
 import live.mehiz.mpvkt.ui.custombuttons.getButtons
 import live.mehiz.mpvkt.ui.player.Panels
 import live.mehiz.mpvkt.ui.player.PlayerActivity
@@ -330,35 +330,35 @@ fun PlayerControls(
         .expressiveCenterVignette(),
     )
 
-    DoubleTapOvalsHost(
-      viewModel = viewModel,
-      interactionSource = interactionSource,
-    )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      DoubleTapOvalsHost(
+        viewModel = viewModel,
+        interactionSource = interactionSource,
+      )
+    }
 
     CompositionLocalProvider(
       LocalRippleConfiguration provides playerRippleConfiguration,
       LocalPlayerButtonsClickEvent provides { resetControls = !resetControls },
       LocalContentColor provides FogColors.PlayerContent,
     ) {
-      CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Ltr,
+      ConstraintLayout(
+        modifier = Modifier
+          .fillMaxSize()
+          .windowInsetsPadding(safeEdgeInsets)
+          .padding(horizontal = spacing.medium + FogDimensions.CurvedEdgeSafety),
       ) {
-        ConstraintLayout(
-          modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(safeEdgeInsets)
-            .padding(horizontal = spacing.medium + FogDimensions.CurvedEdgeSafety),
-        ) {
-          val topBar = createRef()
-          val (volumeSlider, brightnessSlider) = createRefs()
-          val unlockControlsButton = createRef()
-          val centerTransport = createRef()
-          val bottomControls = createRef()
-          val centerOverlay = createRef()
-          val thumbnailPreview = createRef()
-          val seekbar = createRef()
-          val playerUpdates = createRef()
+        val topBar = createRef()
+        val (volumeSlider, brightnessSlider) = createRefs()
+        val unlockControlsButton = createRef()
+        val centerTransport = createRef()
+        val bottomControls = createRef()
+        val centerOverlay = createRef()
+        val thumbnailPreview = createRef()
+        val seekbar = createRef()
+        val playerUpdates = createRef()
 
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
           BrightnessSliderHost(
             viewModel = viewModel,
             reduceMotion = reduceMotion,
@@ -390,89 +390,91 @@ fun PlayerControls(
               width = Dimension.fillToConstraints
             },
           )
+        }
 
-          PlayerUpdatePillHost(
-            viewModel = viewModel,
-            zoomPillState = zoomPillState,
-            onClearZoomPill = { zoomPillState.value = null },
-            heldDynamicSpeedState = heldDynamicSpeedState,
-            fadeEnterSpec = fadeEnterSpec,
-            fadeExitSpec = fadeExitSpec,
-            modifier = Modifier.constrainAs(playerUpdates) {
-              linkTo(parent.start, parent.end)
-              linkTo(parent.top, parent.bottom, bias = 0.18f)
-            },
+        PlayerUpdatePillHost(
+          viewModel = viewModel,
+          zoomPillState = zoomPillState,
+          onClearZoomPill = { zoomPillState.value = null },
+          heldDynamicSpeedState = heldDynamicSpeedState,
+          fadeEnterSpec = fadeEnterSpec,
+          fadeExitSpec = fadeExitSpec,
+          modifier = Modifier.constrainAs(playerUpdates) {
+            linkTo(parent.start, parent.end)
+            linkTo(parent.top, parent.bottom, bias = 0.18f)
+          },
+        )
+
+        // Floating unlock pill chip shown when controls are locked
+        AnimatedVisibility(
+          visible = controlsShown && areControlsLocked,
+          enter = if (!reduceMotion) {
+            slideInVertically(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
+          } else {
+            fadeIn(fadeEnterSpec)
+          },
+          exit = if (!reduceMotion) {
+            slideOutVertically(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
+          } else {
+            fadeOut(fadeExitSpec)
+          },
+          modifier = Modifier.constrainAs(unlockControlsButton) {
+            top.linkTo(parent.top, spacing.medium)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+          },
+        ) {
+          ExpressiveChip(
+            label = stringResource(R.string.player_controls_unlock),
+            icon = Icons.Rounded.Lock,
+            selected = true,
+            onClick = onUnlockWithFeedback,
           )
+        }
 
-          // Floating unlock pill chip shown when controls are locked
-          AnimatedVisibility(
-            visible = controlsShown && areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInVertically(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutVertically(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(unlockControlsButton) {
-              top.linkTo(parent.top, spacing.medium)
-              start.linkTo(parent.start)
-              end.linkTo(parent.end)
-            },
-          ) {
-            ExpressiveChip(
-              label = stringResource(R.string.player_controls_unlock),
-              icon = Icons.Rounded.Lock,
-              selected = true,
-              onClick = onUnlockWithFeedback,
-            )
-          }
-
-          CenterOverlayHost(
-            viewModel = viewModel,
-            fadeEnterSpec = fadeEnterSpec,
-            fadeExitSpec = fadeExitSpec,
-            onGestureSeekActiveChange = { isGestureSeeking = it },
-            onOverlayActiveChange = { isCenterOverlayActive = it },
-            modifier = Modifier
-              .zIndex(4f)
-              .constrainAs(centerOverlay) {
-                end.linkTo(parent.absoluteRight)
-                start.linkTo(parent.absoluteLeft)
-                top.linkTo(parent.top)
-                bottom.linkTo(parent.bottom)
-              },
-          )
-
-          // Zone 2: Open floating center transport (separate from bottom utility dock)
-          AnimatedVisibility(
-            visible = showCenterTransport,
-            enter = if (!reduceMotion) {
-              fadeIn(fadeEnterSpec) + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = motionScheme.fastSpatialSpec(),
-              )
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              fadeOut(fadeExitSpec) + scaleOut(
-                targetScale = 0.92f,
-                animationSpec = motionScheme.fastSpatialSpec(),
-              )
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(centerTransport) {
-              start.linkTo(parent.start)
-              end.linkTo(parent.end)
+        CenterOverlayHost(
+          viewModel = viewModel,
+          fadeEnterSpec = fadeEnterSpec,
+          fadeExitSpec = fadeExitSpec,
+          onGestureSeekActiveChange = { isGestureSeeking = it },
+          onOverlayActiveChange = { isCenterOverlayActive = it },
+          modifier = Modifier
+            .zIndex(4f)
+            .constrainAs(centerOverlay) {
+              end.linkTo(parent.absoluteRight)
+              start.linkTo(parent.absoluteLeft)
               top.linkTo(parent.top)
               bottom.linkTo(parent.bottom)
             },
-          ) {
+        )
+
+        // Zone 2: Open floating center transport (separate from bottom utility dock; spatial LTR)
+        AnimatedVisibility(
+          visible = showCenterTransport,
+          enter = if (!reduceMotion) {
+            fadeIn(fadeEnterSpec) + scaleIn(
+              initialScale = 0.92f,
+              animationSpec = motionScheme.fastSpatialSpec(),
+            )
+          } else {
+            fadeIn(fadeEnterSpec)
+          },
+          exit = if (!reduceMotion) {
+            fadeOut(fadeExitSpec) + scaleOut(
+              targetScale = 0.92f,
+              animationSpec = motionScheme.fastSpatialSpec(),
+            )
+          } else {
+            fadeOut(fadeExitSpec)
+          },
+          modifier = Modifier.constrainAs(centerTransport) {
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            top.linkTo(parent.top)
+            bottom.linkTo(parent.bottom)
+          },
+        ) {
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             CenterTransportHost(
               viewModel = viewModel,
               paused = paused,
@@ -481,75 +483,77 @@ fun PlayerControls(
               onFrameStepClick = onFrameStep,
             )
           }
+        }
 
-          // Top bar (zero duplication: Back/Title/HDR micro-badge | Decoder/Chapters?/PiP?/More)
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInVertically(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutVertically(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(topBar) {
-              top.linkTo(parent.top, spacing.medium)
-              start.linkTo(parent.start)
-              end.linkTo(parent.end)
-              width = Dimension.fillToConstraints
-            },
-          ) {
-            TopBarHost(
-              viewModel = viewModel,
-              compact = isCompactWidth,
-              isHdrPassthroughActive = isHdrPassthroughActive,
-              isPipAvailable = isPipSupported,
-              onBackClick = onBackPress,
-              onHdrBadgeClick = onOpenHdrCalibration,
-              onPipClick = handlePipClick,
-              onOpenSheet = onOpenSheet,
-            )
-          }
+        // Top bar (zero duplication: Back/Title/HDR micro-badge | Decoder/Chapters?/PiP?/More)
+        AnimatedVisibility(
+          visible = controlsShown && !areControlsLocked,
+          enter = if (!reduceMotion) {
+            slideInVertically(spatialEnterSpec) { -it } + fadeIn(fadeEnterSpec)
+          } else {
+            fadeIn(fadeEnterSpec)
+          },
+          exit = if (!reduceMotion) {
+            slideOutVertically(spatialExitSpec) { -it } + fadeOut(fadeExitSpec)
+          } else {
+            fadeOut(fadeExitSpec)
+          },
+          modifier = Modifier.constrainAs(topBar) {
+            top.linkTo(parent.top, spacing.medium)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+          },
+        ) {
+          TopBarHost(
+            viewModel = viewModel,
+            compact = isCompactWidth,
+            isHdrPassthroughActive = isHdrPassthroughActive,
+            isPipAvailable = isPipSupported,
+            onBackClick = onBackPress,
+            onHdrBadgeClick = onOpenHdrCalibration,
+            onPipClick = handlePipClick,
+            onOpenSheet = onOpenSheet,
+          )
+        }
 
-          // Zone 3: Slim bottom utility dock anchored strictly 8dp above seekbar (full usable width)
-          AnimatedVisibility(
-            visible = controlsShown && !areControlsLocked && !isActivelySeeking,
-            enter = if (!reduceMotion) {
-              slideInVertically(spatialEnterSpec) { it / 2 } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
-            },
-            exit = if (!reduceMotion) {
-              slideOutVertically(spatialExitSpec) { it / 2 } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier.constrainAs(bottomControls) {
-              bottom.linkTo(seekbar.top, spacing.smaller)
-              start.linkTo(parent.start)
-              end.linkTo(parent.end)
-              width = Dimension.fillToConstraints
-            },
-          ) {
-            BottomControlsHost(
-              viewModel = viewModel,
-              compact = isCompactWidth,
-              showChapterPill = showChapterPill,
-              isHdrPassthroughActive = isHdrPassthroughActive,
-              abLoopLabel = abLoopLabel,
-              onToggleAbLoop = onToggleAbLoop,
-              onOpenHdrCalibration = onOpenHdrCalibration,
-              onOpenMediaInfo = onOpenMediaInfo,
-              onLockControls = onLockWithFeedback,
-              onOpenSheet = onOpenSheet,
-              onOpenPanel = onOpenPanel,
-            )
-          }
+        // Zone 3: Slim bottom utility dock anchored strictly 8dp above seekbar (full usable width)
+        AnimatedVisibility(
+          visible = controlsShown && !areControlsLocked && !isActivelySeeking,
+          enter = if (!reduceMotion) {
+            slideInVertically(spatialEnterSpec) { it / 2 } + fadeIn(fadeEnterSpec)
+          } else {
+            fadeIn(fadeEnterSpec)
+          },
+          exit = if (!reduceMotion) {
+            slideOutVertically(spatialExitSpec) { it / 2 } + fadeOut(fadeExitSpec)
+          } else {
+            fadeOut(fadeExitSpec)
+          },
+          modifier = Modifier.constrainAs(bottomControls) {
+            bottom.linkTo(seekbar.top, spacing.smaller)
+            start.linkTo(parent.start)
+            end.linkTo(parent.end)
+            width = Dimension.fillToConstraints
+          },
+        ) {
+          BottomControlsHost(
+            viewModel = viewModel,
+            compact = isCompactWidth,
+            showChapterPill = showChapterPill,
+            isHdrPassthroughActive = isHdrPassthroughActive,
+            abLoopLabel = abLoopLabel,
+            onToggleAbLoop = onToggleAbLoop,
+            onOpenHdrCalibration = onOpenHdrCalibration,
+            onOpenMediaInfo = onOpenMediaInfo,
+            onLockControls = onLockWithFeedback,
+            onOpenSheet = onOpenSheet,
+            onOpenPanel = onOpenPanel,
+          )
+        }
 
-          // Floating thumbnail preview + scrub chip overlay (ZERO layout space reserved when idle)
+        // Floating thumbnail preview + scrub chip overlay (ZERO layout space reserved when idle; spatial LTR)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
           ThumbnailPreviewHost(
             viewModel = viewModel,
             visible = isActivelySeeking,
@@ -565,29 +569,31 @@ fun PlayerControls(
                 width = Dimension.fillToConstraints
               },
           )
+        }
 
-          // Zone 4: Strictly 48dp seekbar row pinned to the bottom edge
-          AnimatedVisibility(
-            visible = (controlsShown || seekBarShown) && !areControlsLocked,
-            enter = if (!reduceMotion) {
-              slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
-            } else {
-              fadeIn(fadeEnterSpec)
+        // Zone 4: Strictly 48dp seekbar row pinned to the bottom edge (spatial LTR)
+        AnimatedVisibility(
+          visible = (controlsShown || seekBarShown) && !areControlsLocked,
+          enter = if (!reduceMotion) {
+            slideInVertically(spatialEnterSpec) { it } + fadeIn(fadeEnterSpec)
+          } else {
+            fadeIn(fadeEnterSpec)
+          },
+          exit = if (!reduceMotion) {
+            slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
+          } else {
+            fadeOut(fadeExitSpec)
+          },
+          modifier = Modifier
+            .zIndex(2f)
+            .constrainAs(seekbar) {
+              bottom.linkTo(parent.bottom, spacing.smaller)
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
+              width = Dimension.fillToConstraints
             },
-            exit = if (!reduceMotion) {
-              slideOutVertically(spatialExitSpec) { it } + fadeOut(fadeExitSpec)
-            } else {
-              fadeOut(fadeExitSpec)
-            },
-            modifier = Modifier
-              .zIndex(2f)
-              .constrainAs(seekbar) {
-                bottom.linkTo(parent.bottom, spacing.smaller)
-                start.linkTo(parent.start)
-                end.linkTo(parent.end)
-                width = Dimension.fillToConstraints
-              },
-          ) {
+        ) {
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             SeekbarOverlayHost(
               viewModel = viewModel,
               isPlaying = !paused,
@@ -813,7 +819,19 @@ private fun CenterOverlayHost(
   val pausedForCache by viewModel.playerManager.playback.pausedForCache.collectAsState()
   val duration by viewModel.playerManager.playback.duration.collectAsState()
   val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
-  val isOverlayActive = gestureSeekAmount != null || pausedForCache
+  val isBuffering = pausedForCache && showLoadingCircle
+  var showDebouncedBuffering by remember { mutableStateOf(false) }
+
+  LaunchedEffect(isBuffering) {
+    if (isBuffering) {
+      delay(350L)
+      showDebouncedBuffering = true
+    } else {
+      showDebouncedBuffering = false
+    }
+  }
+
+  val isOverlayActive = gestureSeekAmount != null || showDebouncedBuffering
 
   LaunchedEffect(gestureSeekAmount != null) {
     onGestureSeekActiveChange(gestureSeekAmount != null)
@@ -849,10 +867,10 @@ private fun CenterOverlayHost(
         }
       }
 
-      pausedForCache && showLoadingCircle -> {
-        CircularProgressIndicator(
+      showDebouncedBuffering -> {
+        FogLoadingIndicator(
           modifier = Modifier.size(FogSpacing.Hero),
-          strokeWidth = FogSpacing.XSmall,
+          contained = true,
         )
       }
     }
@@ -983,7 +1001,6 @@ private fun BottomControlsHost(
       onCycleRotation = viewModel::cycleScreenRotations,
       onPlaybackSpeedChange = {
         playback.setSpeed(it)
-        playback.setDefaultSpeed(it)
       },
       onOpenSheet = onOpenSheet,
       abLoopLabel = abLoopLabel,
@@ -1239,13 +1256,20 @@ private fun PlayerSheetsHost(
     Sheets.Chapters -> {
       val chapters by playerManager.playback.chapters.collectAsState()
       val currentChapterIndex by playerManager.playback.chapter.collectAsState()
-      val chapter = chapters.getOrNull(currentChapterIndex) ?: return
-      ChaptersSheet(
-        chapters = chapters,
-        currentChapter = chapter,
-        onClick = { playerManager.playback.seekToChapter(chapters.indexOf(it)) },
-        onDismissRequest = onDismiss,
-      )
+      val chapter = chapters.getOrNull(currentChapterIndex) ?: chapters.firstOrNull()
+      if (chapter == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+      } else {
+        ChaptersSheet(
+          chapters = chapters,
+          currentChapter = chapter,
+          onClick = { selected ->
+            val index = chapters.indexOf(selected)
+            if (index >= 0) playerManager.playback.seekToChapter(index)
+          },
+          onDismissRequest = onDismiss,
+        )
+      }
     }
 
     Sheets.Decoders -> {
@@ -1288,6 +1312,7 @@ private fun PlayerSheetsHost(
       val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
       val sleepTimerEndOfVideo by playerManager.playback.sleepTimerEndOfVideo.collectAsState()
       val abLoopLabel by playerManager.playback.abLoopLabel.collectAsState()
+      val isHdrContent by playerManager.video.isHdrContent.collectAsState()
       val customButtons by viewModel.customButtons.collectAsState()
       val immutableButtons = remember(customButtons) {
         customButtons.getButtons().toImmutableList()
@@ -1322,6 +1347,7 @@ private fun PlayerSheetsHost(
           onDismiss()
           onEnterPip()
         },
+        isHdrActive = isHdrContent,
       )
     }
   }

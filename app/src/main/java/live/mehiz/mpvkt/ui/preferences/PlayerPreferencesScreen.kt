@@ -232,7 +232,7 @@ object PlayerPreferencesScreen : Screen {
             value = showChapterIndicator,
             onValueChange = preferences.currentChaptersIndicator::set,
             title = { Text(stringResource(R.string.pref_player_controls_show_chapter_indicator)) },
-            summary = { Text(stringResource(R.string.pref_player_controls_show_chapters_summary)) },
+            summary = { Text(stringResource(R.string.pref_player_controls_show_chapter_indicator_summary)) },
           )
 
           PreferenceCategory(

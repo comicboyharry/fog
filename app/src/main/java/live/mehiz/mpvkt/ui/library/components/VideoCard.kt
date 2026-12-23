@@ -1,6 +1,7 @@
 package live.mehiz.mpvkt.ui.library.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -9,12 +10,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,9 +63,11 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.presentation.components.fogExpressivePressScale
 import live.mehiz.mpvkt.ui.theme.FogAlpha
 import live.mehiz.mpvkt.ui.theme.FogColors
 import live.mehiz.mpvkt.ui.theme.FogDimensions
+import live.mehiz.mpvkt.ui.theme.FogGradients
 import live.mehiz.mpvkt.ui.theme.FogShapes
 import live.mehiz.mpvkt.ui.theme.FogSpacing
 import live.mehiz.mpvkt.ui.theme.tabularNums
@@ -131,17 +140,29 @@ fun VideoCard(
   }
 
   val badgesImmutable = remember(video.badges) { video.badges.toImmutableList() }
+  val interactionSource = remember { MutableInteractionSource() }
+  val sheenTint = MaterialTheme.colorScheme.onSurface
+  val sheenBrush = remember(sheenTint) { FogGradients.cardSurfaceSheen(sheenTint) }
   Card(
     modifier = modifier
       .fillMaxWidth()
+      .fogExpressivePressScale(interactionSource, pressedScale = 0.98f)
       .clip(FogShapes.Card)
-      .clickable(onClick = onClick),
+      .clickable(
+        interactionSource = interactionSource,
+        indication = ripple(),
+        onClick = onClick,
+      ),
     shape = FogShapes.Card,
     colors = CardDefaults.cardColors(
       containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ),
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(sheenBrush),
+    ) {
       VideoThumbnailBox(
         bitmap = thumbnail,
         isLoading = isThumbnailLoading,
@@ -283,11 +304,17 @@ fun VideoCardCompact(
   }
 
   val badgesImmutable = remember(video.badges) { video.badges.toImmutableList() }
+  val interactionSource = remember { MutableInteractionSource() }
   Surface(
     modifier = modifier
       .fillMaxWidth()
+      .fogExpressivePressScale(interactionSource, pressedScale = 0.98f)
       .clip(FogShapes.CardCompact)
-      .clickable(onClick = onClick),
+      .clickable(
+        interactionSource = interactionSource,
+        indication = ripple(),
+        onClick = onClick,
+      ),
     shape = FogShapes.CardCompact,
     color = MaterialTheme.colorScheme.surfaceContainerLow,
   ) {
@@ -430,16 +457,21 @@ internal fun VideoThumbnailBox(
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
+      val topScrimBrush = remember { FogGradients.thumbnailTopScrim() }
+      val bottomScrimBrush = remember { FogGradients.thumbnailBottomScrim() }
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compact) 32.dp else FogSpacing.Hero)
+          .fillMaxHeight(0.36f)
+          .align(Alignment.TopCenter)
+          .background(topScrimBrush),
+      )
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .fillMaxHeight(0.48f)
           .align(Alignment.BottomCenter)
-          .background(
-            Brush.verticalGradient(
-              colors = listOf(Color.Transparent, FogColors.OverlayGradientEnd),
-            ),
-          ),
+          .background(bottomScrimBrush),
       )
     } else if (isLoading) {
       ThumbnailShimmerPlaceholder(compact = compact)
@@ -564,25 +596,42 @@ internal fun VideoThumbnailBox(
 
 @Composable
 private fun ThumbnailShimmerPlaceholder(compact: Boolean) {
+  val base = MaterialTheme.colorScheme.surfaceContainerHigh
+  val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+  val sheenColors = remember(base, highlight) { FogGradients.shimmerSheenColors(base, highlight) }
   val transition = rememberInfiniteTransition(label = "thumbnail_shimmer")
-  val pulseAlpha by transition.animateFloat(
-    initialValue = 0.35f,
-    targetValue = 0.72f,
+  val shimmerProgress = transition.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
     animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 900),
-      repeatMode = RepeatMode.Reverse,
+      animation = tween(durationMillis = 1100, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart,
     ),
-    label = "shimmer_alpha",
+    label = "shimmer_progress",
   )
   Box(
-    modifier = Modifier.fillMaxSize(),
+    modifier = Modifier
+      .fillMaxSize()
+      .background(base)
+      .clipToBounds(),
     contentAlignment = Alignment.Center,
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .graphicsLayer { alpha = pulseAlpha }
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        .graphicsLayer {
+          translationX = (shimmerProgress.value * 2f - 1f) * size.width
+        }
+        .drawWithCache {
+          val brush = Brush.linearGradient(
+            colors = sheenColors,
+            start = Offset.Zero,
+            end = Offset(size.width, size.height * 0.25f),
+          )
+          onDrawBehind {
+            drawRect(brush = brush)
+          }
+        },
     )
     Icon(
       imageVector = Icons.Rounded.Movie,
@@ -611,7 +660,7 @@ private fun OverlayPill(
       style = MaterialTheme.typography.labelSmall.tabularSemiBold(),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = 2.dp),
+      modifier = Modifier.padding(horizontal = FogSpacing.Small, vertical = FogSpacing.Micro),
     )
   }
 }
@@ -632,7 +681,10 @@ private fun hdrCornerLabel(hdrFormat: String?): String? {
 private fun topAudioCornerLabel(badges: List<CodecBadge>): String? {
   val audioLabels = badges.filter { it.category == BadgeCategory.AUDIO }.map { it.label }
   if (audioLabels.isEmpty()) return null
-  val priority = listOf("Atmos", "TrueHD", "DTS-HD", "EAC3", "DTS", "FLAC", "Opus", "AAC", "AC3", "PCM", "Vorbis", "MP3")
+  val priority = listOf(
+    "Atmos", "TrueHD", "DTS-HD", "EAC3", "DTS", "FLAC",
+    "Opus", "AAC", "AC3", "PCM", "Vorbis", "MP3",
+  )
   return priority.firstOrNull { it in audioLabels } ?: audioLabels.firstOrNull()
 }
 
