@@ -14,10 +14,11 @@ class DesignTokensContrastTest {
     return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
   }
 
-  private fun relativeLuminance(color: Color): Double =
-    0.2126 * linearizeChannel(color.red) +
+  private fun relativeLuminance(color: Color): Double {
+    return 0.2126 * linearizeChannel(color.red) +
       0.7152 * linearizeChannel(color.green) +
       0.0722 * linearizeChannel(color.blue)
+  }
 
   private fun compositeOver(foreground: Color, background: Color): Color {
     val outAlpha = foreground.alpha + background.alpha * (1f - foreground.alpha)

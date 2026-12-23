@@ -68,14 +68,10 @@ object FogGradients {
     fromTop = false,
   )
 
-  fun easedVerticalScrim(
-    baseColor: Color,
-    edgeAlpha: Float,
-    fromTop: Boolean,
-  ): Brush = buildEasedVerticalScrim(baseColor, edgeAlpha, fromTop)
+  fun easedVerticalScrim(baseColor: Color, edgeAlpha: Float, fromTop: Boolean): Brush =
+    buildEasedVerticalScrim(baseColor, edgeAlpha, fromTop)
 
-  fun brandHeroBrush(isDark: Boolean): Brush =
-    if (isDark) BrandHeroBrushDark else BrandHeroBrushLight
+  fun brandHeroBrush(isDark: Boolean): Brush = if (isDark) BrandHeroBrushDark else BrandHeroBrushLight
 
   fun cardSurfaceSheen(tint: Color): Brush = Brush.verticalGradient(
     colors = listOf(
@@ -84,34 +80,23 @@ object FogGradients {
     ),
   )
 
-  fun thumbnailTopScrim(
-    baseColor: Color = Color.Black,
-    edgeAlpha: Float = 0.42f,
-  ): Brush = if (baseColor == Color.Black && edgeAlpha == 0.42f) {
-    DefaultThumbnailTopScrim
-  } else {
-    buildEasedVerticalScrim(baseColor = baseColor, edgeAlpha = edgeAlpha, fromTop = true)
-  }
+  fun thumbnailTopScrim(baseColor: Color = Color.Black, edgeAlpha: Float = 0.42f): Brush =
+    if (baseColor == Color.Black && edgeAlpha == 0.42f) {
+      DefaultThumbnailTopScrim
+    } else {
+      buildEasedVerticalScrim(baseColor = baseColor, edgeAlpha = edgeAlpha, fromTop = true)
+    }
 
-  fun thumbnailBottomScrim(
-    baseColor: Color = Color.Black,
-    edgeAlpha: Float = 0.68f,
-  ): Brush = if (baseColor == Color.Black && edgeAlpha == 0.68f) {
-    DefaultThumbnailBottomScrim
-  } else {
-    buildEasedVerticalScrim(baseColor = baseColor, edgeAlpha = edgeAlpha, fromTop = false)
-  }
+  fun thumbnailBottomScrim(baseColor: Color = Color.Black, edgeAlpha: Float = 0.68f): Brush =
+    if (baseColor == Color.Black && edgeAlpha == 0.68f) {
+      DefaultThumbnailBottomScrim
+    } else {
+      buildEasedVerticalScrim(baseColor = baseColor, edgeAlpha = edgeAlpha, fromTop = false)
+    }
 
-  fun shimmerSheenColors(
-    base: Color,
-    highlight: Color,
-  ): List<Color> = listOf(base, highlight, base)
+  fun shimmerSheenColors(base: Color, highlight: Color): List<Color> = listOf(base, highlight, base)
 
-  private fun buildEasedVerticalScrim(
-    baseColor: Color,
-    edgeAlpha: Float,
-    fromTop: Boolean,
-  ): Brush {
+  private fun buildEasedVerticalScrim(baseColor: Color, edgeAlpha: Float, fromTop: Boolean): Brush {
     val clampedEdge = edgeAlpha.coerceIn(0f, 1f)
     val stops = if (fromTop) {
       Array(EasedScrimStops.size) { index ->
